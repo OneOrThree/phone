@@ -1,0 +1,137 @@
+# cattus-infra-iwinv → phone 레포 이관 시 .github/workflows/r2-cd.iwinv.yml 로 배치할 수동 CD 워크플로 초안.
+# 환경 catus-production-iwinv 의 승인자 1명 승인 후 Tailscale OAuth(ephemeral tag:ci)로 사설망에 접속해
+# 공인 SSH 22번 포트 개방 없이 GES 시크릿을 안전 전달하고 deploy-iwinv.py를 실행한다.
+name: Cattus R2 CD (iwinv)
+on:
+  workflow_dispatch:
+    inputs:
+      role:
+        description: "배포 대상 호스트 역할"
+        type: choice
+        options: [app, data]
+        required: true
+      slot:
+        description: "배포할 R2 이미지 슬롯 (a 또는 b)"
+        type: choice
+        options: [a, b]
+        default: a
+        required: true
+      canary_passive:
+        description: "카나리 패시브 모드 (백그라운드 크론·outbox·Kafka 소비·Flyway OFF, 정상 운영 배포는 false)"
+        type: boolean
+        default: false
+      enable_observability:
+        description: "app 호스트 선택형 Loki·Fluent Bit(R2) 함께 기동 (기본 Datadog Agent는 상시 기동)"
+        type: boolean
+        default: false
+      enable_backoffice:
+        description: "data 호스트 백오피스(SQLite) 함께 기동"
+        type: boolean
+        default: true
+      rollback:
+        description: "직전 정상 릴리스로 명시적 복구"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cattus-iwinv-cd-${{ inputs.role }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: catus-production-iwinv
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tailscale Zero-Trust 사설망 연결 (ephemeral tag:ci)
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: R2에서 슬롯 통합 manifest 다운로드 및 검증
+        env:
+          SLOT: ${{ inputs.slot }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_RELEASES_BUCKET: ${{ vars.R2_RELEASES_BUCKET || 'cattus-releases' }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_READ_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_READ_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          aws s3 cp "s3://${R2_RELEASES_BUCKET}/manifests/${SLOT}/release-iwinv.json" release-iwinv.json \
+            --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          python3 -c "import json; m=json.load(open('release-iwinv.json')); assert m['slot']=='${SLOT}' and m['platform']=='linux/amd64'; print('Manifest OK:', m['version'], list(m['archives'].keys()))"
+
+      - name: GES JSON 임시 번들 조립 및 Tailscale SSH 원격 deploy-iwinv.py 실행
+        env:
+          ROLE: ${{ inputs.role }}
+          CANARY_PASSIVE: ${{ inputs.canary_passive }}
+          ENABLE_OBS: ${{ inputs.enable_observability }}
+          ENABLE_BO: ${{ inputs.enable_backoffice }}
+          ROLLBACK: ${{ inputs.rollback }}
+          IWINV_DEPLOY_SSH_KEY: ${{ secrets.IWINV_DEPLOY_SSH_KEY }}
+          IWINV_HOSTS_JSON: ${{ secrets.IWINV_HOSTS_JSON }}
+          CATUS_PROD_ENV_JSON: ${{ secrets.CATUS_PROD_ENV_JSON }}
+          CATUS_PROD_DB_JSON: ${{ secrets.CATUS_PROD_DB_JSON }}
+          CATUS_PROD_ORIGIN_CERT_JSON: ${{ secrets.CATUS_PROD_ORIGIN_CERT_JSON }}
+          CATUS_BACKOFFICE_ENV_JSON: ${{ secrets.CATUS_BACKOFFICE_ENV_JSON }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_WRITE_ACCESS_KEY_ID: ${{ secrets.R2_WRITE_ACCESS_KEY_ID }}
+          R2_WRITE_SECRET_ACCESS_KEY: ${{ secrets.R2_WRITE_SECRET_ACCESS_KEY }}
+          R2_LOGS_ACCESS_KEY_ID: ${{ secrets.R2_LOGS_ACCESS_KEY_ID }}
+          R2_LOGS_SECRET_ACCESS_KEY: ${{ secrets.R2_LOGS_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"' EXIT
+
+          printf '%s\n' "$IWINV_DEPLOY_SSH_KEY" > "$WORK/id_ed25519"
+          chmod 600 "$WORK/id_ed25519"
+
+          mkdir -p "$WORK/secrets"
+          printf '%s' "$IWINV_HOSTS_JSON" > "$WORK/secrets/hosts.json"
+          printf '%s' "$CATUS_PROD_ENV_JSON" > "$WORK/secrets/env.json"
+          printf '%s' "$CATUS_PROD_DB_JSON" > "$WORK/secrets/db.json"
+          printf '%s' "$CATUS_PROD_ORIGIN_CERT_JSON" > "$WORK/secrets/origin-cert.json"
+          printf '%s' "$CATUS_BACKOFFICE_ENV_JSON" > "$WORK/secrets/backoffice.json"
+          python3 - <<'PY' > "$WORK/secrets/r2.json"
+          import json, os
+          print(json.dumps({
+              "endpoint_url": os.environ["R2_ENDPOINT"],
+              "releases_bucket": "cattus-releases",
+              "backups_bucket": "cattus-backups",
+              "logs_bucket": "cattus-logs",
+              "access_key_id": os.environ["R2_WRITE_ACCESS_KEY_ID"],
+              "secret_access_key": os.environ["R2_WRITE_SECRET_ACCESS_KEY"],
+              "logs_access_key_id": os.environ.get("R2_LOGS_ACCESS_KEY_ID", ""),
+              "logs_secret_access_key": os.environ.get("R2_LOGS_SECRET_ACCESS_KEY", ""),
+          }))
+          PY
+
+          TARGET_HOST="$(python3 -c "import json; h=json.load(open('$WORK/secrets/hosts.json')); print(h['${ROLE}_tailscale_ip'])")"
+          SSH_USER="$(python3 -c "import json; h=json.load(open('$WORK/secrets/hosts.json')); print(h.get('ssh_user','ubuntu'))")"
+          VOL_UUID="$(python3 -c "import json; h=json.load(open('$WORK/secrets/hosts.json')); print(h.get('data_volume_uuid','none'))")"
+          COMPOSE_FILE="/opt/catus-V2/infra/${ROLE}/compose-${ROLE}.yml"
+
+          FLAGS=(--role "$ROLE" --manifest /tmp/cattus-cd-run/release-iwinv.json --secrets-dir /tmp/cattus-cd-run/secrets --compose-file "$COMPOSE_FILE" --volume-uuid "$VOL_UUID")
+          if [ "$CANARY_PASSIVE" = "true" ]; then FLAGS+=(--canary-passive); fi
+          if [ "$ENABLE_OBS" = "true" ]; then FLAGS+=(--enable-observability); fi
+          if [ "$ENABLE_BO" = "true" ]; then FLAGS+=(--enable-backoffice); fi
+          if [ "$ROLLBACK" = "true" ]; then FLAGS+=(--rollback); fi
+
+          SSH_OPTS=(-i "$WORK/id_ed25519" -o StrictHostKeyChecking=accept-new -o BatchMode=yes)
+          ssh "${SSH_OPTS[@]}" "${SSH_USER}@${TARGET_HOST}" "sudo rm -rf /tmp/cattus-cd-run && sudo mkdir -p /tmp/cattus-cd-run/secrets && sudo chown -R ${SSH_USER}:${SSH_USER} /tmp/cattus-cd-run && chmod 700 /tmp/cattus-cd-run /tmp/cattus-cd-run/secrets"
+          scp "${SSH_OPTS[@]}" release-iwinv.json "${SSH_USER}@${TARGET_HOST}:/tmp/cattus-cd-run/release-iwinv.json"
+          scp "${SSH_OPTS[@]}" "$WORK/secrets/"*.json "${SSH_USER}@${TARGET_HOST}:/tmp/cattus-cd-run/secrets/"
+
+          # 원격 실행 후 원본 JSON 번들은 성공/실패와 무관하게 즉시 삭제한다.
+          ssh "${SSH_OPTS[@]}" "${SSH_USER}@${TARGET_HOST}" \
+            "trap 'sudo rm -rf /tmp/cattus-cd-run' EXIT; sudo python3 /opt/catus-V2/infra/scripts/deploy-iwinv.py ${FLAGS[*]}"
