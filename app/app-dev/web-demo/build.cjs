@@ -112,8 +112,22 @@ const headers = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
-  // Cloudflare가 외부 방문 통계 스크립트를 HTML에 자동 삽입하지 않도록 한다.
-  { key: 'Cache-Control', value: 'public, max-age=0, must-revalidate, no-transform' },
+];
+// HTML 자동 삽입만 막는다. 자산에 no-transform을 붙이면 CDN 압축도 제한된다.
+const htmlCache = 'public, max-age=0, must-revalidate, no-transform';
+const assetCache = 'public, max-age=31536000, immutable';
+const cacheRules = [
+  ...[
+    '/',
+    '/index',
+    '/index.html',
+    '/experience',
+    '/experience.html',
+    '/google-login',
+    '/google-login.html',
+  ].map((source) => ({ source, value: htmlCache })),
+  // Expo가 콘텐츠 해시를 붙인 파일만 장기 캐시한다.
+  ...['/_expo/static/*', '/assets/*'].map((source) => ({ source, value: assetCache })),
 ];
 fs.writeFileSync(
   path.join(out, 'vercel.json'),
@@ -121,7 +135,13 @@ fs.writeFileSync(
     {
       $schema: 'https://openapi.vercel.sh/vercel.json',
       framework: null,
-      headers: [{ source: '/(.*)', headers }],
+      headers: [
+        { source: '/(.*)', headers },
+        ...cacheRules.map(({ source, value }) => ({
+          source: source.replace('*', '(.*)'),
+          headers: [{ key: 'Cache-Control', value }],
+        })),
+      ],
     },
     null,
     2,
@@ -130,6 +150,9 @@ fs.writeFileSync(
 // Pages로 옮겨도 같은 보안 정책을 적용할 수 있다.
 fs.writeFileSync(
   path.join(out, '_headers'),
-  '/*\n' + headers.map(({ key, value }) => `  ${key}: ${value}`).join('\n') + '\n',
+  '/*\n' +
+    headers.map(({ key, value }) => `  ${key}: ${value}`).join('\n') +
+    '\n' +
+    cacheRules.map(({ source, value }) => `${source}\n  Cache-Control: ${value}\n`).join(''),
 );
 console.log(`공개 체험판: ${out}\n대표 주소: ${site.href}\n메타모아에는 제출하지 않았습니다.`);
