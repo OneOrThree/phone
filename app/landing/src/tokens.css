@@ -1,0 +1,57 @@
+/* Hallmark · playful · Feature Stack · Catus 기존 브랜드 · N9 · Ft5
+ * 실제 앱 에셋, 마스크 등장 / 스크롤 장면 전환 / 선택 반응
+ * 사전 점검: 철학 4 · 위계 5 · 실행 4 · 구체성 5 · 절제 4 · 다양성 4
+ */
+@font-face {
+  font-family: Pretendard;
+  src: url('/assets/fonts/pretendard-variable.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Gowun Dodum';
+  src: url('/assets/fonts/gowun-dodum.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+:root {
+  --color-paper: oklch(98% 0.018 77);
+  --color-surface: oklch(99.4% 0.006 77);
+  --color-ink: oklch(36.7% 0.022 28);
+  --color-muted: oklch(50% 0.025 48);
+  --color-soft: oklch(67% 0.024 48);
+  --color-line: oklch(87% 0.025 70);
+  --color-pink: oklch(82% 0.107 1);
+  --color-pink-soft: oklch(94% 0.036 11);
+  --color-sky: oklch(89% 0.06 225);
+  --color-sea: oklch(93% 0.037 207);
+  --color-sea-line: oklch(82% 0.055 211);
+  --color-butter: oklch(92% 0.09 91);
+  --color-green: oklch(47% 0.075 151);
+  --color-focus: oklch(49% 0.12 228);
+  --color-error: oklch(47% 0.15 20);
+  --color-night: oklch(28% 0.04 260);
+  --color-shadow: oklch(36% 0.03 48 / 0.08);
+  --color-photo-shade: oklch(22% 0.04 190 / 0.44);
+  --font-body: Pretendard, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: var(--font-body);
+  --font-hand: 'Gowun Dodum', var(--font-body);
+  --space-xs: 0.5rem;
+  --space-sm: 0.75rem;
+  --space-md: 1rem;
+  --space-lg: 1.5rem;
+  --space-xl: 2.5rem;
+  --space-2xl: 4rem;
+  --space-3xl: 6rem;
+  --space-4xl: 9rem;
+  --gutter: clamp(1.25rem, 5.5vw, 6rem);
+  --content-width: 1440px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --z-raised: 10;
+  --z-header: 100;
+  --z-focus: 200;
+}
