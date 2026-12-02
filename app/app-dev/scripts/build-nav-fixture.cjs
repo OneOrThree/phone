@@ -20,6 +20,16 @@ const BUILDINGS = ['hall', 'library', 'shop', 'tower', 'board', 'gram', 'mail'];
 const DOORS = Object.fromEntries(BUILDINGS.map((b) => [b, legacy.doors[b]]));
 const SPAWN = legacy.spawn;
 
+// 크리스마스 트리 화분 바닥이 덮는 칸(1536×1024 그림 기준 발밑 (772,470), 바닥 폭 약 43px·높이 약 17px → 열 48~51, 행 44~45 의 8칸).
+// 그중 원래 걷던 5칸만 막는다(나머지 3칸은 원래 못 걷는 칸). 모든 섬에 똑같이 적용되며 테마 이름은 코드에 두지 않는다.
+const TREE_POT_BLOCKED = [
+  [48, 44],
+  [49, 44],
+  [50, 44],
+  [51, 44],
+  [51, 45],
+];
+
 const g = JSON.parse(fs.readFileSync(SRC, 'utf8')).home;
 
 // world-grid.ts onLand 와 같은 식.
@@ -42,6 +52,7 @@ function edgeOpen(a, b) {
 function build() {
   const walk = [];
   for (let i = 0; i < N * N; i++) walk.push(openAtPx(center(i % N, Math.floor(i / N))) ? '1' : '0');
+  for (const [cx, cy] of TREE_POT_BLOCKED) walk[cy * N + cx] = '0';
   // px 거리로 가장 가까운 통행 셀(동률은 index 작은 쪽).
   const nearest = (p) => {
     let best = -1,
@@ -110,7 +121,7 @@ function build() {
   return { 'home.map.json': fmt(home), 'nav.json': fmt(nav) };
 }
 
-module.exports = { build, openAtPx, center, edgeOpen, DOORS, SPAWN };
+module.exports = { build, openAtPx, center, edgeOpen, DOORS, SPAWN, TREE_POT_BLOCKED };
 
 if (require.main === module) {
   const files = build();

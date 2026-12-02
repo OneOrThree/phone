@@ -50,7 +50,7 @@ class NavJsonParityTest {
         }
         assertThat(g.cols()).isEqualTo(100);
         assertThat(g.rows()).isEqualTo(100);
-        assertThat(open).isEqualTo(3776);
+        assertThat(open).isEqualTo(3771);
         assertThat(g.minCostTenths()).isEqualTo(27);
         assertThat(g.entrances()).containsOnlyKeys("hall", "library", "shop", "tower", "board", "gram", "mail");
         assertThat(g.entrances()).containsEntry("hall", new Cell(67, 27));

@@ -7,7 +7,7 @@ import { cellCenterToWorld, imageToWorld, worldToImage } from '@/utils/worldCoor
 import home from './home.map.json';
 import nav from './nav.json';
 import legacyDoorCoords from '@/constants/legacy-doors.json';
-const { build, center, edgeOpen } = require('../../../../scripts/build-nav-fixture.cjs');
+const { build, center, edgeOpen, TREE_POT_BLOCKED } = require('../../../../scripts/build-nav-fixture.cjs');
 
 // 문 좌표 정본은 WorldMap 과 fixture 스크립트가 같이 읽는 legacy-doors.json.
 const DOORS = legacyDoorCoords.doors;
@@ -33,11 +33,17 @@ describe('v1 nav fixture (기존 마을)', () => {
     expect(nav.traversalCost).toHaveLength(10000);
   });
 
-  it('통행 셀은 셀 중심에서 onLand(grids.home) 와 같다', () => {
+  it('통행 셀은 셀 중심에서 onLand(grids.home) 와 같다(트리 화분 막은 칸만 예외)', () => {
     let n = 0;
     for (let cy = 0; cy < 100; cy++)
       for (let cx = 0; cx < 100; cx++) {
         const p = { x: ((cx + 0.5) * 1536) / 100, y: ((cy + 0.5) * 1024) / 100 };
+        const potBlocked = TREE_POT_BLOCKED.some(([bx, by]: number[]) => bx === cx && by === cy);
+        if (potBlocked) {
+          expect(open(cx, cy)).toBe(false);
+          expect(onLand(grids.home, p)).toBe(true); // 원래 걷던 칸만 막았다
+          continue;
+        }
         expect(open(cx, cy)).toBe(onLand(grids.home, p));
         if (open(cx, cy)) n++;
       }
