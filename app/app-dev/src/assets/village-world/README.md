@@ -79,3 +79,7 @@ JSON 포맷은 달라도 기획 원본과 데이터는 같아야 한다. PNG는 
 ### 홈 바다 분리
 
 홈 아틀라스는 `backgrounds/island/ocean/home-{day,night}.png`에서 생성한다. 원화 RGB와 해안 알파의 합성 및 반복 바다 생성은 `npm run gen:island-ocean`, 전체 최신 여부 확인은 `npm run gen:island-ocean:check`를 사용한다. `tileset.json`의 `coastlineMaskVersion: 1`이 없는 예전 캐시에는 렌더러가 해안 마스크를 적용하며 nav·배치 스냅샷은 그대로 사용한다. [생성 규칙](../../../scripts/source-art/island-ocean/README.md)을 참고한다.
+
+### 섬 테마 아틀라스
+
+섬 테마 팩(`src/assets/ota/themes/`, [README](../ota/themes/README.md))의 홈 땅도 같은 생성기로 만든다. `npm run gen:tile-atlas -- --theme <id>` 가 `scripts/source-art/themes/<id>/home-{day,night}.png` 에서 `ota/themes/<id>/home/atlas-{day,night}.png` 를 만들고, 해안선 알파가 `ocean/home-*.png` 와 다르면 만들지 않는다. 격자는 v1 그대로다. `gen:tile-atlas:check` 는 v1 과 모든 테마를 함께 검사한다.

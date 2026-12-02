@@ -2386,5 +2386,31 @@
       "PRIVACY_IMPERSONATION": "Privacy or impersonation",
       "OTHER": "Other"
     }
+  },
+  "islandThemes": {
+    "christmas": {
+      "name": "Christmas Island",
+      "description": "Snowy island · Big tree · Fairy lights · Winter buildings",
+      "merchant": {
+        "name": "Rudolph",
+        "bubble": {
+          "sell1": "Hey there, come see the snow!",
+          "sell2": "This island would look lovely in white",
+          "sell3": "Looking is free~",
+          "sell4": "I'm packing up come January, you know?",
+          "owned1": "See? I've got an eye for snow!",
+          "owned2": "Your island came out nice and white~",
+          "owned3": "Merry Christmas! I'll be back"
+        },
+        "dialog": {
+          "sell": "Hey there, want to turn this island wintry?",
+          "sellLater": "Later",
+          "sellBrowse": "Take a look",
+          "done": "Deal! Your island came out nice and white~",
+          "owned": "How's the snow? I'll be around until early January",
+          "ok": "Great"
+        }
+      }
+    }
   }
 }

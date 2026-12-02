@@ -2353,5 +2353,31 @@
       "PRIVACY_IMPERSONATION": "개인정보 침해·사칭",
       "OTHER": "기타"
     }
+  },
+  "islandThemes": {
+    "christmas": {
+      "name": "크리스마스 섬",
+      "description": "눈 덮인 섬 · 큰 트리 · 알전구 · 겨울 건물",
+      "merchant": {
+        "name": "루돌프",
+        "bubble": {
+          "sell1": "손님, 눈 좀 보고 가!",
+          "sell2": "이 섬, 하얗게 하면 예쁘겠다",
+          "sell3": "구경은 공짜야~",
+          "sell4": "1월 되면 짐 싸서 간다?",
+          "owned1": "역시 내 눈이 최고지?",
+          "owned2": "섬 하얗게 잘 나왔네~",
+          "owned3": "메리 크리스마스! 또 올게"
+        },
+        "dialog": {
+          "sell": "손님, 이 섬 겨울로 바꿔 볼래?",
+          "sellLater": "나중에",
+          "sellBrowse": "구경하기",
+          "done": "거래 완료! 손님 섬 하얗게 잘 나왔네~",
+          "owned": "눈 상태 괜찮지? 1월 초까지 있을게",
+          "ok": "좋아"
+        }
+      }
+    }
   }
 }
