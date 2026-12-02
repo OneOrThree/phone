@@ -15,6 +15,8 @@ export const TILE_FACILITIES: Record<string, FacilityRect> = {
   raft: { x: 207, y: 822, w: 169, h: 103 },
 };
 export const TILE_MAILBOX_Y_OFFSET = -24;
+// 축음기 팻말(축음기 아래)이 우체통·펠리컨 그림 윗부분을 덮지 않게 축음기를 위로 올린다.
+export const TILE_GRAM_Y_OFFSET = -32;
 export const TILE_MAILBOX_PELICAN_RECT: FacilityRect = { x: 250, y: 456, w: 140, h: 140 };
 const tokens = componentTokens.tileFacility;
 

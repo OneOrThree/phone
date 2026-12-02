@@ -159,6 +159,7 @@ import {
 import {
   TILE_FACILITIES,
   TILE_MAILBOX_Y_OFFSET,
+  TILE_GRAM_Y_OFFSET,
   TILE_MAILBOX_PELICAN_RECT,
   facilityPressStyle,
   layoutFacilitySigns,
@@ -1475,6 +1476,7 @@ function FinalIslandScene({
     return {
       ...offsets,
       mail: { x: offsets.mail?.x ?? 0, y: (offsets.mail?.y ?? 0) + TILE_MAILBOX_Y_OFFSET },
+      gram: { x: offsets.gram?.x ?? 0, y: (offsets.gram?.y ?? 0) + TILE_GRAM_Y_OFFSET },
     };
   }, [scene, layout]);
   // WorldMap 이 부모와 같은 낮·밤 값을 쓰도록 한 번만 계산해 내려준다.

@@ -399,7 +399,7 @@ it.each(allBuildings)('옮긴 %s 문을 탭하면 걷기 목표가 옮겨진 문
   const door = legacyDoorCoords.doors[b];
   const tap = screen.getByTestId('tile-terrain').props.navDebug.walk.tap;
   expect(tap.x).toBeCloseTo(door.x + DELTA.x * CELL_PX.x, 6);
-  expect(tap.y).toBeCloseTo(door.y + DELTA.y * CELL_PX.y + (b === 'mail' ? -24 : 0), 6);
+  expect(tap.y).toBeCloseTo(door.y + DELTA.y * CELL_PX.y + (b === 'mail' ? -24 : b === 'gram' ? -32 : 0), 6);
   await screen.unmount();
 });
 
