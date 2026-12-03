@@ -43,6 +43,16 @@ jest.mock('expo-device', () => ({
   },
 }));
 
+// 절전 모드 — 처음 값과 켜고 끌 때의 알림을 테스트가 정한다.
+const mockBattery = { low: false, listeners: new Set<(e: { lowPowerMode: boolean }) => void>() };
+jest.mock('expo-battery', () => ({
+  isLowPowerModeEnabledAsync: async () => mockBattery.low,
+  addLowPowerModeListener: (l: (e: { lowPowerMode: boolean }) => void) => {
+    mockBattery.listeners.add(l);
+    return { remove: () => mockBattery.listeners.delete(l) };
+  },
+}));
+
 const { FinalIsland } = require('./WorldMap') as typeof import('./WorldMap');
 const pack = getIslandThemePack('christmas')!;
 const HIDDEN = { includeHiddenElements: true } as const;
@@ -61,6 +71,8 @@ const island = (props: Partial<React.ComponentProps<typeof FinalIsland>> = {}) =
 
 beforeEach(() => {
   jest.useFakeTimers();
+  mockBattery.low = false;
+  mockBattery.listeners.clear();
   mockDevice.totalMemory = null;
   mockDevice.deviceYearClass = null;
 });
@@ -119,6 +131,20 @@ it('앱이 백그라운드로 가면 눈 판을 떼어 내고, 돌아오면 다�
   expect(screen.queryByTestId('theme-snow', HIDDEN)).toBeNull();
   await act(async () => listener('active'));
   expect(screen.getByTestId('theme-snow', HIDDEN)).toBeTruthy();
+  await screen.unmount();
+});
+
+it('절전 모드(저전력·배터리 세이버)면 눈을 떼고 반짝임을 세우며, 켜고 끌 때 바로 바뀐다', async () => {
+  mockBattery.low = true;
+  const screen = await render(island());
+  await act(async () => {});
+  expect(screen.queryByTestId('theme-snow', HIDDEN)).toBeNull();
+  const twinkle = screen.getByTestId('theme-twinkle-0', HIDDEN);
+  expect(StyleSheet.flatten(twinkle.props.style).opacity).toBeCloseTo(0.3 + 0.7 * 0.6);
+  await act(async () => mockBattery.listeners.forEach((l) => l({ lowPowerMode: false })));
+  expect(screen.getByTestId('theme-snow', HIDDEN)).toBeTruthy();
+  await act(async () => mockBattery.listeners.forEach((l) => l({ lowPowerMode: true })));
+  expect(screen.queryByTestId('theme-snow', HIDDEN)).toBeNull();
   await screen.unmount();
 });
 

@@ -63,6 +63,7 @@
     "expo-apple-authentication": "~57.0.1",
     "expo-application": "~57.0.3",
     "expo-audio": "~57.0.3",
+    "expo-battery": "~57.0.2",
     "expo-blur": "~57.0.3",
     "expo-camera": "~57.0.6",
     "expo-device": "~57.0.2",

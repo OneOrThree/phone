@@ -1,7 +1,8 @@
 // 홈 섬 테마 겨울 연출(단위 L) — 눈 판·하늘 썰매·눈길 발자국·전구 반짝임.
 // 배터리 원칙: 프레임마다 JS 가 깨지 않고 다시 그리지 않는다. 그림은 미리 구운 RN 이미지(baked/, scripts/build-theme-effects.py)
 // 이고 움직임은 전부 네이티브 드라이버 transform·opacity 다. JS 는 썰매 한 번 나는 데 두 번(출발·도착), 발자국은 걸음마다
-// 한 번, 그 밖엔 깨지 않는다. 앱이 백그라운드·지도가 가려짐·모션 줄이기면 루프를 멈추고 움직이는 효과 뷰를 떼어 낸다.
+// 한 번, 그 밖엔 깨지 않는다. 앱이 백그라운드·지도가 가려짐·모션 줄이기·절전 모드면 루프를 멈추고 움직이는 효과 뷰를
+// 떼어 낸다.
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, AppState, Easing, Image, Platform, StyleSheet, View } from 'react-native';
 import * as Device from 'expo-device';
@@ -43,6 +44,49 @@ export function useAppActive() {
     return () => sub.remove();
   }, []);
   return active;
+}
+
+type BatteryModule = typeof import('expo-battery');
+let battery: BatteryModule | null | undefined;
+// expo-battery 는 네이티브 모듈이라 그 모듈이 없는 옛 바이너리(같은 런타임으로 OTA 를 받은 경우)에서는 불러오는 순간 던진다.
+// 늦게·한 번만 불러오고, 없으면 절전 모드를 모르는 것(false)으로 둔다.
+function loadBattery(): BatteryModule | null {
+  if (battery === undefined) {
+    try {
+      battery = require('expo-battery') as BatteryModule;
+    } catch {
+      battery = null;
+    }
+  }
+  return battery;
+}
+
+/**
+ * 절전 모드(iOS 저전력 모드·Android 배터리 세이버)인지 — 켜고 끌 때 바로 바뀐다. 켜져 있으면 겨울 연출 루프를 모두 멈춘다.
+ */
+export function useLowPowerMode() {
+  const [low, setLow] = useState(false);
+  useEffect(() => {
+    const b = loadBattery();
+    if (!b) return;
+    let alive = true;
+    // 모듈이 있어도 플랫폼·테스트 목업에 따라 함수가 없거나 약속을 안 돌려줄 수 있어 모두 감싼다.
+    Promise.resolve()
+      .then(() => b.isLowPowerModeEnabledAsync())
+      .then((on) => alive && setLow(on === true))
+      .catch(() => {});
+    let sub: { remove?: () => void } | null | undefined = null;
+    try {
+      sub = b.addLowPowerModeListener(({ lowPowerMode }) => setLow(lowPowerMode === true));
+    } catch {
+      sub = null;
+    }
+    return () => {
+      alive = false;
+      if (typeof sub?.remove === 'function') sub.remove();
+    };
+  }, []);
+  return low;
 }
 
 /**

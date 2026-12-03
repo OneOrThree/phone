@@ -186,6 +186,7 @@ import {
   THEME_EFFECT_TIERS,
   themeEffectTier,
   useAppActive,
+  useLowPowerMode,
   type FootprintFeed,
 } from './ThemeMapEffects';
 import {
@@ -743,11 +744,14 @@ export function WorldMap({
     () => (themePack ? makeDepthZ(themePack.home.layout.props) : null),
     [themePack],
   );
-  // 겨울 연출 — 앱이 앞에 있고, 지도가 보이고, 모션 줄이기가 아닐 때만 루프가 돈다(멈추면 눈·썰매·발자국 뷰를 뗀다).
-  // 저사양 기기는 눈 판 1장·썰매 없음(THEME_EFFECT_TIERS).
+  // 겨울 연출 — 앱이 앞에 있고, 지도가 보이고, 모션 줄이기·절전 모드가 아닐 때만 루프가 돈다(멈추면 눈·썰매·발자국
+  // 뷰를 뗀다). 저사양 기기는 눈 판 1장·썰매 없음(THEME_EFFECT_TIERS).
   const appActive = useAppActive();
+  const lowPower = useLowPowerMode();
   const effectTier = useMemo(() => THEME_EFFECT_TIERS[themeEffectTier()], []);
-  const effectsRunning = !!themePack && appActive && !effectsPaused && !reduceFacilityMotion;
+  // 상인 걷기·말풍선 흐려짐도 같은 조건으로 세운다(모션 줄이기처럼 서 있기만).
+  const stillMotion = reduceFacilityMotion || lowPower;
+  const effectsRunning = !!themePack && appActive && !effectsPaused && !stillMotion;
   // 겨울판이 있는 건물은 그 그림으로 원래 움직임을 돈다(프레임이 덜 왔으면 0번 정지 — themeBuildingFrames).
   const winterFrames = useMemo(() => {
     const out: Partial<Record<Building, { day: readonly number[]; night: readonly number[] }>> = {};
@@ -1405,12 +1409,12 @@ export function WorldMap({
               nav={merchantNav}
               scale={scale}
               night={night}
-              // 모션 줄이기·백그라운드·지도가 가려짐이면 걷지 않고 서 있는다(시안 reduce 와 같다).
-              reduceMotion={reduceFacilityMotion || effectsPaused || !appActive}
+              // 모션 줄이기·절전 모드·백그라운드·지도가 가려짐이면 걷지 않고 서 있는다(시안 reduce 와 같다).
+              reduceMotion={stillMotion || effectsPaused || !appActive}
               depthZ={depthZ}
               onPress={visitingMerchant.onPress}
               glow={getIslandThemePack(visitingMerchant.themeId)?.baked?.merchantGlow ?? null}
-              glowRunning={appActive && !effectsPaused && !reduceFacilityMotion}
+              glowRunning={appActive && !effectsPaused && !stillMotion}
             />
           )}
           {actorLayers.world}
@@ -1444,7 +1448,7 @@ export function WorldMap({
               }
               runtime={merchantRuntime.current}
               scale={scale}
-              reduceMotion={reduceFacilityMotion}
+              reduceMotion={stillMotion}
               paused={effectsPaused || !appActive}
             />
           </View>
