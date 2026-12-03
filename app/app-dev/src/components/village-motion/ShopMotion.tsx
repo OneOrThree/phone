@@ -37,6 +37,7 @@ export const ShopMotion = memo(function ShopMotionView({
   night = false,
   showFrames = true,
   themed = false,
+  frameSources,
   style,
   testID = 'shop-motion',
 }: {
@@ -49,6 +50,8 @@ export const ShopMotion = memo(function ShopMotionView({
   showFrames?: boolean;
   /** 건물 테마가 적용되면 현재 프레임 위에 테마 착색을 덧입힌다. */
   themed?: boolean;
+  /** 섬 테마 겨울판처럼 다른 그림으로 같은 움직임을 돌릴 때(같은 캔버스·같은 프레임 수). 없으면 기본 그림. */
+  frameSources?: { day: readonly ImageSourcePropType[]; night: readonly ImageSourcePropType[] };
   style?: ViewStyle;
   testID?: string;
 }) {
@@ -114,20 +117,22 @@ export const ShopMotion = memo(function ShopMotionView({
       style={[styles.fill, style]}
     >
       {showFrames &&
-        (night ? nightFrames : frames).map((source, index) => (
-          <MotionFrameImage
-            key={index}
-            elapsed={elapsed}
-            steps={steps}
-            index={index}
-            testID={`shop-motion-frame-${index}`}
-            source={source}
-            style={styles.frame}
-          />
-        ))}
+        (night ? (frameSources?.night ?? nightFrames) : (frameSources?.day ?? frames)).map(
+          (source, index) => (
+            <MotionFrameImage
+              key={index}
+              elapsed={elapsed}
+              steps={steps}
+              index={index}
+              testID={`shop-motion-frame-${index}`}
+              source={source}
+              style={styles.frame}
+            />
+          ),
+        )}
       {showFrames && themed && (
         <VillageThemeTint
-          sources={night ? nightFrames : frames}
+          sources={night ? (frameSources?.night ?? nightFrames) : (frameSources?.day ?? frames)}
           elapsed={elapsed}
           steps={steps}
           testID="shop-motion-theme-tint"

@@ -1,0 +1,409 @@
+// 시즌 방문 상인(테마 팩 merchant) — 홈 섬 걷는 칸을 천천히 돌아다니고, 누르면 부모 콜백을 부른다.
+// 위치는 기기마다 따로다(서버 동기화 없음). 몸은 RN 뷰라 고양이·소품과 발밑 y 로 앞뒤가 맞고, 걷기·걸음 프레임은
+// 네이티브 드라이버로 돌아 프레임마다 JS 가 깨지 않는다. 밤 뿔 전구 빛은 ThemeMapEffects 가 runtime 의 자세로 그린다.
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Image, Pressable, StyleSheet, View } from 'react-native';
+import type { ThemeMerchant } from '@/assets/ota/themes';
+import { t } from '@/i18n';
+import { Text } from '@/design-system/typography';
+import { semanticTokens, primitiveTokens } from '@/design-system/tokens';
+import { frameSteps, playMotion } from '@/components/catMotion';
+import { MotionFrameImage } from '@/components/village-motion/VillageThemeTint';
+import type { NavGrid } from '@/utils/nav-path';
+import { DEPTH_BASE_Z, merchantPauseMs, pickMerchantPath, type DepthZ } from './themeMap';
+
+type Point = { x: number; y: number };
+
+/** 누른 뒤 그 자리에 서서 말풍선을 쉬는 시간 — 대화창이 닫히는 때를 지도가 모르므로 짧게 쉬고 다시 걷는다. */
+export const MERCHANT_TALK_MS = 8000;
+/** 시안 makeWalker: 처음 0.6초 쉬고 걷기 시작. */
+const FIRST_PAUSE_MS = 600;
+
+/**
+ * 상인 몸(VisitingMerchant)·말풍선(MerchantBubble)·빛(ThemeMapEffects)이 같이 보는 걷기 상태.
+ * xy 는 네이티브 드라이버 값이라 JS 는 지금 구간(segment)으로 자리를 계산한다.
+ */
+export type MerchantRuntime = {
+  xy: Animated.ValueXY;
+  /** 멈춘 자리(걷는 중이면 지금 구간의 출발점). */
+  at: Point;
+  segment: { from: Point; to: Point; t0: number; ms: number } | null;
+  /** 걷기 프레임 시계의 시작(ms). 서 있으면 null. */
+  walkStartedAt: number | null;
+  flip: boolean;
+  /** 이 시각까지 말풍선을 쉬고 서 있는다(누름). */
+  talkUntil: number;
+  onTalk: Set<() => void>;
+};
+
+export function createMerchantRuntime(start: Point): MerchantRuntime {
+  return {
+    xy: new Animated.ValueXY(start),
+    at: start,
+    segment: null,
+    walkStartedAt: null,
+    flip: false,
+    talkUntil: 0,
+    onTalk: new Set(),
+  };
+}
+
+/** now 의 발밑 자리·방향·걷기 프레임(서 있으면 'idle'). */
+export function merchantPose(rt: MerchantRuntime, now: number, walkFps: number, frames: number) {
+  const g = rt.segment;
+  const k = g ? Math.min(1, Math.max(0, (now - g.t0) / Math.max(1, g.ms))) : 0;
+  const x = g ? g.from.x + (g.to.x - g.from.x) * k : rt.at.x;
+  const y = g ? g.from.y + (g.to.y - g.from.y) * k : rt.at.y;
+  const frame =
+    rt.walkStartedAt === null
+      ? ('idle' as const)
+      : Math.floor(((now - rt.walkStartedAt) / 1000) * walkFps) % frames;
+  return { x, y, flip: rt.flip, frame };
+}
+
+export function VisitingMerchant({
+  art,
+  runtime: rt,
+  nav,
+  scale: s,
+  night,
+  reduceMotion,
+  depthZ,
+  onPress,
+}: {
+  art: ThemeMerchant;
+  runtime: MerchantRuntime;
+  nav: NavGrid;
+  scale: number;
+  night: boolean;
+  reduceMotion: boolean;
+  depthZ: DepthZ | null;
+  onPress: () => void;
+}) {
+  const zOf = (footY: number) => (depthZ ? depthZ.actor(footY) : DEPTH_BASE_Z);
+  const zRef = useRef(zOf);
+  zRef.current = zOf;
+  const [z, setZ] = useState(() => zOf(rt.at.y));
+  const [moving, setMoving] = useState(false);
+  const [flip, setFlip] = useState(rt.flip);
+  const onPressRef = useRef(onPress);
+  onPressRef.current = onPress;
+  // 걷기 사슬을 누름에서 다시 잡을 수 있게 둔다.
+  const schedule = useRef<(ms: number) => void>(() => {});
+  useEffect(() => {
+    setZ(zRef.current(rt.at.y));
+  }, [depthZ, rt]);
+
+  // 걷기 프레임: 6장을 walkFps 로 네이티브 드라이버가 돈다(고양이 스프라이트와 같은 방식).
+  const walkElapsed = useRef(new Animated.Value(0)).current;
+  const walkSteps = useMemo(
+    () =>
+      frameSteps(
+        art.day.walk.map((_, i) => i),
+        1000 / art.walkFps,
+      ),
+    [art],
+  );
+  useEffect(() => {
+    if (!moving) {
+      walkElapsed.setValue(0);
+      return;
+    }
+    const animation = playMotion(walkElapsed, walkSteps.length * (1000 / art.walkFps), true);
+    return () => animation.stop();
+  }, [moving, walkElapsed, walkSteps, art.walkFps]);
+
+  useEffect(() => {
+    let alive = true,
+      timer: ReturnType<typeof setTimeout> | undefined;
+    const stand = () => {
+      rt.segment = null;
+      rt.walkStartedAt = null;
+      setMoving(false);
+    };
+    const walk = (path: Point[], i: number) => {
+      if (!alive) return;
+      if (i >= path.length) {
+        stand();
+        schedule.current(merchantPauseMs(Math.random));
+        return;
+      }
+      const from = rt.at,
+        to = path[i];
+      const ms = (Math.hypot(to.x - from.x, to.y - from.y) / art.speed) * 1000;
+      if (Math.abs(to.x - from.x) > 0.5) {
+        rt.flip = to.x < from.x;
+        setFlip(rt.flip);
+      }
+      rt.segment = { from, to, t0: Date.now(), ms };
+      if (rt.walkStartedAt === null) {
+        rt.walkStartedAt = Date.now();
+        setMoving(true);
+      }
+      // 구간 안에서 한 번이라도 앞이면 앞에 둔다 — 트리 앞을 지나는 동안 가려졌다 나타나지 않게.
+      setZ(zRef.current(Math.max(from.y, to.y)));
+      Animated.timing(rt.xy, {
+        toValue: to,
+        duration: ms,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (!finished || !alive) return;
+        rt.at = to;
+        rt.segment = null;
+        setZ(zRef.current(to.y));
+        walk(path, i + 1);
+      });
+    };
+    const go = () => {
+      if (!alive || reduceMotion) return;
+      const wait = rt.talkUntil - Date.now();
+      if (wait > 0) return schedule.current(wait);
+      const path = pickMerchantPath(nav, rt.at, Math.random);
+      if (!path) return schedule.current(merchantPauseMs(Math.random));
+      walk(path, 1);
+    };
+    schedule.current = (ms) => {
+      clearTimeout(timer);
+      timer = setTimeout(go, ms);
+    };
+    // 모션 줄이기면 시안처럼 걷지 않고 서 있기만 한다.
+    if (!reduceMotion) schedule.current(FIRST_PAUSE_MS);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+      rt.xy.stopAnimation();
+      // 멈춘 자리를 기억한다 — 다시 마운트돼도(낮·밤 전환 등) 순간이동하지 않는다.
+      const p = merchantPose(rt, Date.now(), art.walkFps, art.day.walk.length);
+      rt.at = { x: p.x, y: p.y };
+      rt.xy.setValue(rt.at);
+      stand();
+    };
+  }, [nav, reduceMotion, rt, art]);
+
+  // 시안 openGuide: 누르면 그 자리에 서서 말풍선을 쉬고, 잠시 뒤 다시 걷는다.
+  const press = () => {
+    const now = Date.now();
+    const p = merchantPose(rt, now, art.walkFps, art.day.walk.length);
+    rt.xy.stopAnimation();
+    rt.at = { x: p.x, y: p.y };
+    rt.xy.setValue(rt.at);
+    rt.segment = null;
+    rt.walkStartedAt = null;
+    setMoving(false);
+    setZ(zRef.current(rt.at.y));
+    rt.talkUntil = now + MERCHANT_TALK_MS;
+    rt.onTalk.forEach((listener) => listener());
+    if (!reduceMotion) schedule.current(MERCHANT_TALK_MS);
+    onPressRef.current();
+  };
+
+  const size = art.size * s;
+  const frames = night ? art.night : art.day;
+  // 시안 hitRudolph: 발밑 기준 가로 ±0.45·size, 세로 발밑 위 0.85·size ~ 발밑 아래 8px.
+  const hit = {
+    left: size * 0.05,
+    top: size * (art.footY - 0.85),
+    width: size * 0.9,
+    height: size * 0.85 + 8 * s,
+  };
+  const slopX = Math.max(0, (semanticTokens.size.tapMin - hit.width) / 2),
+    slopY = Math.max(0, (semanticTokens.size.tapMin - hit.height) / 2);
+  return (
+    <Animated.View
+      testID="visiting-merchant"
+      pointerEvents="box-none"
+      style={{
+        position: 'absolute',
+        left: -size / 2,
+        top: -size * art.footY,
+        width: size,
+        height: size,
+        zIndex: z,
+        transform: [
+          { translateX: Animated.multiply(rt.xy.x, s) },
+          { translateY: Animated.multiply(rt.xy.y, s) },
+        ],
+      }}
+    >
+      <View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, flip && { transform: [{ scaleX: -1 }] }]}
+      >
+        <Image
+          testID="visiting-merchant-idle"
+          source={frames.idle}
+          resizeMode="stretch"
+          style={[StyleSheet.absoluteFill, { opacity: moving ? 0 : 1 }]}
+        />
+        <View style={[StyleSheet.absoluteFill, { opacity: moving ? 1 : 0 }]}>
+          {frames.walk.map((source, index) => (
+            <MotionFrameImage
+              key={index}
+              elapsed={walkElapsed}
+              steps={walkSteps}
+              index={index}
+              source={source}
+              style={StyleSheet.absoluteFill}
+            />
+          ))}
+        </View>
+      </View>
+      <Pressable
+        testID="visiting-merchant-press"
+        accessibilityRole="button"
+        accessibilityLabel={t(art.nameKey)}
+        onPress={press}
+        hitSlop={{ left: slopX, right: slopX, top: slopY, bottom: slopY }}
+        style={{ position: 'absolute', ...hit }}
+      />
+    </Animated.View>
+  );
+}
+
+/**
+ * 상인 머리 위 말풍선(시안 bubble) — 건물·트리 위 층에 따로 두고 같은 xy 로 따라간다. 대사 키를 bubbleIntervalMs 마다
+ * 번갈아 보이고, 한 바퀴의 82% 동안 보였다가 쉰다(앞뒤 6% 흐려짐). 누른 뒤 MERCHANT_TALK_MS 동안은 쉰다.
+ * JS 는 한 바퀴에 한 번만 깨고, 흐려짐은 네이티브 드라이버가 돈다.
+ */
+export function MerchantBubble({
+  art,
+  lines,
+  runtime: rt,
+  scale: s,
+  reduceMotion,
+}: {
+  art: ThemeMerchant;
+  /** i18n 키 목록(bubbles.sell 또는 bubbles.owned). */
+  lines: readonly string[];
+  runtime: MerchantRuntime;
+  scale: number;
+  reduceMotion: boolean;
+}) {
+  const opacity = useRef(new Animated.Value(0)).current;
+  const [index, setIndex] = useState(0);
+  const period = art.bubbleIntervalMs;
+  useEffect(() => {
+    let n = 0,
+      timer: ReturnType<typeof setTimeout> | undefined,
+      fade: Animated.CompositeAnimation | null = null;
+    const cycle = () => {
+      fade?.stop();
+      if (Date.now() < rt.talkUntil) opacity.setValue(0);
+      else {
+        setIndex(n++ % lines.length);
+        if (reduceMotion) opacity.setValue(1);
+        else {
+          const edge = period * 0.06;
+          opacity.setValue(0);
+          fade = Animated.sequence([
+            Animated.timing(opacity, { toValue: 1, duration: edge, useNativeDriver: true }),
+            Animated.delay(period * 0.82 - 2 * edge),
+            Animated.timing(opacity, { toValue: 0, duration: edge, useNativeDriver: true }),
+          ]);
+          fade.start();
+        }
+      }
+      timer = setTimeout(cycle, period);
+    };
+    cycle();
+    const hush = () => {
+      fade?.stop();
+      opacity.setValue(0);
+    };
+    rt.onTalk.add(hush);
+    return () => {
+      clearTimeout(timer);
+      fade?.stop();
+      rt.onTalk.delete(hush);
+    };
+  }, [lines, period, reduceMotion, rt, opacity]);
+  const text = lines.length ? t(lines[index % lines.length]) : '';
+  // 꼬리 끝 = 발밑 위 size·1.02 − 10(지도 px) — 시안 bubble 의 자리.
+  const tipY = -(art.size * 1.02 - 10) * s;
+  return (
+    <Animated.View
+      testID="visiting-merchant-bubble"
+      pointerEvents="none"
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      style={{
+        position: 'absolute',
+        left: -styles.anchor.width / 2,
+        top: tipY,
+        width: styles.anchor.width,
+        height: 0,
+        opacity,
+        transform: [
+          { translateX: Animated.multiply(rt.xy.x, s) },
+          { translateY: Animated.multiply(rt.xy.y, s) },
+        ],
+      }}
+    >
+      <View style={styles.bubbleWrap}>
+        <View style={styles.bubble}>
+          <Text numberOfLines={2} style={styles.text}>
+            {text}
+          </Text>
+        </View>
+        <View style={styles.tailEdge} />
+        <View style={styles.tail} />
+      </View>
+    </Animated.View>
+  );
+}
+
+const TAIL = 7;
+const styles = {
+  anchor: { width: 240 },
+  ...StyleSheet.create({
+    // 꼬리 끝이 앵커(높이 0) 위 가장자리에 닿게 아래에서 쌓는다.
+    bubbleWrap: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      alignItems: 'center',
+      paddingBottom: TAIL,
+    },
+    // DESIGN.md 바다 말풍선과 같은 모양: Paper 90% · 반경 Control · Brown 1.5 선 · 아래 꼬리 · 글자 sm 14.
+    bubble: {
+      backgroundColor: `${semanticTokens.color.surface}E6`,
+      borderColor: semanticTokens.color.outline,
+      borderWidth: 1.5,
+      borderRadius: semanticTokens.radius.control,
+      paddingHorizontal: primitiveTokens.space[3],
+      paddingVertical: primitiveTokens.space[1],
+      maxWidth: 240,
+    },
+    text: {
+      fontSize: semanticTokens.typography.label,
+      color: semanticTokens.color.text,
+      textAlign: 'center',
+    },
+    tailEdge: {
+      position: 'absolute',
+      bottom: -1.5,
+      width: 0,
+      height: 0,
+      borderLeftWidth: TAIL + 1.5,
+      borderRightWidth: TAIL + 1.5,
+      borderTopWidth: TAIL + 1.5,
+      borderLeftColor: 'transparent',
+      borderRightColor: 'transparent',
+      borderTopColor: semanticTokens.color.outline,
+    },
+    tail: {
+      position: 'absolute',
+      bottom: 0.5,
+      width: 0,
+      height: 0,
+      borderLeftWidth: TAIL,
+      borderRightWidth: TAIL,
+      borderTopWidth: TAIL,
+      borderLeftColor: 'transparent',
+      borderRightColor: 'transparent',
+      borderTopColor: semanticTokens.color.surface,
+    },
+  }),
+};

@@ -103,27 +103,67 @@ const pack: IslandThemePack = {
       require('./props/marshmallow-stick/night.png'),
     ),
   },
-  // 1·2·3번 프레임이 오면 day·night 배열에 require 를 이어 붙인다(같은 캔버스, buildings/<id>/{day,night}-<n>.png).
+  // 움직임 프레임은 0번부터(같은 캔버스, buildings/<id>/{day,night}-<n>.png). 게시판·축음기·우체통은 1장.
   buildings: {
     hall: {
       ...manifest.buildings.hall,
-      day: [require('./buildings/hall/day-0.png')],
-      night: [require('./buildings/hall/night-0.png')],
+      day: [
+        require('./buildings/hall/day-0.png'),
+        require('./buildings/hall/day-1.png'),
+        require('./buildings/hall/day-2.png'),
+        require('./buildings/hall/day-3.png'),
+      ],
+      night: [
+        require('./buildings/hall/night-0.png'),
+        require('./buildings/hall/night-1.png'),
+        require('./buildings/hall/night-2.png'),
+        require('./buildings/hall/night-3.png'),
+      ],
     },
     library: {
       ...manifest.buildings.library,
-      day: [require('./buildings/library/day-0.png')],
-      night: [require('./buildings/library/night-0.png')],
+      day: [
+        require('./buildings/library/day-0.png'),
+        require('./buildings/library/day-1.png'),
+        require('./buildings/library/day-2.png'),
+        require('./buildings/library/day-3.png'),
+      ],
+      night: [
+        require('./buildings/library/night-0.png'),
+        require('./buildings/library/night-1.png'),
+        require('./buildings/library/night-2.png'),
+        require('./buildings/library/night-3.png'),
+      ],
     },
     shop: {
       ...manifest.buildings.shop,
-      day: [require('./buildings/shop/day-0.png')],
-      night: [require('./buildings/shop/night-0.png')],
+      day: [
+        require('./buildings/shop/day-0.png'),
+        require('./buildings/shop/day-1.png'),
+        require('./buildings/shop/day-2.png'),
+        require('./buildings/shop/day-3.png'),
+      ],
+      night: [
+        require('./buildings/shop/night-0.png'),
+        require('./buildings/shop/night-1.png'),
+        require('./buildings/shop/night-2.png'),
+        require('./buildings/shop/night-3.png'),
+      ],
     },
     tower: {
       ...manifest.buildings.tower,
-      day: [require('./buildings/tower/day-0.png')],
-      night: [require('./buildings/tower/night-0.png')],
+      day: [
+        require('./buildings/tower/day-0.png'),
+        require('./buildings/tower/day-1.png'),
+        require('./buildings/tower/day-2.png'),
+        require('./buildings/tower/day-3.png'),
+      ],
+      night: [
+        require('./buildings/tower/night-0.png'),
+        require('./buildings/tower/night-1.png'),
+        require('./buildings/tower/night-2.png'),
+        require('./buildings/tower/night-3.png'),
+      ],
     },
     board: {
       ...manifest.buildings.board,

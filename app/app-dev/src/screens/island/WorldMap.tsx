@@ -24,6 +24,7 @@ import {
   currentIsland,
   homeIsland,
   serverHome,
+  serverVisit,
   viewIsland,
   buildingNames,
   balance,
@@ -166,6 +167,23 @@ import {
 } from './tileFacilities';
 import { ImageTerrainFacilities } from './ImageTerrainFacilities';
 import { VillageNotificationBadge } from '@/components/village-motion/VillageNotificationBadge';
+import { getIslandThemePack } from '@/assets/ota/themes';
+import {
+  createDepthTrack,
+  makeDepthZ,
+  nearestWalkable,
+  regionAt,
+  themeBuilding,
+  themeBuildingFrames,
+  type DepthZ,
+} from './themeMap';
+import { ThemeProps, YSortedAnimatedView } from './ThemeMapLayers';
+import {
+  createMerchantRuntime,
+  MerchantBubble,
+  VisitingMerchant,
+  type MerchantRuntime,
+} from './VisitingMerchant';
 
 // 타일 섬 지형(GROMO-2230): iOS·Android 는 늘 기존 마을 홈 섬의 바닥을 Skia Atlas 로 그리고 탭·걷기를 v1/nav.json
 // A* 로 한다(GROMO-2476 플래그 제거). 웹은 canvaskit wasm 로딩이 필요해 기존 Image 섬 그대로다.
@@ -177,6 +195,8 @@ const TILE_ISLAND = Platform.OS !== 'web';
 // 같은 판정을 쓰도록 한 곳에 둔다 — 갈라지면 지형은 타일인데 걷기는 landPath 가 된다.
 const isTileIsland = (village: unknown, fishing = false) => TILE_ISLAND && !village && !fishing;
 const BUNDLE_ASSETS: MapAssetSource = { kind: 'bundle' };
+// 방문 상인 시작점(지도 px) — 시안과 같이 홈 첫 화면 안. 여기서 가장 가까운 본섬 걷는 칸에 선다.
+const MERCHANT_START = { x: 640, y: 640 };
 // 최소 배율은 손가락으로 끄는 동안 바다를 미리 깔 범위도 정한다.
 const MIN_ZOOM = 0.35,
   HOME_MAX_ZOOM = 1,
@@ -406,6 +426,7 @@ function StandingResident({
   reduce,
   layered,
   press,
+  depthZ,
 }: {
   userId: string;
   name: string;
@@ -416,6 +437,8 @@ function StandingResident({
   reduce: boolean;
   layered: boolean;
   press?: ResidentPress;
+  /** 섬 테마 소품과의 앞뒤(발밑 y). 없으면 기존 zIndex. */
+  depthZ?: DepthZ | null;
 }) {
   const box = residentBox(70 * s);
   return (
@@ -428,8 +451,8 @@ function StandingResident({
         top: at.y * s + box.top,
         width: box.hit,
         height: box.hit,
-        // 새 마을 미리보기(layered)만 발 높이로 건물과 앞뒤를 가린다(예전 Wanderer 와 같다).
-        zIndex: layered ? Math.round(at.y) : undefined,
+        // 새 마을 미리보기(layered)만 발 높이로 건물과 앞뒤를 가린다(예전 Wanderer 와 같다). 섬 테마 소품이 있으면 소품과 앞뒤.
+        zIndex: depthZ ? depthZ.actor(at.y) : layered ? Math.round(at.y) : undefined,
       }}
     >
       <View style={{ position: 'absolute', left: -box.left, top: -box.top }}>
@@ -474,6 +497,7 @@ function RemoteResident({
   subscribe,
   outfit,
   press,
+  depthZ = null,
 }: {
   userId: string;
   name: string;
@@ -484,17 +508,33 @@ function RemoteResident({
   reduce: boolean;
   subscribe: (userId: string, listener: RemoteListener) => () => void;
   press?: ResidentPress;
+  /** 섬 테마 소품과의 앞뒤(발밑 y). 띠를 넘을 때만 zIndex state 가 바뀐다. 없으면 기존 zIndex. */
+  depthZ?: DepthZ | null;
 }) {
   const xy = useRef(new Animated.ValueXY(start)).current,
     at = useRef(start);
   const [walking, setWalking] = useState(false),
     [left, setLeft] = useState(false);
+  const depthRef = useRef(depthZ);
+  depthRef.current = depthZ;
+  const [z, setZ] = useState(() => depthZ?.actor(start.y));
+  const zRef = useRef(z);
+  useEffect(() => {
+    zRef.current = depthZ?.actor(at.current.y);
+    setZ(zRef.current);
+  }, [depthZ]);
   useEffect(() => {
     let stop: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = subscribe(userId, (p, moving, durationMs) => {
       if (Math.abs(p.x - at.current.x) > 0.5) setLeft(p.x < at.current.x);
       at.current = p;
       setWalking(moving);
+      // 위치는 20Hz 로 오지만 zIndex 는 소품 띠를 넘을 때만 바꾼다.
+      const nextZ = depthRef.current?.actor(p.y);
+      if (nextZ !== zRef.current) {
+        zRef.current = nextZ;
+        setZ(nextZ);
+      }
       // 위치가 300ms 넘게 안 오면 제자리걸음을 멈춘다(계약 §3 — 끊기면 마지막 위치에 정지).
       clearTimeout(stop);
       if (moving) stop = setTimeout(() => setWalking(false), 300);
@@ -519,6 +559,7 @@ function RemoteResident({
         top: box.top,
         width: box.hit,
         height: box.hit,
+        zIndex: z,
         transform: [
           { translateX: Animated.multiply(xy.x, s) },
           { translateY: Animated.multiply(xy.y, s) },
@@ -596,6 +637,8 @@ export function WorldMap({
   debugNow,
   buildingOffsets,
   pressedFacility,
+  themePreviewId,
+  visitingMerchant,
   children,
 }: {
   state: State;
@@ -637,12 +680,18 @@ export function WorldMap({
   /** 타일 섬 서버 배치 — 기존 마을 건물 레이어·모션·알림을 이만큼 옮겨 그린다. */
   buildingOffsets?: BuildingOffsets;
   pressedFacility?: string | null;
+  /** 미리보기 동안 서버 값 대신 그릴 섬 테마 ID('default' 포함). undefined 면 섬의 현재 테마. */
+  themePreviewId?: string;
+  /** 시즌 방문 상인. null/undefined 면 그리지 않는다(구경 온 사람·시즌 밖은 부모가 null 로 준다). */
+  visitingMerchant?: { themeId: string; mode: 'sell' | 'owned'; onPress: () => void } | null;
   children?:
     | React.ReactNode
     | ((
         scale: number,
         project: (point: Point) => Point,
         baseScale: number,
+        /** 켜진 섬 테마 소품과 앞뒤를 맞출 발밑 y → zIndex. 소품이 없으면 null(기존 zIndex). */
+        depthZ: DepthZ | null,
       ) => React.ReactNode | WorldActorLayers);
 }) {
   const L = useAppLayout(),
@@ -654,6 +703,68 @@ export function WorldMap({
   const reduceFacilityMotion = useContext(MotionContext) || state.settings.reduceMotion;
   const ownDayNight = useVillageDayNight();
   const dayNight = dayNightProp ?? ownDayNight;
+  // 그릴 섬 테마 — 미리보기 값 > 서버 모드면 홈·구경 스냅샷의 themeId(서버 모드 displayIsland 의 theme 은 늘 'default') >
+  // 목업 섬 값. 테마 팩이 없는 ID·디코드 실패·타일 섬이 아닌 곳(낚시·새 마을 미리보기·웹)은 기본 섬.
+  const homeFacts = serverHome(state),
+    visitFacts = serverVisit(state);
+  const islandThemeId =
+    themePreviewId ??
+    (state.serverIslands
+      ? homeFacts?.home.island.id === island.id
+        ? homeFacts.home.island.themeId
+        : visitFacts?.island.id === island.id
+          ? visitFacts.island.themeId
+          : null
+      : island.theme);
+  const [failedThemeId, setFailedThemeId] = useState<string | null>(null);
+  const themePack =
+    tileTerrain && islandThemeId !== failedThemeId ? getIslandThemePack(islandThemeId) : null;
+  const onThemeAtlasFail = useCallback(
+    () => setFailedThemeId(islandThemeId ?? null),
+    [islandThemeId],
+  );
+  const depthZ = useMemo(
+    () => (themePack ? makeDepthZ(themePack.home.layout.props) : null),
+    [themePack],
+  );
+  // 겨울판이 있는 건물은 그 그림으로 원래 움직임을 돈다(프레임이 덜 왔으면 0번 정지 — themeBuildingFrames).
+  const winterFrames = useMemo(() => {
+    const out: Partial<Record<Building, { day: readonly number[]; night: readonly number[] }>> = {};
+    for (const b of ['hall', 'tower', 'shop', 'library'] as const) {
+      const art = themeBuilding(themePack, b);
+      if (art)
+        out[b] = {
+          day: themeBuildingFrames(art, false, 4),
+          night: themeBuildingFrames(art, true, 4),
+        };
+    }
+    return out;
+  }, [themePack]);
+  const winterStill = (b: Building) => {
+    const art = themeBuilding(themePack, b);
+    return art ? themeBuildingFrames(art, dayNight === 'night', 1)[0] : null;
+  };
+  // 시즌 방문 상인 — 홈 타일 섬에서만. 걷는 칸은 이 섬 완공 목록의 nav, 자리는 기기마다 따로다.
+  const merchantArt =
+    tileTerrain && visitingMerchant
+      ? (getIslandThemePack(visitingMerchant.themeId)?.merchant ?? null)
+      : null;
+  const navBuildingsKey = island.buildings.join(',');
+  const merchantNav = useMemo(
+    () =>
+      merchantArt ? activeNav(mapAssets, navBuildingsKey ? navBuildingsKey.split(',') : []) : null,
+    [merchantArt, mapAssets, navBuildingsKey],
+  );
+  const merchantRuntime = useRef<MerchantRuntime | null>(null);
+  if (!merchantNav) merchantRuntime.current = null;
+  else if (!merchantRuntime.current) {
+    // 시안처럼 홈 첫 화면 안(640, 640)에서 가장 가까운 본섬 걷는 칸에서 시작한다.
+    const region = regionAt(merchantNav, legacyDoorCoords.spawn);
+    merchantRuntime.current = createMerchantRuntime(
+      nearestWalkable(merchantNav, MERCHANT_START, region >= 0 ? region : undefined) ??
+        legacyDoorCoords.spawn,
+    );
+  }
   // 서버 미읽음 수는 우체통 완공을 모른다 — 짓지 않은 우체통을 펠리컨 합성 그림으로 그리지 않는다(GROMO-2700)
   const mailboxLetters =
     !fishing &&
@@ -843,7 +954,9 @@ export function WorldMap({
     reachY = L.height / (2 * base * MIN_ZOOM),
     oceanCover = { left: -reachX, top: -reachY, right: grid.w + reachX, bottom: grid.h + reachY };
   const renderedActors =
-    typeof children === 'function' ? children(scale, projectCurrentWorldPoint, base) : children;
+    typeof children === 'function'
+      ? children(scale, projectCurrentWorldPoint, base, depthZ)
+      : children;
   const actorLayers =
     renderedActors && typeof renderedActors === 'object' && 'world' in renderedActors
       ? renderedActors
@@ -921,6 +1034,8 @@ export function WorldMap({
             reduceMotion={reduceFacilityMotion}
             pressedFacility={pressedFacility}
             showFacilityOutlines
+            themeAtlas={themePack?.home.atlas ?? null}
+            onThemeAtlasFail={onThemeAtlasFail}
           />
         )}
         <Pressable
@@ -1001,7 +1116,11 @@ export function WorldMap({
             {island.buildings
               .filter((b) => !(b === 'mail' && mailboxLetters))
               .filter((b) => !(b === 'hall' && !village && !fishing))
-              .filter((b) => !(b === 'board' && !village && !fishing && dayNight === 'day'))
+              // 낮 게시판은 VillageBoardIndicator 가 그린다 — 겨울판이 있으면 여기서 정지 그림으로 그린다.
+              .filter(
+                (b) =>
+                  !(b === 'board' && !village && !fishing && dayNight === 'day' && !winterStill(b)),
+              )
               .filter((b) => !(b === 'tower' && !village && !fishing))
               .filter((b) => !(b === 'shop' && !village && !fishing))
               .filter((b) => !(b === 'library' && !village && !fishing))
@@ -1009,7 +1128,7 @@ export function WorldMap({
                 <Image
                   key={b}
                   testID={`world-static-building-${b}`}
-                  source={tileFacilityLayerSource(b, night)}
+                  source={winterStill(b) ?? tileFacilityLayerSource(b, night)}
                   style={{ ...facilityLayerBox(b), ...pressStyle(b) }}
                   resizeMode="stretch"
                 />
@@ -1061,6 +1180,7 @@ export function WorldMap({
                 state={hallMotionActive ? 'arrival' : 'normal'}
                 generation={hallMotionGeneration}
                 themed={themed('hall')}
+                frameSources={winterFrames.hall}
                 style={{
                   ...pressStyle('hall'),
                   position: 'absolute',
@@ -1074,7 +1194,7 @@ export function WorldMap({
             {island.buildings.includes('board') && (
               <VillageBoardIndicator
                 testID="world-board-indicator"
-                showBoardImage={dayNight === 'day'}
+                showBoardImage={dayNight === 'day' && !winterStill('board')}
                 hasUnread={boardStatus === 'unread'}
                 hasNewComment={boardStatus === 'new-comment'}
                 indicatorScale={scale}
@@ -1092,6 +1212,7 @@ export function WorldMap({
               <VillageObservatoryMotion
                 testID="world-observatory-motion"
                 themed={framesDrawTheme('tower') && themed('tower')}
+                frameSources={winterFrames.tower}
                 rankState={observatoryRankState}
                 dayNight={dayNight}
                 night={night}
@@ -1111,6 +1232,7 @@ export function WorldMap({
               <ShopMotion
                 testID="world-shop-motion"
                 themed={framesDrawTheme('shop') && themed('shop')}
+                frameSources={winterFrames.shop}
                 state={shopState}
                 trigger={shopArrivalActive ? shopArrivalGeneration : 0}
                 entryActive={shopArrivalActive}
@@ -1130,6 +1252,7 @@ export function WorldMap({
               <LibraryMotion
                 testID="world-library-motion"
                 themed={framesDrawTheme('library') && themed('library')}
+                frameSources={winterFrames.library}
                 state={libraryState}
                 indicatorScale={scale}
                 trigger={libraryArrivalActive ? libraryArrivalGeneration : 0}
@@ -1179,20 +1302,6 @@ export function WorldMap({
               }}
             />
           </View>
-        )}
-        {!fishing && island.theme !== 'default' && (
-          <View
-            pointerEvents="none"
-            style={{
-              position: 'absolute',
-              left,
-              top,
-              width: grid.w * scale,
-              height: grid.h * scale,
-              backgroundColor: '#ade1f8',
-              opacity: 0.12,
-            }}
-          />
         )}
         {!fishing && !village && (
           <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -1244,8 +1353,42 @@ export function WorldMap({
               hallThemed={!!island.buildingThemes?.hall && island.buildingThemes.hall !== 'default'}
             />
           )}
+          {themePack && depthZ && (
+            <ThemeProps pack={themePack} scale={scale} night={night} depthZ={depthZ} />
+          )}
+          {merchantArt && merchantNav && merchantRuntime.current && visitingMerchant && (
+            <VisitingMerchant
+              art={merchantArt}
+              runtime={merchantRuntime.current}
+              nav={merchantNav}
+              scale={scale}
+              night={night}
+              reduceMotion={reduceFacilityMotion}
+              depthZ={depthZ}
+              onPress={visitingMerchant.onPress}
+            />
+          )}
           {actorLayers.world}
         </View>
+        {merchantArt && merchantRuntime.current && visitingMerchant && (
+          // 말풍선은 건물·트리 위 층(시안 bubble) — 같은 지도 원점에서 상인 xy 를 따라간다.
+          <View
+            pointerEvents="none"
+            style={{ position: 'absolute', left, top, width: 1, height: 1 }}
+          >
+            <MerchantBubble
+              art={merchantArt}
+              lines={
+                visitingMerchant.mode === 'owned'
+                  ? merchantArt.bubbles.owned
+                  : merchantArt.bubbles.sell
+              }
+              runtime={merchantRuntime.current}
+              scale={scale}
+              reduceMotion={reduceFacilityMotion}
+            />
+          </View>
+        )}
         <View
           testID="facility-sign-overlay"
           pointerEvents="box-none"
@@ -1349,6 +1492,9 @@ function FinalIslandScene({
   onMapAssetsFail,
   navDebug = false,
   autoWalk = false,
+  themePreviewId,
+  dayNight: dayNightProp,
+  visitingMerchant,
 }: {
   state: State;
   go: (r: Route, id?: string) => boolean | void;
@@ -1397,6 +1543,12 @@ function FinalIslandScene({
   navDebug?: boolean;
   /** 개발 전용 자동 걷기(GROMO-2250) — 이동 보기·동기화가 켜진 동안 2초마다 무작위 통행 셀로 걷는다. */
   autoWalk?: boolean;
+  /** 미리보기 동안 서버 값 대신 그릴 섬 테마 ID('default' 포함). undefined 면 섬의 현재 테마. */
+  themePreviewId?: string;
+  /** 미리보기 동안 낮·밤 강제. undefined 면 기기 시각(useVillageDayNight). */
+  dayNight?: VillageDayNight;
+  /** 시즌 방문 상인. null/undefined 면 그리지 않는다(구경 중에는 부모 값과 무관하게 그리지 않는다). */
+  visitingMerchant?: { themeId: string; mode: 'sell' | 'owned'; onPress: () => void } | null;
 }) {
   // 구경 중이면 구경하는 섬을 그리고, 내 고양이·집중·건설 없이 둘러보기만 한다.
   // viewingIslandId는 방문 카드에서 들어온 읽기 전용 경로라 전역 소속/방문 상태를 바꾸지 않는다.
@@ -1477,8 +1629,9 @@ function FinalIslandScene({
       mail: { x: offsets.mail?.x ?? 0, y: (offsets.mail?.y ?? 0) + TILE_MAILBOX_Y_OFFSET },
     };
   }, [scene, layout]);
-  // WorldMap 이 부모와 같은 낮·밤 값을 쓰도록 한 번만 계산해 내려준다.
-  const dayNight = useVillageDayNight();
+  // WorldMap 이 부모와 같은 낮·밤 값을 쓰도록 한 번만 계산해 내려준다(미리보기는 부모가 강제).
+  const ownDayNight = useVillageDayNight();
+  const dayNight = dayNightProp ?? ownDayNight;
   const fireObject = scene?.objects.find((object) => object.kind === 'fire');
   // 렌더 시점 스프레드 — legacyDoors 의 label 게터가 여기서 그때 언어로 복사된다. useMemo/useCallback/React.memo
   // 로 감싸면 언어를 바꿔도 라벨이 굳으니 메모이즈하지 않는다(GROMO-2239·에픽 리뷰).
@@ -1687,6 +1840,8 @@ function FinalIslandScene({
       if (tapResetTimer.current) clearTimeout(tapResetTimer.current);
     };
   }, []);
+  // 섬 테마 소품과 앞뒤를 맞출 내 고양이 발밑 y — 구간마다 알리고, 띠를 넘을 때만 고양이 뷰 zIndex 가 바뀐다.
+  const catDepth = useRef(createDepthTrack(pos.y)).current;
   const xy = useRef(new Animated.ValueXY(pos)).current,
     token = useRef(0),
     location = useRef(pos),
@@ -1758,6 +1913,7 @@ function FinalIslandScene({
     xy.setValue(p);
     segment.current = null;
     location.current = p;
+    catDepth.set(p.y);
     setPos(p);
     homePositions[positionKey] = p;
     // 서버 도착·보정으로 선 자리에 맞추면 가던 길은 끝났다 — 경로선도 지운다(GROMO-2479).
@@ -1821,6 +1977,8 @@ function FinalIslandScene({
             )
           : 95;
       segment.current = { from, to: p, t0: Date.now(), ms };
+      // 구간 안에서 한 번이라도 앞이면 앞에 둔다 — 트리 앞을 지나는 동안 가려졌다 나타나지 않게.
+      catDepth.set(Math.max(from.y, p.y));
       moveCat(
         xy,
         p,
@@ -1830,6 +1988,7 @@ function FinalIslandScene({
             segment.current = null;
             from = p;
             location.current = p;
+            catDepth.set(p.y);
             // 월드 단위 정본(location)은 Movement 연결(2단계) 때 저장 형식까지 옮긴다. 그때까지 homePositions 는 px.
             // pos state 는 layered 미리보기의 zIndex 에만 쓴다 — 운영에서는 걸음마다 지도 전체를 다시 그리지 않는다(GROMO-2371).
             if (layeredPreview) setPos(p);
@@ -2211,6 +2370,7 @@ function FinalIslandScene({
   useEffect(() => {
     const p = initial();
     location.current = p;
+    catDepth.set(p.y);
     xy.setValue(p);
     segment.current = null;
     setPos(p);
@@ -2291,7 +2451,12 @@ function FinalIslandScene({
       );
   }, [i.members, facts, looks, grid, blockedIds, residentLooks, remoteActors]);
   // Child positions scale with the camera, rather than being pasted onto a cropped image.
-  const actors = (s: number, project: (point: Point) => Point, baseScale: number) => {
+  const actors = (
+    s: number,
+    project: (point: Point) => Point,
+    baseScale: number,
+    depthZ: DepthZ | null,
+  ) => {
     scaleRef.current = s;
     const catSize = 70 * s;
     const hitSize = Math.max(semanticTokens.size.tapMin, catSize);
@@ -2524,6 +2689,7 @@ function FinalIslandScene({
               s={s}
               reduce={state.settings.reduceMotion}
               subscribe={subscribeRemote}
+              depthZ={depthZ}
             />
           ) : (
             <StandingResident
@@ -2537,14 +2703,18 @@ function FinalIslandScene({
               s={s}
               reduce={state.settings.reduceMotion}
               layered={!!scene}
+              depthZ={depthZ}
             />
           );
         })}
         {/* 구경 중에는 내 고양이가 이 섬에 없다 */}
         {!visiting && (
-          <Animated.View
+          <YSortedAnimatedView
             testID="home-cat-container"
             pointerEvents="box-none"
+            depthZ={depthZ}
+            track={catDepth}
+            fallbackZ={scene ? Math.round(pos.y) : 25}
             style={{
               position: 'absolute',
               // 발 기준점 맞춤은 고정 left/top, 걷기는 네이티브 드라이버 transform(GROMO-2374) — 터치 영역도 같이 옮겨진다.
@@ -2556,7 +2726,6 @@ function FinalIslandScene({
               ],
               width: hitSize,
               height: hitSize,
-              zIndex: scene ? Math.round(pos.y) : 25,
             }}
           >
             {/* v2 홈 시안은 고양이 100px(섬 원본 좌표)인데 카메라를 당기면서 70px 로 줄임 · 건물 이름표 없음 */}
@@ -2598,7 +2767,7 @@ function FinalIslandScene({
                 />
               </View>
             </Pressable>
-          </Animated.View>
+          </YSortedAnimatedView>
         )}
       </>
     );
@@ -2722,6 +2891,8 @@ function FinalIslandScene({
         showMailboxMagazine={mailboxMagazine}
         hiddenVillageBuilding={activeBuilding}
         dayNight={dayNight}
+        themePreviewId={themePreviewId}
+        visitingMerchant={visiting ? null : visitingMerchant}
         onSpot={visiting ? undefined : tapWalk}
         children={actors}
       />

@@ -31,6 +31,7 @@ export function VillageHallMotion({
   reduceMotion = false,
   night = false,
   themed = false,
+  frameSources,
   generation = 0,
   style,
   testID = 'village-hall-motion',
@@ -41,6 +42,8 @@ export function VillageHallMotion({
   /** 밤 마을이면 같은 모션을 밤 프레임으로 재생한다. */
   night?: boolean;
   themed?: boolean;
+  /** 섬 테마 겨울판처럼 다른 그림으로 같은 움직임을 돌릴 때(같은 캔버스·같은 프레임 수). 없으면 기본 그림. */
+  frameSources?: { day: readonly ImageSourcePropType[]; night: readonly ImageSourcePropType[] };
   generation?: number;
   style?: ViewStyle;
   testID?: string;
@@ -59,20 +62,22 @@ export function VillageHallMotion({
 
   return (
     <View testID={testID} style={[styles.root, style]}>
-      {(night ? nightFrames : frames).map((source, index) => (
-        <MotionFrameImage
-          key={index}
-          elapsed={elapsed}
-          steps={doorSteps}
-          index={index}
-          testID={`village-hall-frame-${index}`}
-          source={source}
-          style={styles.frame}
-        />
-      ))}
+      {(night ? (frameSources?.night ?? nightFrames) : (frameSources?.day ?? frames)).map(
+        (source, index) => (
+          <MotionFrameImage
+            key={index}
+            elapsed={elapsed}
+            steps={doorSteps}
+            index={index}
+            testID={`village-hall-frame-${index}`}
+            source={source}
+            style={styles.frame}
+          />
+        ),
+      )}
       {themed && (
         <VillageThemeTint
-          sources={night ? nightFrames : frames}
+          sources={night ? (frameSources?.night ?? nightFrames) : (frameSources?.day ?? frames)}
           elapsed={elapsed}
           steps={doorSteps}
           testID="village-hall-theme-tint"

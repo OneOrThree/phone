@@ -69,6 +69,8 @@ export type NavServerDebug = {
 export type NavDebug = { nav: NavGrid; walk: NavWalk | null; server?: NavServerDebug | null };
 const IMAGE_W = 1536,
   IMAGE_H = 1024;
+// 섬 테마 아틀라스는 번들 v1 격자로 자른다(테마 팩 types.ts — 화면 스냅샷이 캐시여도).
+const BUNDLE_GRID: MapAssetSource = { kind: 'bundle' };
 
 /** nav 100×100 의 막힌 셀을 한 경로(1x 이미지 좌표)로 묶는다. */
 export function buildBlockedPath(nav: NavGrid) {
@@ -235,6 +237,8 @@ export function TileTerrainCanvas({
   reduceMotion = false,
   pressedFacility,
   showFacilityOutlines = false,
+  themeAtlas = null,
+  onThemeAtlasFail,
 }: {
   width: number;
   height: number;
@@ -257,33 +261,44 @@ export function TileTerrainCanvas({
   reduceMotion?: boolean;
   pressedFacility?: string | null;
   showFacilityOutlines?: boolean;
+  /**
+   * 켜진 섬 테마의 홈 아틀라스(테마 팩 home.atlas, 번들 require). 있으면 기본 타일셋 대신 이것을 번들 v1 격자로 그린다.
+   * null 이면 기본 섬. 디코드에 실패하면 onThemeAtlasFail 로 알리고 부모가 테마를 끈다(기본 지도로 돌아간다).
+   */
+  themeAtlas?: { day: number; night: number } | null;
+  onThemeAtlasFail?: () => void;
 }) {
   // Metro 는 `@2x` 를 배율 접미사로 읽어 파일명 그대로는 못 찾는다 — 기본 이름으로 부르면 tileset@2x.png(밤 tileset-night@2x.png) 변형을 고른다.
   // 스냅샷이 cache 면 파일 URI(GROMO-2233). 소스는 마운트 때 고정되고, 디코드 실패 때만 부모가 번들로 바꾼다.
   // 번들 쪽은 Metro 의 @2x 배율 해석에 기댄 우회, Expo 57 / `expo export --platform ios` 로 확인(2026-10-08).
   // 낮·밤이 바뀌면 소스가 바뀌어 useImage 가 다시 로드한다.
   const file: TilesetFile = night ? 'tileset-night@2x.png' : 'tileset@2x.png';
+  const themeSource = themeAtlas ? themeAtlas[night ? 'night' : 'day'] : null;
+  // 테마 아틀라스는 v1 과 같은 격자·해안선 알파라 격자(tilemap·tileset)도 번들 것으로 읽는다.
+  const gridAssets = themeSource !== null ? BUNDLE_GRID : assets;
   // 번들 타일셋(낮·밤 13 MB)은 타일 섬인 iOS·Android 에서만 쓴다(GROMO-2379 · 2476 플래그 제거 — 네이티브 빌드엔
   // 늘 실린다). 조건을 require 바로 옆에 Platform.OS 로 둬, 배포 빌드가 플랫폼 값을 리터럴로 접으면 웹 번들에서
   // require 가 빠지게 한다 — 다른 모듈의 상수로 빼면 접히지 않는다.
   const source = useMemo(
     () =>
+      themeSource ??
       tilesetUri(assets, file) ??
       (Platform.OS === 'web'
         ? null
         : file === 'tileset-night@2x.png'
           ? require('@/assets/village-world/v1/tileset-night.png')
           : require('@/assets/village-world/v1/tileset.png')),
-    [assets, file],
+    [assets, file, themeSource],
   );
   // 캐시 PNG 가 깨져 디코드에 실패하면 빈 섬이 되지 않게 소스 전체를 번들로 강등한다(번들 이미지는 다시 로드).
-  const coastline = readMapJson('tileset.json', bundledTileset, assets).coastlineMaskVersion;
+  const coastline = readMapJson('tileset.json', bundledTileset, gridAssets).coastlineMaskVersion;
   const needsCoastMask = coastline !== 1;
   const coastMask = useImage(
     needsCoastMask ? require('@/assets/backgrounds/island/ocean/home-mask.png') : null,
   );
   const image = useImage(source, () => {
-    if (assets.kind === 'cache') onAssetsFail?.(file);
+    if (themeSource !== null) onThemeAtlasFail?.();
+    else if (assets.kind === 'cache') onAssetsFail?.(file);
   });
   // 실기기 게이트(디코드 해상도 4096×2048 단언)용 — 개발 빌드에서만 한 번 찍는다.
   const decoded = image ? `${image.width()}x${image.height()}` : null;
@@ -291,11 +306,11 @@ export function TileTerrainCanvas({
     if (__DEV__ && decoded) console.log(`[TileTerrainCanvas] 디코드 ${decoded} (${assets.kind})`);
   }, [decoded, assets.kind]);
   // 이미지가 뜬 뒤 한 번만 만든다. 로드 전에는 기존 Image 처럼 아무것도 그리지 않는다(뒤의 바다 배경이 보인다).
-  const atlas = useMemo(() => (image ? buildTerrainAtlas(assets) : null), [image, assets]);
+  const atlas = useMemo(() => (image ? buildTerrainAtlas(gridAssets) : null), [image, gridAssets]);
   const nav = navDebug?.nav;
   const grid = useMemo(
-    () => (nav ? buildTileGridPath(readMapJson('tilemap.json', bundledTilemap, assets)) : null),
-    [nav, assets],
+    () => (nav ? buildTileGridPath(readMapJson('tilemap.json', bundledTilemap, gridAssets)) : null),
+    [nav, gridAssets],
   );
   const blocked = useMemo(() => (nav ? buildBlockedPath(nav) : null), [nav]);
   const walk = navDebug?.walk;

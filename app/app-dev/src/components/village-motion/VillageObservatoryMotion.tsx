@@ -36,6 +36,7 @@ export function VillageObservatoryMotion({
   generation = 0,
   showFrames = true,
   themed = false,
+  frameSources,
   reduceMotion = false,
   night = false,
   style,
@@ -47,6 +48,8 @@ export function VillageObservatoryMotion({
   showFrames?: boolean;
   /** 건물 테마가 적용되면 현재 프레임 위에 테마 착색을 덧입힌다. */
   themed?: boolean;
+  /** 섬 테마 겨울판처럼 다른 그림으로 같은 움직임을 돌릴 때(같은 캔버스·같은 프레임 수). 없으면 기본 그림. */
+  frameSources?: { day: readonly ImageSourcePropType[]; night: readonly ImageSourcePropType[] };
   reduceMotion?: boolean;
   /** 밤 마을이면 같은 모션을 밤 프레임으로 재생한다. */
   night?: boolean;
@@ -86,20 +89,22 @@ export function VillageObservatoryMotion({
       style={[styles.root, style]}
     >
       {showFrames &&
-        (night ? nightFrames : frames).map((source, index) => (
-          <MotionFrameImage
-            key={index}
-            elapsed={elapsed}
-            steps={arrivalSteps}
-            index={index}
-            testID={`village-observatory-frame-${index}`}
-            source={source}
-            style={styles.frame}
-          />
-        ))}
+        (night ? (frameSources?.night ?? nightFrames) : (frameSources?.day ?? frames)).map(
+          (source, index) => (
+            <MotionFrameImage
+              key={index}
+              elapsed={elapsed}
+              steps={arrivalSteps}
+              index={index}
+              testID={`village-observatory-frame-${index}`}
+              source={source}
+              style={styles.frame}
+            />
+          ),
+        )}
       {showFrames && themed && (
         <VillageThemeTint
-          sources={night ? nightFrames : frames}
+          sources={night ? (frameSources?.night ?? nightFrames) : (frameSources?.day ?? frames)}
           elapsed={elapsed}
           steps={arrivalSteps}
           testID="village-observatory-theme-tint"
