@@ -199,7 +199,7 @@ public class GroupMemberService {
         // 잡으므로, 여기서 끝낸 세션에 뒤늦은 전이가 끼어들지 않는다.
         focusMembershipLossService.endOnMembershipLoss(targetUser.getId(), groupId);
         // 초대 코드의 이전 세대를 무효화하고 대표 섬과 현재 섬을 복구한다.
-        membershipTransitions.recordMembershipRevoked(target);
+        membershipTransitions.recordMembershipRevoked(target, targetUserId);
         // 강퇴된 본인에게 앱 알림 1건(GROMO-2315) — 메인 섬이 옮겨졌어도 이전 알림은 MainIslandService 가 내지 않는다.
         events.publishEvent(new IslandKickedEvent(targetUser.getId(), groupId, group.getName(), target.getLeftAt()));
         // memberUserId 는 강퇴 «대상»이다 — 요청자(userId, 방장)가 아니라 targetUserId 를 줘야 Realtime 이
@@ -251,7 +251,7 @@ public class GroupMemberService {
 
         if (groupMembers.size() == 1) {
             groupMember.leave(clock.instant());
-            membershipTransitions.recordMembershipRevoked(groupMember);
+            membershipTransitions.recordMembershipRevoked(groupMember, userId);
             group.close();
             // 공개 섬 상태 축에도 종료를 남긴다(섬 관리 LLD §3.7) — 주민 목록 사건만으로는 섬이 닫힌 것을 모른다.
             islandStateEvents.changed(groupId, userId, "CLOSED");
@@ -261,7 +261,7 @@ public class GroupMemberService {
             islandPurge.purgeIsland(groupId);
         } else if (groupMember.getRole() == GroupMemberRole.MEMBER) {
             groupMember.leave(clock.instant());
-            membershipTransitions.recordMembershipRevoked(groupMember);
+            membershipTransitions.recordMembershipRevoked(groupMember, userId);
         }
         EventEnvelope event = membershipEvents.changed(groupId, userId, "MEMBER_REMOVED", userId);
         userActivityEventLogger.log(UserActivityEvent.GROUP_LEFT, Map.of("group_id", group.getId().toString()));
@@ -361,7 +361,7 @@ public class GroupMemberService {
             List<GroupMember> recipients = groupMemberRepository.findByGroup(ownerMembership.getGroup());
             if (recipients.size() <= 1) {
                 ownerMembership.leave(clock.instant());
-                membershipTransitions.recordMembershipRevoked(ownerMembership);
+                membershipTransitions.recordMembershipRevoked(ownerMembership, userId);
                 membershipEvents.changed(ownerMembership.getGroup().getId(), userId, "MEMBER_REMOVED", userId);
                 ownerMembership.getGroup().close();
                 islandStateEvents.changed(ownerMembership.getGroup().getId(), userId, "CLOSED");
@@ -383,7 +383,7 @@ public class GroupMemberService {
             groupMemberRepository.findActiveByUserIdAndGroupIdForUpdate(userId, membership.getGroup().getId())
                     .ifPresent(locked -> {
                         locked.leave(clock.instant());
-                        membershipTransitions.recordMembershipRevoked(locked);
+                        membershipTransitions.recordMembershipRevoked(locked, userId);
                         membershipEvents.changed(locked.getGroup().getId(), userId, "MEMBER_REMOVED", userId);
                     });
         }

@@ -18,6 +18,7 @@ import com.oneorthree.phone.appearance.repository.CatalogAssetRepository;
 import com.oneorthree.phone.appearance.repository.IslandAppearanceRepository;
 import com.oneorthree.phone.appearance.repository.OwnedProductRepository;
 import com.oneorthree.phone.appearance.repository.PersonalAppearanceRepository;
+import com.oneorthree.phone.appearance.repository.SeasonalIslandThemeRepository;
 import com.oneorthree.phone.appearance.repository.domain.CatalogAsset;
 import com.oneorthree.phone.appearance.repository.domain.IslandAppearance;
 import com.oneorthree.phone.appearance.repository.domain.OwnedProduct;
@@ -43,6 +44,7 @@ import com.oneorthree.phone.outbox.support.OutboxEnvelopeCodec;
 import com.oneorthree.phone.user.repository.UserQueryService;
 import com.oneorthree.phone.user.repository.domain.User;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -85,6 +87,8 @@ public class AppearanceService implements IslandAppearancePort {
             Set.of("clothes", "decor", "head", "neck", "shoes", "hull", "position");
     /** 공동 PATCH 에 허용되는 필드 집합 — expectedVersion 은 캐리어 밖 별도 계약이다. */
     private static final Set<String> ISLAND_FIELDS = Set.of("islandThemeId", "buildingThemes");
+    /** 시즌 섬 테마 받기로 만든 보유 행의 지급 근거 — 상점 주문 ID 자리다. */
+    private static final String CLAIM_GRANT_REF = "season-claim";
 
     private final UserQueryService userQueryService;
     private final GroupQueryService groupQueryService;
@@ -93,6 +97,7 @@ public class AppearanceService implements IslandAppearancePort {
     private final OwnedProductRepository ownedProducts;
     private final PersonalAppearanceRepository personalAppearances;
     private final IslandAppearanceRepository islandAppearances;
+    private final SeasonalIslandThemeRepository seasonalIslandThemes;
     private final PublicCommandService publicCommands;
     private final AggregateVersionRepository aggregateVersions;
     private final AppearanceEvents events;
@@ -108,6 +113,11 @@ public class AppearanceService implements IslandAppearancePort {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PersonalInventoryView myInventory(UUID userId) {
         userQueryService.getCaller(userId);
+        return inventoryOf(userId);
+    }
+
+    /** 개인 인벤토리 조립 — 조회와 섬 테마 받기 응답이 같은 모양을 쓴다. 호출자 트랜잭션에 참여한다. */
+    private PersonalInventoryView inventoryOf(UUID userId) {
         List<OwnedProduct> owned = ownedProducts.findByUserId(userId);
         Map<String, CatalogAsset> assets = assetsOf(owned);
         List<String> clothes = new ArrayList<>();
@@ -115,6 +125,7 @@ public class AppearanceService implements IslandAppearancePort {
         List<String> head = new ArrayList<>();
         List<String> neck = new ArrayList<>();
         List<String> shoes = new ArrayList<>();
+        List<String> islandThemes = new ArrayList<>();
         for (OwnedProduct p : owned) {
             CatalogAsset asset = assets.get(p.getProductId());
             if (asset == null) {
@@ -126,12 +137,64 @@ public class AppearanceService implements IslandAppearancePort {
                 case CatalogAsset.KIND_HEAD -> head.add(p.getProductId());
                 case CatalogAsset.KIND_NECK -> neck.add(p.getProductId());
                 case CatalogAsset.KIND_SHOES -> shoes.add(p.getProductId());
+                // 개인 보유 섬 테마(V18) — 보유 행이 개인 축이라 여기 오는 섬 테마는 모두 개인 보유다.
+                case CatalogAsset.KIND_ISLAND_THEME -> islandThemes.add(p.getProductId());
                 default -> { }   // 개인 슬롯이 아닌 종류는 개인 인벤토리에 노출하지 않는다
             }
         }
+        List<PersonalInventoryView.SeasonalIslandThemeView> seasonal = seasonalIslandThemes
+                .findClaimableAt(clock.instant()).stream()
+                .map(s -> new PersonalInventoryView.SeasonalIslandThemeView(s.getProductId(), s.getClaimUntil()))
+                .toList();
         return new PersonalInventoryView(clothes, decor, head, neck, shoes, List.of(PersonalAppearance.HULL_RAFT),
-                inventoryVersion(AGGREGATE_USER_INVENTORY, userId),
+                islandThemes, seasonal, inventoryVersion(AGGREGATE_USER_INVENTORY, userId),
                 personalView(personalAppearances.findById(userId).orElse(null)));
+    }
+
+    // ---------------------------------------------------------------- POST /me/island-themes/{themeId}/claim
+
+    /**
+     * 시즌 섬 테마 무료 받기 (V18) — 요청자 개인 보유로 지급한다. 상점을 거치지 않는다(0원 판매 금지와 별개 길).
+     * 이미 가졌으면 지급 없이 그대로 성공한다(새 키여도 멱등). 같은 키의 재시도는 receipt 재생이다.
+     * 없는 테마·섬 테마가 아닌 상품은 404, 섬 테마지만 지금 받을 수 없으면(시즌 밖·시즌 행 없음·섬 공동 테마) 409 다.
+     *
+     * @return data 는 갱신된 개인 인벤토리(GET /me/inventory 와 같은 모양), events 는 새로 지급했을 때의 inventory.updated
+     */
+    @Transactional
+    public AppearanceCommandView<PersonalInventoryView> claimIslandTheme(UUID userId, String themeId,
+                                                                         UUID idempotencyKey) {
+        PublicCommandRequest command = new PublicCommandRequest(userId,
+                "POST:/me/island-themes/" + themeId + "/claim", idempotencyKey, semantic(Map.of()));
+        PublicCommandReceipt receipt = publicCommands.run(command,
+                () -> userQueryService.getCallerForUpdate(userId),
+                ignored -> userQueryService.getCallerForUpdate(userId),
+                () -> applyClaim(userId, themeId)).value();
+        return new AppearanceCommandView<>(
+                decode(receipt.data(), PersonalInventoryView.class), receiptEvents(receipt));
+    }
+
+    /**
+     * 받기 본체 — 요청자 users 배타 잠금 아래에서 보유를 확인하고 지급한다. 같은 사람의 동시 받기는 그 잠금에서
+     * 줄을 서므로 두 번째는 이미 가진 것으로 끝난다(보유 유일 인덱스가 마지막 방어선이다).
+     */
+    private PublicCommandResult applyClaim(UUID userId, String themeId) {
+        userQueryService.getCallerForUpdate(userId);
+        CatalogAsset asset = catalogAssets.findById(themeId)
+                .filter(a -> CatalogAsset.KIND_ISLAND_THEME.equals(a.getKind()))
+                .orElseThrow(() -> new AppearanceException(AppearanceErrorCode.PRODUCT_NOT_FOUND));
+        List<EventEnvelope> envelopes = List.of();
+        if (!ownedProducts.existsByUserIdAndProductId(userId, themeId)) {
+            Instant now = clock.instant();
+            boolean claimable = asset.isPersonalIslandTheme() && seasonalIslandThemes.findById(themeId)
+                    .filter(season -> season.claimableAt(now)).isPresent();
+            if (!claimable) {
+                throw new AppearanceException(AppearanceErrorCode.THEME_NOT_CLAIMABLE);
+            }
+            ownedProducts.save(OwnedProduct.granted(CatalogAsset.OWNER_USER, userId, themeId,
+                    CLAIM_GRANT_REF, now));
+            envelopes = List.of(events.inventoryChanged(CatalogAsset.OWNER_USER, userId, userId, themeId));
+        }
+        return new PublicCommandResult(200, tree(inventoryOf(userId)), tree(envelopes));
     }
 
     /**
@@ -254,6 +317,52 @@ public class AppearanceService implements IslandAppearancePort {
         }
     }
 
+    // ---------------------------------------------------------------- 주민 이탈 훅
+
+    /**
+     * 떠난 사람이 개인 보유 테마로 켠 섬 테마를 그 섬에서만 default 로 되돌린다 (V18) — 버전이 올라
+     * island.appearance.updated 가 나가 남은 주민 화면도 바뀐다. 호출자(멤버십 회수)가 그 섬의 {@code islands} 행을
+     * 배타로 쥐고 있어, 켠 사람을 바꾸는 공동 PATCH 와 직렬화된다. 켠 테마가 없으면 외양 행을 잠그지 않는다.
+     */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void memberLeft(UUID islandId, UUID userId) {
+        if (!islandAppearances.existsByIslandIdAndAppliedBy(islandId, userId)) {
+            return;
+        }
+        IslandAppearance appearance = islandAppearances.findByIdForUpdate(islandId)
+                .orElseThrow(() -> new IllegalStateException("켠 사람이 있는 섬 외양을 찾지 못했습니다."));
+        if (appearance.revertThemeAppliedBy(userId, clock.instant())) {
+            events.islandChanged(islandId, userId, appearance);
+        }
+    }
+
+    // ---------------------------------------------------------------- 섬 요약·상세의 테마
+
+    /**
+     * 섬마다 지금 켜진 섬 테마 — 섬 요약·상세의 {@code themeId} 를 채운다. 외양 행이 없는 섬은 default 다.
+     * 호출자 트랜잭션에 참여한다.
+     */
+    public Map<UUID, String> islandThemesOf(Collection<UUID> islandIds) {
+        Map<UUID, String> themes = new HashMap<>();
+        for (UUID islandId : islandIds) {
+            themes.put(islandId, IslandAppearance.THEME_DEFAULT);
+        }
+        if (!islandIds.isEmpty()) {
+            for (IslandAppearance appearance : islandAppearances.findAllById(islandIds)) {
+                themes.put(appearance.getIslandId(), appearance.getIslandThemeId());
+            }
+        }
+        return themes;
+    }
+
+    /** {@link #islandThemesOf} 의 한 섬판. */
+    public String islandThemeOf(UUID islandId) {
+        return islandAppearances.findById(islandId)
+                .map(IslandAppearance::getIslandThemeId)
+                .orElse(IslandAppearance.THEME_DEFAULT);
+    }
+
     // ---------------------------------------------------------------- 계정 탈퇴
 
     /**
@@ -337,8 +446,9 @@ public class AppearanceService implements IslandAppearancePort {
         Map<String, String> buildingIn = values.containsKey("buildingThemes")
                 ? buildingThemesValue(values.get("buildingThemes")) : Map.of();
 
+        UUID appliedByIn = null;
         if (hasTheme) {
-            requireIslandTheme(islandId, themeIn, true);
+            appliedByIn = requireSubmittedIslandTheme(islandId, userId, themeIn);
         }
         for (Map.Entry<String, String> entry : buildingIn.entrySet()) {
             requireBuildingTheme(islandId, entry.getKey(), entry.getValue(), true);
@@ -354,6 +464,7 @@ public class AppearanceService implements IslandAppearancePort {
         // 부분 병합 — 미등록 건물 키(현재 맵에 없는 키 = 미완공·미시드)는 422. PATCH 는 사전 시드된
         // 대상 행만 갱신한다. 키 집합은 잠긴 행에서만 알 수 있으므로 이 검사는 외양 잠금 뒤다.
         String themeId = hasTheme ? themeIn : appearance.getIslandThemeId();
+        UUID appliedBy = hasTheme ? appliedByIn : appearance.getAppliedBy();
         Map<String, String> buildingThemes = new LinkedHashMap<>(appearance.getBuildingThemes());
         for (Map.Entry<String, String> entry : buildingIn.entrySet()) {
             if (!buildingThemes.containsKey(entry.getKey())) {
@@ -363,7 +474,7 @@ public class AppearanceService implements IslandAppearancePort {
         }
 
         if (!hasTheme) {
-            requireIslandTheme(islandId, themeId, false);
+            requireCurrentIslandTheme(islandId, themeId, appliedBy);
         }
         for (Map.Entry<String, String> entry : buildingThemes.entrySet()) {
             if (!buildingIn.containsKey(entry.getKey())) {
@@ -371,7 +482,7 @@ public class AppearanceService implements IslandAppearancePort {
             }
         }
 
-        boolean changed = appearance.apply(themeId, buildingThemes, clock.instant());
+        boolean changed = appearance.apply(themeId, appliedBy, buildingThemes, clock.instant());
         List<EventEnvelope> envelopes = changed
                 ? List.of(events.islandChanged(islandId, userId, appearance))
                 : List.of();
@@ -489,12 +600,46 @@ public class AppearanceService implements IslandAppearancePort {
         }
     }
 
-    /** 섬 전체 테마 — "default" 는 항상 통과, 그 외는 island_theme + 공동 소유여야 한다. */
-    private void requireIslandTheme(UUID islandId, String productId, boolean lock) {
+    /**
+     * 제출한 섬 전체 테마 — "default" 는 주민 누구나, 그 외는 island_theme 이면서 섬 공동 보유(기존 규칙)이거나
+     * <b>요청자</b> 개인 보유(V18)여야 한다. 보유 행을 공유로 잠근다 — 외양 행 잠금 전에만 부른다.
+     * 없으면 404, 섬 테마가 아니면 422, 미보유는 403 이다.
+     *
+     * @return 켠 사람 — 개인 보유 테마로 켰을 때만 요청자, default·섬 공동 테마면 null
+     */
+    private UUID requireSubmittedIslandTheme(UUID islandId, UUID userId, String productId) {
+        if (IslandAppearance.THEME_DEFAULT.equals(productId)) {
+            return null;
+        }
+        CatalogAsset asset = catalogAssets.findById(productId)
+                .orElseThrow(() -> new AppearanceException(AppearanceErrorCode.PRODUCT_NOT_FOUND));
+        if (asset.isPersonalIslandTheme()) {
+            if (ownedProducts.findUserProductForShare(userId, productId).isEmpty()) {
+                throw new AppearanceException(AppearanceErrorCode.FORBIDDEN);
+            }
+            return userId;
+        }
+        requireIslandProduct(islandId, productId, CatalogAsset.KIND_ISLAND_THEME, true);
+        return null;
+    }
+
+    /**
+     * 미제출(유지되는) 섬 테마 재검증 — 외양 행 잠금 뒤라 잠금 없는 읽기다. 개인 보유 테마는 <b>켠 사람</b>이 아직
+     * 가졌는지 본다 — 남이 켠 테마를 둔 채 건물 테마만 바꾸는 주민은 그 테마를 갖고 있지 않아도 된다.
+     */
+    private void requireCurrentIslandTheme(UUID islandId, String productId, UUID appliedBy) {
         if (IslandAppearance.THEME_DEFAULT.equals(productId)) {
             return;
         }
-        requireIslandProduct(islandId, productId, CatalogAsset.KIND_ISLAND_THEME, lock);
+        CatalogAsset asset = catalogAssets.findById(productId)
+                .orElseThrow(() -> new AppearanceException(AppearanceErrorCode.PRODUCT_NOT_FOUND));
+        if (asset.isPersonalIslandTheme()) {
+            if (appliedBy == null || !ownedProducts.existsByUserIdAndProductId(appliedBy, productId)) {
+                throw new AppearanceException(AppearanceErrorCode.FORBIDDEN);
+            }
+            return;
+        }
+        requireIslandProduct(islandId, productId, CatalogAsset.KIND_ISLAND_THEME, false);
     }
 
     /** 건물 테마 — "default" 통과, building_theme 이면서 targetBuilding 이 해당 건물이어야 한다. */
@@ -605,9 +750,10 @@ public class AppearanceService implements IslandAppearancePort {
 
     private static IslandAppearanceView islandView(IslandAppearance a) {
         if (a == null) {
-            return new IslandAppearanceView(IslandAppearance.THEME_DEFAULT, Map.of(), 0);
+            return new IslandAppearanceView(IslandAppearance.THEME_DEFAULT, null, Map.of(), 0);
         }
-        return new IslandAppearanceView(a.getIslandThemeId(), a.getBuildingThemes(), a.getVersion());
+        return new IslandAppearanceView(a.getIslandThemeId(), a.getAppliedBy(), a.getBuildingThemes(),
+                a.getVersion());
     }
 
     /** receipt 의 저장 봉투 배열을 내부 응답용 맵 목록으로 되살린다 — 재생 경로도 같은 모양이다. */

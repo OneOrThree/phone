@@ -1,6 +1,7 @@
 package com.oneorthree.phone.internal.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.oneorthree.phone.appearance.service.AppearanceService;
 import com.oneorthree.phone.group.exception.GroupErrorCode;
 import com.oneorthree.phone.group.exception.GroupException;
 import com.oneorthree.phone.group.repository.GroupMemberRepository;
@@ -80,6 +81,8 @@ public class IslandInvitationService {
     private final InviteLinkUrls inviteLinkUrls;
     private final PublicCommandService publicCommands;
     private final IslandJoinService joins;
+    /** 초대 해석 요약의 지금 켜진 섬 테마(V18). */
+    private final AppearanceService appearances;
     /** 도착 시각을 찍는 시계 (GROMO-2264). */
     private final Clock clock;
 
@@ -250,7 +253,8 @@ public class IslandInvitationService {
                         ? IslandSummaries.STATUS_PENDING : IslandSummaries.STATUS_NONE;
         return IslandSummaries.of(island, prior.map(GroupMember::isKicked).orElse(false), memberCount, status,
                 latest == null ? null : latest.getId(),
-                arrivals.existsByUserIdAndIslandId(caller.getId(), island.getId()));
+                arrivals.existsByUserIdAndIslandId(caller.getId(), island.getId()),
+                appearances.islandThemeOf(island.getId()));
     }
 
     private String uniqueSlug() {

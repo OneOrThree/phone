@@ -75,7 +75,7 @@ location = /ws/realtime {
 # GET /letters/{letterId} · DELETE /letters/{letterId}(닫기, GROMO-2002).
 # 꾸미기(GROMO-1783)도 me·islands 분기가 그대로 전달한다 — 새 location 이 필요하지 않다.
 # GET /me/inventory · PATCH /me/appearance · GET /islands/{islandId}/inventory ·
-# PATCH /islands/{islandId}/appearance.
+# PATCH /islands/{islandId}/appearance. 시즌 섬 테마 받기도 me 분기다 — POST /me/island-themes/{themeId}/claim.
 # 개발자 공지도 me 분기로 전달한다 — GET /me/developer-notices · GET /me/developer-notices/{publicationId}.
 # GET /me/member-appearances (GROMO-2389)도 me 분기로 전달한다 — 앱 표시 캐시용 최대 50명 묶음 조회.
 # 공용 음악(GROMO-1779)도 islands 분기가 그대로 전달한다 — 새 location 이 필요하지 않다.

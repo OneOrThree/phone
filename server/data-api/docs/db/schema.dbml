@@ -878,7 +878,7 @@ Table catalog_assets [note: '카탈로그 불변 자산 정의 (GROMO-1783, isla
   product_id      varchar(80)  [pk]
   title           varchar(120) [not null]
   kind            varchar(20)  [not null, note: "clothes / decor / island_theme / building_theme / audio / ad_frame / ad_sticker / ad_tape / head / neck / shoes — CHECK catalog_assets_kind_check. head·neck·shoes 는 개인 꾸미기 슬롯(GROMO-2331 V128). ad_* 는 고양이 잡지 꾸미기 재료(GROMO-2289 V118 — 시드 64행, product_id 는 mag.<앱 그림 id>)"]
-  owner_type      varchar(10)  [not null, note: "user / island — CHECK catalog_assets_owner_type_check. CHECK catalog_assets_kind_owner_check: clothes·decor·ad_frame·ad_sticker·ad_tape·head·neck·shoes ↔ user, island_theme·building_theme·audio ↔ island"]
+  owner_type      varchar(10)  [not null, note: "user / island — CHECK catalog_assets_owner_type_check. CHECK catalog_assets_kind_owner_check: clothes·decor·ad_frame·ad_sticker·ad_tape·head·neck·shoes ↔ user, island_theme·building_theme·audio ↔ island, 그리고 island_theme ↔ user(V18 개인 보유 섬 테마 — 상점에서 팔지 않고 시즌 받기로만 지급)"]
   target_building varchar(30)  [note: 'building_theme 만 대상 건물을 갖는다 — CHECK catalog_assets_target_building_check: (kind = building_theme) = (target_building IS NOT NULL)']
   created_at      timestamptz  [not null, default: `now()`]
 }
@@ -941,6 +941,12 @@ Table island_appearances [note: '섬 공동 외양 (GROMO-1783, V64) — 섬당 
   building_themes jsonb       [not null, default: `'{}'::jsonb`, note: '{buildingId: productId|default} — 부분 병합 PATCH 는 기존 key 만 갱신(미등록 key 422)']
   version         bigint      [not null, default: 0, note: '행 배타락 아래에서만 +1 — island.appearance.updated 의 aggregateVersion 이자 PATCH expectedVersion 비교 대상']
   updated_at      timestamptz [not null, default: `now()`]
+  applied_by      uuid        [note: 'V18: 개인 보유 섬 테마를 켠 사람 — FK → users.id ON DELETE RESTRICT. default·섬 공동 테마면 NULL(CHECK island_appearances_applied_by_check: applied_by IS NULL OR island_theme_id <> default). 이 사람이 섬을 떠나면(나가기·강퇴·계정 탈퇴) 그 섬만 default 로 되돌리고 version +1']
+}
+
+Table seasonal_island_themes [note: 'V18: 시즌 동안 무료로 받을 수 있는 개인 섬 테마. 행이 있고 claim_until 전이면 받기가 열린다 — 시즌 종료 시각의 정본(환경변수 없음). 시즌이 끝나도 받은 보유 행은 남는다'] {
+  product_id  varchar(80) [pk, note: 'FK → catalog_assets.product_id ON DELETE RESTRICT — 개인 보유 island_theme']
+  claim_until timestamptz [not null, note: '이 시각부터 받기가 닫힌다. V18 christmas = 2027-01-06 00:00 KST']
 }
 
 Table shop_product_revisions [note: '상점 판매 revision (GROMO-1781, V74, island-shop LLD §3) — (product_id, revision) 유일, 발행 후 불변. 제목·kind·owner_type 은 catalog_assets 정본이라 중복하지 않는다. V74 는 행을 심지 않는다 — 가격은 S03·S04 확정 뒤(2026-09-19 결정)'] {
@@ -1388,6 +1394,8 @@ Ref: group_members.group_id > islands.id
 Ref: group_members.user_id > users.id
 Ref: guest_device_claims.user_id > users.id [delete: cascade]
 Ref: island_appearances.island_id - islands.id [delete: restrict]
+Ref: island_appearances.applied_by > users.id [delete: restrict]
+Ref: seasonal_island_themes.product_id - catalog_assets.product_id [delete: restrict]
 Ref: island_arrivals.island_id > islands.id [delete: cascade]
 Ref: island_arrivals.user_id > users.id [delete: cascade]
 Ref: first_island_arrivals.user_id - users.id [delete: cascade]

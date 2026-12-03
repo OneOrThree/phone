@@ -21,9 +21,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** 새 배포마다 실행하는 기본 데이터 콜백의 복구·보존·충돌·동시성 계약. */
 class V0DefaultSeedTest {
     private static final PostgreSQLContainer<?> POSTGRES;
+    // catalog_assets 는 기본 데이터 162행 + V18 마이그레이션이 넣는 개인 섬 테마 1행이다.
     private static final Map<String, Integer> DEFAULT_COUNTS = Map.ofEntries(
             Map.entry("construction_cost_policies", 7), Map.entry("construction_cost_policy_publication", 1),
-            Map.entry("focus_reward_policies", 1), Map.entry("catalog_assets", 162),
+            Map.entry("focus_reward_policies", 1), Map.entry("catalog_assets", 163),
             Map.entry("magazine_asset_meta", 64), Map.entry("audio_tracks", 3),
             Map.entry("customization_reward_policies", 2), Map.entry("customization_reward_items", 110),
             Map.entry("shop_product_revisions", 35), Map.entry("shop_catalog_publications", 1),
@@ -257,6 +258,6 @@ class V0DefaultSeedTest {
     private void assertVersionZero() {
         assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history", String.class))
                 .containsExactly("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17");
+                        "17", "18");
     }
 }
