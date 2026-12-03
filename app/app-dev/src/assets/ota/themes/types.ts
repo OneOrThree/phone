@@ -127,6 +127,34 @@ export type ThemeEffects = {
   sparkle: { image: ThemeAsset; size: number } | null;
 };
 
+/**
+ * 미리 구운 연출 재료(`baked/`, scripts/build-theme-effects.py 생성물). 앱은 이것을 RN 이미지로 얹고 네이티브 드라이버
+ * opacity·transform 만 돌린다(프레임마다 JS·캔버스 다시 그리기 없음).
+ * 빛 그림은 검정 바탕을 알파로 정리한 것(a = max(r,g,b))이라 블렌드 모드 없이 보통 합성으로 얹는다 — 더하기 합성에 가깝다.
+ */
+export type ThemeBakedEffects = {
+  /** 소품 종류별 밤 빛(props/<kind>/glow.png 와 같은 캔버스·같은 상자). */
+  propGlow: Record<string, ThemeAsset>;
+  /**
+   * 전구가 반짝이는 소품(kind, 트리) — 전구를 위상 묶음으로 나눈 층. 묶음마다 빛(glow)·반짝임(sparkle) 한 장씩이고 별 빛(star)은
+   * 따로다. 모두 그 소품 그림과 같은 캔버스라 같은 상자에 겹친다.
+   */
+  twinkle: {
+    kind: string;
+    groups: { glow: ThemeAsset; sparkle: ThemeAsset }[];
+    star: ThemeAsset | null;
+  } | null;
+  /** 방문 상인 뿔 전구 빛(프레임별, 상인 그림과 같은 캔버스). 밤에만 얹는다. */
+  merchantGlow: ThemeWalkFrames | null;
+  /** 썰매 코 빛(sleigh 프레임과 같은 캔버스). 밤에만 얹는다. */
+  sleighGlow: ThemeAsset[] | null;
+  /**
+   * 눈 판(먼 겹부터). 판은 위아래·좌우로 이어 붙는 정사각이고, size = 한 변(지도 px), speed = 내리는 속도(지도 px/초).
+   * 그림 해상도는 size × 1.5.
+   */
+  snow: { image: ThemeAsset; size: number; speed: number }[];
+};
+
 export type IslandThemePack = {
   /** 서버 islandThemeId 와 같은 문자열. 'default' 는 팩이 아니다(기본 섬). */
   id: string;
@@ -151,6 +179,8 @@ export type IslandThemePack = {
   buildings: Partial<Record<Building, ThemeBuildingArt>>;
   merchant: ThemeMerchant | null;
   effects: ThemeEffects;
+  /** 미리 구운 빛·반짝임·눈 판. 없으면 그 연출을 빼고 그린다. */
+  baked: ThemeBakedEffects | null;
   /** 회관 「섬 꾸미기」 목록·카드용 섬 그림(640×400 JPEG). */
   card: ThemeAsset;
 };

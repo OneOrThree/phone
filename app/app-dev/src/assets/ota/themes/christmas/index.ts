@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import type { Bulb, IslandThemePack, ThemeAsset, ThemePropArt } from '../types';
+import baked from './baked';
 import layoutFocus from './layout.focus.json';
 import layoutHome from './layout.home.json';
 import manifest from './manifest.json';
@@ -275,6 +276,8 @@ const pack: IslandThemePack = {
     sparkle: { image: require('./effects/sparkle.png'), size: manifest.effects.sparkleSize },
   },
   card: require('./hall/card.jpg'),
+  // 빛·반짝임·눈 판(scripts/build-theme-effects.py 생성물).
+  baked,
 };
 
 export default pack;

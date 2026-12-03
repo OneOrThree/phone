@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Image, StyleSheet, View } from 'react-native';
 import type { IslandThemePack } from '@/assets/ota/themes';
 import type { DepthTrack, DepthZ } from './themeMap';
+import { TwinkleLights } from './ThemeMapEffects';
 
 /** 배치표의 소품을 그린다. 부모는 고양이와 같은 월드 컨테이너(지도 원점·배율)여야 zIndex 로 앞뒤가 섞인다. */
 export function ThemeProps({
@@ -11,15 +12,24 @@ export function ThemeProps({
   scale: s,
   night,
   depthZ,
+  running,
+  twinkle,
 }: {
   pack: IslandThemePack;
   scale: number;
   night: boolean;
   depthZ: DepthZ;
+  /** 반짝임 루프를 돌릴지(앱이 앞·지도가 보임·모션 줄이기 아님). 멈추면 고정 박자로 서 있다. */
+  running: boolean;
+  /** 기기 단계가 반짝임을 허락하는지. */
+  twinkle: boolean;
 }) {
+  const baked = pack.baked;
   return pack.home.layout.props.map((p, i) => {
     const art = pack.props[p.kind];
     if (!art) return null;
+    // 밤 빛은 미리 구운 알파 빛(검정 바탕 → 알파)을 소품 상자에 그대로 얹는다 — 고양이가 앞에 서면 같이 가려진다.
+    const glow = night && p.glow && art.glow ? baked?.propGlow[p.kind] : undefined;
     return (
       <View
         key={`${p.kind}-${i}`}
@@ -37,11 +47,22 @@ export function ThemeProps({
         }}
       >
         <Image
-          testID="theme-prop-art"
+          testID="theme-art"
           source={night ? art.night : art.day}
           resizeMode="stretch"
           style={StyleSheet.absoluteFill}
         />
+        {glow !== undefined && art.glow && (
+          <Image
+            testID="theme-glow"
+            source={glow}
+            resizeMode="stretch"
+            style={[StyleSheet.absoluteFill, { opacity: art.glow.opacity }]}
+          />
+        )}
+        {twinkle && baked?.twinkle && baked.twinkle.kind === p.kind && (
+          <TwinkleLights twinkle={baked.twinkle} night={night} running={running} />
+        )}
       </View>
     );
   });

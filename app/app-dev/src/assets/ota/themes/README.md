@@ -24,6 +24,7 @@ themes/
     merchant/                   장터 화면 그림(배경·파는 물건·가게 상인)
     effects/                    눈송이·발자국·썰매·반짝임
     hall/card.jpg               「섬 꾸미기」 목록·카드용 그림
+    baked/                      미리 구운 연출 재료(생성물 — 빛 알파 정리·전구 묶음·눈 판, index.ts 포함)
 ```
 
 작업 원본(큰 그림·아틀라스 입력)은 앱 번들 밖 `scripts/source-art/themes/<id>/` 에 둔다.
@@ -44,6 +45,9 @@ themes/
 1. `scripts/source-art/themes/<id>/home-{day,night}.png`(1536×1024, 알파 = `backgrounds/island/ocean/home-*.png`)를 넣고 `npm run gen:tile-atlas -- --theme <id>` 로 `home/` 아틀라스를 만든다.
 2. 이 폴더 구조대로 그림·`manifest.json`·`layout.*.json`·`index.ts` 를 만들고, 문구를 `src/i18n/locales/{ko,en}.json` 의 `islandThemes.<id>.*` 에 넣는다.
 3. `index.ts` 등록표에 한 줄 더한다. 서버 카탈로그의 islandThemeId 와 같은 ID 여야 한다.
-4. 검사: `npx jest src/assets/ota/themes`, `npm run test:theme-pack`(해안선·소품이 바다/건물 위에 없음), `npm run gen:tile-atlas:check`.
+4. `npm run gen:theme-effects -- --theme <id>` 로 `baked/`(빛·전구 반짝임 묶음·썰매 빛·눈 판)를 만든다. 지도는 이것을 RN 이미지로 얹고
+   네이티브 드라이버 opacity·transform 만 돌린다(프레임마다 JS·캔버스 다시 그리기 없음, `screens/island/ThemeMapEffects.tsx`).
+5. 검사: `npx jest src/assets/ota/themes`, `npm run test:theme-pack`(해안선·소품이 바다/건물 위에 없음), `npm run gen:tile-atlas:check`,
+   `npm run gen:theme-effects:check`.
 
 건물 프레임을 더하면(예: `buildings/hall/day-1.png`) `<id>/index.ts` 의 `day`·`night` 배열에 require 를 이어 붙인다 — 빠뜨리면 jest 가 「폴더의 그림은 모두 팩이 쓴다」에서 잡는다.

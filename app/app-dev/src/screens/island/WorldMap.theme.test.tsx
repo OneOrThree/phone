@@ -67,7 +67,7 @@ it('테마가 없으면 기존 지도 그대로 — 테마 아틀라스·소품�
     <FinalIsland state={winterState('default')} dayNight="day" go={jest.fn()} build={jest.fn()} />,
   );
   expect(screen.getByTestId('tile-terrain').props.themeAtlas).toBeNull();
-  expect(screen.queryAllByTestId(/^theme-prop-(?!art)/, HIDDEN)).toHaveLength(0);
+  expect(screen.queryAllByTestId(/^theme-prop-/, HIDDEN)).toHaveLength(0);
   expect(screen.queryByTestId('visiting-merchant')).toBeNull();
   // 회관 0번 프레임·축음기 정지 그림은 기본 그림이다.
   expect(screen.getByTestId('village-hall-frame-0').props.source).toEqual(
@@ -88,12 +88,12 @@ it('테마가 켜지면 테마 아틀라스·배치표 소품·겨울 건물(움
       <FinalIsland state={winterState()} dayNight={time} go={jest.fn()} build={jest.fn()} />,
     );
     expect(screen.getByTestId('tile-terrain').props.themeAtlas).toBe(pack.home.atlas);
-    const props = screen.queryAllByTestId(/^theme-prop-(?!art)/, HIDDEN);
+    const props = screen.queryAllByTestId(/^theme-prop-/, HIDDEN);
     expect(props).toHaveLength(pack.home.layout.props.length);
     // 소품은 터치를 가로채지 않는다.
     props.forEach((p) => expect(p.props.pointerEvents).toBe('none'));
     const tree = screen.getAllByTestId('theme-prop-xmas-tree', HIDDEN)[0];
-    expect(within(tree).getByTestId('theme-prop-art', HIDDEN).props.source).toBe(
+    expect(within(tree).getByTestId('theme-art', HIDDEN).props.source).toBe(
       pack.props['xmas-tree'][time],
     );
     for (let i = 0; i < 4; i++)
@@ -123,7 +123,7 @@ it('미리보기 테마가 섬 테마보다 먼저다 — default 미리보기�
     />,
   );
   expect(screen.getByTestId('tile-terrain').props.themeAtlas).toBeNull();
-  expect(screen.queryAllByTestId(/^theme-prop-(?!art)/, HIDDEN)).toHaveLength(0);
+  expect(screen.queryAllByTestId(/^theme-prop-/, HIDDEN)).toHaveLength(0);
   await screen.unmount();
   screen = await render(
     <FinalIsland
@@ -135,7 +135,7 @@ it('미리보기 테마가 섬 테마보다 먼저다 — default 미리보기�
     />,
   );
   expect(screen.getByTestId('tile-terrain').props.themeAtlas).toBe(pack.home.atlas);
-  expect(screen.queryAllByTestId(/^theme-prop-(?!art)/, HIDDEN).length).toBeGreaterThan(0);
+  expect(screen.queryAllByTestId(/^theme-prop-/, HIDDEN).length).toBeGreaterThan(0);
   await screen.unmount();
 });
 
@@ -155,7 +155,7 @@ it('모르는 테마·아틀라스 디코드 실패면 기본 지도로 돌아�
   );
   await act(async () => screen.getByTestId('tile-terrain').props.onThemeAtlasFail());
   expect(screen.getByTestId('tile-terrain').props.themeAtlas).toBeNull();
-  expect(screen.queryAllByTestId(/^theme-prop-(?!art)/, HIDDEN)).toHaveLength(0);
+  expect(screen.queryAllByTestId(/^theme-prop-/, HIDDEN)).toHaveLength(0);
   await screen.unmount();
 });
 
@@ -275,6 +275,8 @@ describe('방문 상인', () => {
     );
     expect(screen.getByText(t(merchant.bubbles.owned[0]), HIDDEN)).toBeTruthy();
     expect(screen.getByTestId('visiting-merchant-idle').props.source).toBe(merchant.night.idle);
+    // 밤에는 미리 구운 뿔 전구 빛(프레임별)을 몸 위에 얹는다.
+    expect(screen.getByTestId('visiting-merchant-glow')).toBeTruthy();
     await screen.unmount();
   });
 

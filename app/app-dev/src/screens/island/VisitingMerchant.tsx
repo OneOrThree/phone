@@ -1,9 +1,10 @@
 // 시즌 방문 상인(테마 팩 merchant) — 홈 섬 걷는 칸을 천천히 돌아다니고, 누르면 부모 콜백을 부른다.
 // 위치는 기기마다 따로다(서버 동기화 없음). 몸은 RN 뷰라 고양이·소품과 발밑 y 로 앞뒤가 맞고, 걷기·걸음 프레임은
-// 네이티브 드라이버로 돌아 프레임마다 JS 가 깨지 않는다. 밤 뿔 전구 빛은 ThemeMapEffects 가 runtime 의 자세로 그린다.
+// 네이티브 드라이버로 돌아 프레임마다 JS 가 깨지 않는다(JS 는 걷는 칸 하나에 한 번). 밤 뿔 전구 빛은 미리 구운 알파 빛을
+// 같은 프레임 계단으로 얹고 opacity 하나만 네이티브 루프로 반짝인다.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, Pressable, StyleSheet, View } from 'react-native';
-import type { ThemeMerchant } from '@/assets/ota/themes';
+import type { ThemeMerchant, ThemeWalkFrames } from '@/assets/ota/themes';
 import { t } from '@/i18n';
 import { Text } from '@/design-system/typography';
 import { semanticTokens, primitiveTokens } from '@/design-system/tokens';
@@ -11,6 +12,7 @@ import { frameSteps, playMotion } from '@/components/catMotion';
 import { MotionFrameImage } from '@/components/village-motion/VillageThemeTint';
 import type { NavGrid } from '@/utils/nav-path';
 import { DEPTH_BASE_Z, merchantPauseMs, pickMerchantPath, type DepthZ } from './themeMap';
+import { useBeatOpacity } from './ThemeMapEffects';
 
 type Point = { x: number; y: number };
 
@@ -20,7 +22,7 @@ export const MERCHANT_TALK_MS = 8000;
 const FIRST_PAUSE_MS = 600;
 
 /**
- * 상인 몸(VisitingMerchant)·말풍선(MerchantBubble)·빛(ThemeMapEffects)이 같이 보는 걷기 상태.
+ * 상인 몸(VisitingMerchant)·말풍선(MerchantBubble)이 같이 보는 걷기 상태.
  * xy 는 네이티브 드라이버 값이라 JS 는 지금 구간(segment)으로 자리를 계산한다.
  */
 export type MerchantRuntime = {
@@ -70,6 +72,8 @@ export function VisitingMerchant({
   reduceMotion,
   depthZ,
   onPress,
+  glow = null,
+  glowRunning = false,
 }: {
   art: ThemeMerchant;
   runtime: MerchantRuntime;
@@ -79,6 +83,10 @@ export function VisitingMerchant({
   reduceMotion: boolean;
   depthZ: DepthZ | null;
   onPress: () => void;
+  /** 밤 뿔 전구 빛(미리 구운 알파 빛, 프레임별). 없으면 빛 없이 그린다. */
+  glow?: ThemeWalkFrames | null;
+  /** 뿔 전구 반짝임 루프를 돌릴지(앱이 앞·지도가 보임·모션 줄이기 아님). */
+  glowRunning?: boolean;
 }) {
   const zOf = (footY: number) => (depthZ ? depthZ.actor(footY) : DEPTH_BASE_Z);
   const zRef = useRef(zOf);
@@ -198,6 +206,8 @@ export function VisitingMerchant({
     onPressRef.current();
   };
 
+  // 시안 rudGlow: 전구 0.4 + 0.5k, 2 rad/s 언저리 박자 — 뿔 빛 전체를 한 박자로 반짝인다(Animated.Value 1개).
+  const glowOpacity = useBeatOpacity(glowRunning && night && !!glow, 2.5, (k) => 0.4 + 0.5 * k);
   const size = art.size * s;
   const frames = night ? art.night : art.day;
   // 시안 hitRudolph: 발밑 기준 가로 ±0.45·size, 세로 발밑 위 0.85·size ~ 발밑 아래 8px.
@@ -248,6 +258,30 @@ export function VisitingMerchant({
             />
           ))}
         </View>
+        {night && glow && (
+          <Animated.View
+            testID="visiting-merchant-glow"
+            style={[StyleSheet.absoluteFill, { opacity: glowOpacity }]}
+          >
+            <Image
+              source={glow.idle}
+              resizeMode="stretch"
+              style={[StyleSheet.absoluteFill, { opacity: moving ? 0 : 1 }]}
+            />
+            <View style={[StyleSheet.absoluteFill, { opacity: moving ? 1 : 0 }]}>
+              {glow.walk.map((source, index) => (
+                <MotionFrameImage
+                  key={index}
+                  elapsed={walkElapsed}
+                  steps={walkSteps}
+                  index={index}
+                  source={source}
+                  style={StyleSheet.absoluteFill}
+                />
+              ))}
+            </View>
+          </Animated.View>
+        )}
       </View>
       <Pressable
         testID="visiting-merchant-press"
@@ -272,6 +306,7 @@ export function MerchantBubble({
   runtime: rt,
   scale: s,
   reduceMotion,
+  paused = false,
 }: {
   art: ThemeMerchant;
   /** i18n 키 목록(bubbles.sell 또는 bubbles.owned). */
@@ -279,6 +314,8 @@ export function MerchantBubble({
   runtime: MerchantRuntime;
   scale: number;
   reduceMotion: boolean;
+  /** 앱이 백그라운드거나 지도가 가려졌으면 말풍선 주기를 멈추고 숨긴다. */
+  paused?: boolean;
 }) {
   const opacity = useRef(new Animated.Value(0)).current;
   const [index, setIndex] = useState(0);
@@ -306,6 +343,10 @@ export function MerchantBubble({
       }
       timer = setTimeout(cycle, period);
     };
+    if (paused) {
+      opacity.setValue(0);
+      return;
+    }
     cycle();
     const hush = () => {
       fade?.stop();
@@ -317,7 +358,7 @@ export function MerchantBubble({
       fade?.stop();
       rt.onTalk.delete(hush);
     };
-  }, [lines, period, reduceMotion, rt, opacity]);
+  }, [lines, period, reduceMotion, rt, opacity, paused]);
   const text = lines.length ? t(lines[index % lines.length]) : '';
   // 꼬리 끝 = 발밑 위 size·1.02 − 10(지도 px) — 시안 bubble 의 자리.
   const tipY = -(art.size * 1.02 - 10) * s;

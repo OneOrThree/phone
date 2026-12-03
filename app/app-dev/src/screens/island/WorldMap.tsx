@@ -179,6 +179,16 @@ import {
 } from './themeMap';
 import { ThemeProps, YSortedAnimatedView } from './ThemeMapLayers';
 import {
+  createFootprintFeed,
+  FootprintLayer,
+  SkySleigh,
+  SnowLayers,
+  THEME_EFFECT_TIERS,
+  themeEffectTier,
+  useAppActive,
+  type FootprintFeed,
+} from './ThemeMapEffects';
+import {
   createMerchantRuntime,
   MerchantBubble,
   VisitingMerchant,
@@ -639,6 +649,8 @@ export function WorldMap({
   pressedFacility,
   themePreviewId,
   visitingMerchant,
+  effectsPaused = false,
+  footprints = null,
   children,
 }: {
   state: State;
@@ -684,6 +696,10 @@ export function WorldMap({
   themePreviewId?: string;
   /** 시즌 방문 상인. null/undefined 면 그리지 않는다(구경 온 사람·시즌 밖은 부모가 null 로 준다). */
   visitingMerchant?: { themeId: string; mode: 'sell' | 'owned'; onPress: () => void } | null;
+  /** 지도가 다른 화면·시트에 가려졌으면 true — 겨울 연출 루프를 멈추고 움직이는 효과 뷰를 뗀다. */
+  effectsPaused?: boolean;
+  /** 내 고양이 걸음 이벤트(눈길 발자국). 없으면 발자국을 찍지 않는다. */
+  footprints?: FootprintFeed | null;
   children?:
     | React.ReactNode
     | ((
@@ -727,6 +743,11 @@ export function WorldMap({
     () => (themePack ? makeDepthZ(themePack.home.layout.props) : null),
     [themePack],
   );
+  // 겨울 연출 — 앱이 앞에 있고, 지도가 보이고, 모션 줄이기가 아닐 때만 루프가 돈다(멈추면 눈·썰매·발자국 뷰를 뗀다).
+  // 저사양 기기는 눈 판 1장·썰매 없음(THEME_EFFECT_TIERS).
+  const appActive = useAppActive();
+  const effectTier = useMemo(() => THEME_EFFECT_TIERS[themeEffectTier()], []);
+  const effectsRunning = !!themePack && appActive && !effectsPaused && !reduceFacilityMotion;
   // 겨울판이 있는 건물은 그 그림으로 원래 움직임을 돈다(프레임이 덜 왔으면 0번 정지 — themeBuildingFrames).
   const winterFrames = useMemo(() => {
     const out: Partial<Record<Building, { day: readonly number[]; night: readonly number[] }>> = {};
@@ -1037,6 +1058,20 @@ export function WorldMap({
             themeAtlas={themePack?.home.atlas ?? null}
             onThemeAtlasFail={onThemeAtlasFail}
           />
+        )}
+        {effectsRunning && effectTier.footprints && footprints && themePack?.effects.footprints && (
+          // 눈길 발자국 — 땅 바로 위(건물·소품·고양이 아래). 1×1 앵커를 지도 원점에 두고 지도 px × 배율로 찍는다.
+          <View
+            pointerEvents="none"
+            style={{ position: 'absolute', left, top, width: 1, height: 1 }}
+          >
+            <FootprintLayer
+              feed={footprints}
+              art={themePack.effects.footprints}
+              scale={scale}
+              night={night}
+            />
+          </View>
         )}
         <Pressable
           accessible={false}
@@ -1354,7 +1389,14 @@ export function WorldMap({
             />
           )}
           {themePack && depthZ && (
-            <ThemeProps pack={themePack} scale={scale} night={night} depthZ={depthZ} />
+            <ThemeProps
+              pack={themePack}
+              scale={scale}
+              night={night}
+              depthZ={depthZ}
+              running={effectsRunning}
+              twinkle={effectTier.twinkle}
+            />
           )}
           {merchantArt && merchantNav && merchantRuntime.current && visitingMerchant && (
             <VisitingMerchant
@@ -1363,13 +1405,30 @@ export function WorldMap({
               nav={merchantNav}
               scale={scale}
               night={night}
-              reduceMotion={reduceFacilityMotion}
+              // 모션 줄이기·백그라운드·지도가 가려짐이면 걷지 않고 서 있는다(시안 reduce 와 같다).
+              reduceMotion={reduceFacilityMotion || effectsPaused || !appActive}
               depthZ={depthZ}
               onPress={visitingMerchant.onPress}
+              glow={getIslandThemePack(visitingMerchant.themeId)?.baked?.merchantGlow ?? null}
+              glowRunning={appActive && !effectsPaused && !reduceFacilityMotion}
             />
           )}
           {actorLayers.world}
         </View>
+        {effectsRunning && effectTier.sleigh && themePack?.effects.sleigh && (
+          // 하늘 썰매 — 건물·트리·고양이 위. 날 때만 뷰가 있다.
+          <View
+            pointerEvents="none"
+            style={{ position: 'absolute', left, top, width: 1, height: 1 }}
+          >
+            <SkySleigh
+              art={themePack.effects.sleigh}
+              glow={themePack.baked?.sleighGlow ?? null}
+              scale={scale}
+              night={night}
+            />
+          </View>
+        )}
         {merchantArt && merchantRuntime.current && visitingMerchant && (
           // 말풍선은 건물·트리 위 층(시안 bubble) — 같은 지도 원점에서 상인 xy 를 따라간다.
           <View
@@ -1386,6 +1445,7 @@ export function WorldMap({
               runtime={merchantRuntime.current}
               scale={scale}
               reduceMotion={reduceFacilityMotion}
+              paused={effectsPaused || !appActive}
             />
           </View>
         )}
@@ -1398,6 +1458,16 @@ export function WorldMap({
           {actorLayers.overlay}
         </View>
       </Animated.View>
+      {effectsRunning && !!themePack?.baked?.snow.length && (
+        // 눈 판은 화면에 붙은 층 — 지도 손가락 변환 밖이라 끌고 집어도 다시 그리지 않는다.
+        <SnowLayers
+          snow={themePack.baked.snow}
+          layers={effectTier.snowLayers}
+          base={base}
+          width={L.width}
+          height={L.height}
+        />
+      )}
       {tileTerrain && navDebug && (
         <Txt
           testID="nav-debug-text"
@@ -1842,6 +1912,8 @@ function FinalIslandScene({
   }, []);
   // 섬 테마 소품과 앞뒤를 맞출 내 고양이 발밑 y — 구간마다 알리고, 띠를 넘을 때만 고양이 뷰 zIndex 가 바뀐다.
   const catDepth = useRef(createDepthTrack(pos.y)).current;
+  // 눈길 발자국용 걸음 이벤트 — 한 칸 걸을 때마다 한 번(프레임마다가 아니다).
+  const pawFeed = useRef(createFootprintFeed()).current;
   const xy = useRef(new Animated.ValueXY(pos)).current,
     token = useRef(0),
     location = useRef(pos),
@@ -1986,6 +2058,7 @@ function FinalIslandScene({
         ({ finished }) => {
           if (finished) {
             segment.current = null;
+            pawFeed.emit(from, p);
             from = p;
             location.current = p;
             catDepth.set(p.y);
@@ -2893,6 +2966,9 @@ function FinalIslandScene({
         dayNight={dayNight}
         themePreviewId={themePreviewId}
         visitingMerchant={visiting ? null : visitingMerchant}
+        // 시트·안내 뒤에 깔린 홈(showActions=false)은 연출을 멈춘다. 테마 미리보기는 보여야 하니 그대로 돈다.
+        effectsPaused={!showActions && themePreviewId === undefined}
+        footprints={visiting ? null : pawFeed}
         onSpot={visiting ? undefined : tapWalk}
         children={actors}
       />
