@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { API_URL } from '@/services/api/client';
 import { clearSession, saveSession } from '@/services/api/session';
 import {
+  claimIslandTheme,
   getIslandInventory,
   getMyInventory,
   getShopOrders,
@@ -156,4 +157,25 @@ test('PATCH /islands/{id}/appearance — expectedVersion·default 해제·멱등
     buildingThemes: { hall: 'default' },
     expectedVersion: 5,
   });
+});
+
+test('POST /me/island-themes/{id}/claim — 본문 없이 멱등 키만 싣고 인벤토리를 돌려준다', async () => {
+  const inventory = {
+    clothes: [],
+    decor: [],
+    hulls: ['raft'],
+    islandThemes: ['christmas'],
+    seasonalIslandThemes: [{ themeId: 'christmas', claimUntil: '2027-01-06T00:00:00+09:00' }],
+    inventoryVersion: 4,
+    equipped: { clothes: null, decor: null, hull: 'raft', position: 'front', version: 1 },
+  };
+  stub(200, { data: inventory });
+
+  const result = await claimIslandTheme('christmas', KEY);
+
+  assert.equal(calls[0].url, `${API_URL}/me/island-themes/christmas/claim`);
+  assert.equal(calls[0].init.method, 'POST');
+  assert.equal(headers()['Idempotency-Key'], KEY);
+  assert.equal(calls[0].init.body, undefined);
+  assert.deepEqual(result, inventory);
 });

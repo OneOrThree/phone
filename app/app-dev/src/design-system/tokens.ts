@@ -1190,6 +1190,36 @@ export const componentTokens = {
     // 최소 높이 — 가로 폰·큰 글자에서 카드 글줄이 길어지면 상자가 따라 늘어난다
     sceneMinHeight: 240,
   },
+  // 시즌 방문 상인의 전용 장터 화면(크리스마스 = 스노볼 장터). 자리는 시안 폰(402×874) px — 화면에서는 배율(폭 ÷ 402,
+  // 낮은 화면은 더 줄임)을 곱한다. 시트 위쪽 모서리가 기준이라 스노볼·가게 상인은 시트 위에 얹힌다.
+  merchantShop: {
+    frameWidth: 402,
+    frameHeight: 874,
+    // 시트 최소 높이(시안 874 − 470) · 스노볼이 시트 위로 올라오는 높이 · 시트에 걸치는 높이 · 그 아래 글까지 띄우는 틈
+    sheetMinHeight: 404,
+    showcase: { left: 14, rise: 234, width: 270, overlap: 66 },
+    sheetTextGap: 30,
+    // 스노볼 받침 명패(스노볼 그림 기준) — 테마 이름을 얹는다
+    plaque: { left: 103, top: 240, width: 65, height: 25, fontSize: 11 },
+    // 가게 상인 — 시트 오른쪽 끝에서 10 밖으로 나가게 세운다(그림이 왼쪽을 본다)
+    keeper: { size: 176, rise: 170, overhang: 10 },
+    sheetRadius: semanticTokens.radius.sheet,
+    sheetBackground: semanticTokens.color.canvas,
+    sheetBorder: semanticTokens.color.outline,
+    // 가로·태블릿에서 시트·스노볼을 모으는 가운데 칸 최소 폭
+    columnMinWidth: 560,
+    // 스노볼 흔들기(@keyframes shake 0.9s) — 각도와 구간 길이(ms)
+    shake: { angles: [-9, 8, -6, 4, 0], durations: [135, 180, 180, 180, 225] },
+  },
+  // 회관 「섬 꾸미기」 목록 — 카드 그림 640×400 비율의 썸네일
+  islandDecor: {
+    thumbWidth: 84,
+    thumbHeight: 56,
+    thumbRadius: 10,
+    // Group 과 같은 반경
+    rowRadius: 18,
+    rowPadding: 10,
+  },
 } as const;
 
 /** 기존 화면의 C.* 사용처를 깨지 않고 semantic token으로 연결하는 호환 별칭. */

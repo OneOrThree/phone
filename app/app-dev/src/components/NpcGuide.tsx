@@ -10,6 +10,7 @@ import {
   ScrollView,
   StyleSheet,
   View,
+  type ImageSourcePropType,
   type StyleProp,
   type ViewStyle,
   type LayoutRectangle,
@@ -33,9 +34,12 @@ export function GuideBox({
   accessibilityViewIsModal,
   onSkip,
   skipTitle = t('onboarding.spotlightSkip'),
+  portrait,
 }: {
   text: string;
   character?: 'mongdol' | 'pelican' | 'dog' | null;
+  /** 테마 팩의 방문 상인 얼굴(512×512) — 주면 character 대신 몽돌 얼굴 자리에 그린다. */
+  portrait?: ImageSourcePropType;
   style?: StyleProp<ViewStyle>;
   children?: React.ReactNode;
   accessibilityViewIsModal?: boolean;
@@ -46,7 +50,14 @@ export function GuideBox({
   return (
     <View style={[styles.box, style]} accessibilityViewIsModal={accessibilityViewIsModal}>
       <View style={styles.dialogue}>
-        {character === null ? null : character === 'pelican' ? (
+        {portrait !== undefined ? (
+          <Image
+            source={portrait}
+            accessible={false}
+            resizeMode="contain"
+            style={styles.mongdol}
+          />
+        ) : character === null ? null : character === 'pelican' ? (
           <Image
             source={assets['characters/pelican/npc/idle.png']}
             accessible={false}

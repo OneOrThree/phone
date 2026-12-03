@@ -514,6 +514,11 @@ export function reducer(state: State, a: Action): State {
       if (a.myInventory) {
         const inv = a.myInventory as PersonalInventory;
         s.owned = [...inv.clothes, ...inv.decor];
+        // 개인 보유·시즌 섬 테마 — 옛 서버면 키가 없어 비운다(방문 상인이 나오지 않는다).
+        s.islandThemes = (inv.islandThemes ?? []).filter((id) => typeof id === 'string');
+        s.seasonalIslandThemes = (inv.seasonalIslandThemes ?? []).filter(
+          (x) => typeof x?.themeId === 'string' && typeof x.claimUntil === 'string',
+        );
         s.equipped = {
           clothes: inv.equipped.clothes ?? 'default',
           decor: inv.equipped.decor ?? 'none',
@@ -1250,6 +1255,9 @@ export function reducer(state: State, a: Action): State {
       s.tutorialRevision = (s.tutorialRevision ?? 0) + 1;
       // 서버 온보딩 스냅샷도 계정과 함께 버린다 — A 계정의 orphan 신청이 B 계정에 섞이지 않게
       s.serverIslands = null;
+      // 개인 보유·시즌 섬 테마도 계정 것이다
+      delete s.islandThemes;
+      delete s.seasonalIslandThemes;
       break;
     // ── 친구·편지 ──
     case 'FRIENDS_SYNC': {

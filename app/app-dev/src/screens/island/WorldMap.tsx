@@ -1397,6 +1397,12 @@ function FinalIslandScene({
   navDebug?: boolean;
   /** 개발 전용 자동 걷기(GROMO-2250) — 이동 보기·동기화가 켜진 동안 2초마다 무작위 통행 셀로 걷는다. */
   autoWalk?: boolean;
+  /** 미리보기 동안 그릴 섬 테마 ID('default' 포함) — 없으면 이 섬의 지금 테마. */
+  themePreviewId?: string;
+  /** 미리보기 낮·밤 — 없으면 기기 시각. */
+  dayNight?: VillageDayNight;
+  /** 시즌 방문 상인(주민 홈에만). sell = 이 섬이 아직 그 테마가 아님, owned = 이미 그 테마. */
+  visitingMerchant?: { themeId: string; mode: 'sell' | 'owned'; onPress: () => void } | null;
 }) {
   // 구경 중이면 구경하는 섬을 그리고, 내 고양이·집중·건설 없이 둘러보기만 한다.
   // viewingIslandId는 방문 카드에서 들어온 읽기 전용 경로라 전역 소속/방문 상태를 바꾸지 않는다.
