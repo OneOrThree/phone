@@ -3,7 +3,7 @@
  */
 import { ISLAND_THEME_PACKS } from '@/assets/ota/themes';
 import { decorOptions, visitingMerchantFor } from '@/screens/island/islandThemePolicy';
-import { reducer } from '@/services/model';
+import { homeIsland, reducer, viewIsland } from '@/services/model';
 import { initialState } from '@/services/model/fixtures';
 
 // 테마 이름을 하드코딩하지 않는다 — 등록표에서 상인이 있는 첫 팩을 쓴다.
@@ -112,5 +112,48 @@ describe('SHOP_SYNC 개인 섬 테마', () => {
     const synced = reducer(initialState(), { type: 'SHOP_SYNC', myInventory: old } as any);
     expect(synced.islandThemes).toEqual([]);
     expect(synced.seasonalIslandThemes).toEqual([]);
+  });
+});
+
+describe('서버 섬의 island.theme', () => {
+  const ISLAND = '11111111-2222-4333-8444-555555555555';
+  const summary = (id: string, themeId: string | null) => ({
+    id,
+    name: '섬',
+    intro: '',
+    visibility: 'public',
+    approvalRequired: false,
+    memberCount: 1,
+    maxMembers: 10,
+    membershipStatus: 'member',
+    joinRequestId: null,
+    growthStage: null,
+    themeId,
+  });
+  const state = (themeId: string | null, visit?: ReturnType<typeof summary>) =>
+    ({
+      ...initialState(true),
+      visitingIslandId: visit?.id ?? null,
+      serverIslands: {
+        memberships: [summary(ISLAND, themeId)],
+        currentIslandId: ISLAND,
+        lossReason: null,
+        candidates: [],
+        nextCursor: null,
+        visit: visit ? { island: visit, buildings: [] } : null,
+        joinRequests: [],
+        requestStatus: [],
+      },
+    }) as any;
+
+  it('응답의 island.themeId 로 채우고, 옛 서버(null)는 기본 섬', () => {
+    expect(homeIsland(state(pack.id)).theme).toBe(pack.id);
+    expect(homeIsland(state('default')).theme).toBe('default');
+    expect(homeIsland(state(null)).theme).toBe('default');
+  });
+
+  it('구경 온 섬도 그 섬 themeId 를 쓴다', () => {
+    const other = summary('22222222-2222-4333-8444-555555555555', pack.id);
+    expect(viewIsland(state('default', other)).theme).toBe(pack.id);
   });
 });

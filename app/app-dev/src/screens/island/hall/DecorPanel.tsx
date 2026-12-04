@@ -50,7 +50,7 @@ export function DecorPanel({
 
   const ready = !server || themes.status === 'ready';
   const options = decorOptions(
-    s.islandThemes ?? [],
+    themes.mine?.islandThemes ?? s.islandThemes ?? [],
     server ? (themes.shared?.islandThemes ?? []) : i.sharedOwned,
     server ? themes.shared?.appearance.islandThemeId : i.theme,
   );

@@ -211,7 +211,7 @@ export function getIslandInventory(islandId: string): Promise<SharedInventory> {
 
 /**
  * 시즌 섬 테마 무료 지급(방문 상인의 「받기」) — 본문 없음. 이미 가졌으면 그대로 성공한다(멱등).
- * 응답은 갱신된 `GET /me/inventory` 와 같은 모양이다. 없는 테마 404, 시즌 밖 409.
+ * 응답은 갱신된 `GET /me/inventory` 와 같은 모양이다. 없는 테마 404 PRODUCT_NOT_FOUND, 시즌 밖 409 STATE_CONFLICT.
  */
 export function claimIslandTheme(themeId: string, key: string): Promise<PersonalInventory> {
   return request<PersonalInventory>(`/me/island-themes/${enc(themeId)}/claim`, {
@@ -249,6 +249,7 @@ export function patchMyAppearance(
  * 공동 외양 — islandThemeId·buildingThemes 중 하나 이상 + 정수 expectedVersion 필수.
  * 해제는 문자열 "default" 로 보낸다(null 은 422 다 — 개인 PATCH 와 다름).
  * 섬 테마는 섬 공동 보유 또는 요청자 개인 보유면 켤 수 있다(개인 보유로 켜면 응답 islandThemeAppliedBy = 요청자).
+ * 안 가진 테마·이미 켜진 남의 테마와 같은 값은 403 FORBIDDEN 이라 이미 그 테마면 보내지 않는다.
  */
 export type IslandAppearancePatch = {
   islandThemeId?: string;

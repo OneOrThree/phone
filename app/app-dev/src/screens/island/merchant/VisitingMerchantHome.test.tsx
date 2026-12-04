@@ -26,6 +26,21 @@ jest.mock('@/services/api/shop', () => ({
 }));
 // 지도(WorldMap)는 이 테스트 밖이다 — 낮·밤 훅만 쓴다
 jest.mock('@/screens/island/WorldMap', () => ({ useVillageDayNight: () => 'day' }));
+jest.mock('@/utils/layout', () => ({
+  useAppLayout: () => ({
+    width: 402,
+    height: 874,
+    fontScale: 1,
+    insets: { top: 52, bottom: 32, left: 0, right: 0 },
+    landscape: false,
+    compact: false,
+    floatingWidth: 362,
+    modalWidth: 362,
+  }),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 52, bottom: 32, left: 0, right: 0 }),
+}));
 
 const pack = ISLAND_THEME_PACKS.find((p) => p.merchant)!;
 const ISLAND = '11111111-2222-4333-8444-555555555555';
@@ -197,4 +212,29 @@ test('구경 중이면 상인이 없고 인벤토리도 읽지 않는다', async
   );
   expect(lastMap?.visitingMerchant).toBeNull();
   expect(getMyInventory).not.toHaveBeenCalled();
+});
+
+test('이 섬이 이미 그 테마로 바뀌어 있으면(남이 켬) PATCH 를 보내지 않는다', async () => {
+  (getMyInventory as jest.Mock).mockResolvedValue(inventory([pack.id]));
+  (getIslandInventory as jest.Mock).mockResolvedValue({
+    ...shared,
+    appearance: {
+      islandThemeId: pack.id,
+      buildingThemes: {},
+      version: 7,
+      islandThemeAppliedBy: 'other',
+    },
+  });
+  const screen = await render(<Harness initial={serverState()} />);
+
+  await waitFor(() => expect(screen.getByTestId('map-merchant')).toBeTruthy());
+  await act(async () => fireEvent.press(screen.getByTestId('map-merchant')));
+  await act(async () => fireEvent.press(screen.getByTestId('merchant-dialog-primary')));
+  await act(async () => fireEvent.press(screen.getByTestId('merchant-take')));
+
+  await waitFor(() =>
+    expect(screen.getByText(t(pack.merchant!.dialogs.done.textKey))).toBeTruthy(),
+  );
+  expect(claimIslandTheme).not.toHaveBeenCalled();
+  expect(patchIslandAppearance).not.toHaveBeenCalled();
 });

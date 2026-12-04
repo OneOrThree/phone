@@ -5,7 +5,7 @@ import type { ScreenEnvironment } from '@/navigation/ScreenEnvironment';
 import { visitingMerchantFor } from '@/screens/island/islandThemePolicy';
 import { useIslandThemes } from '@/screens/island/useIslandThemes';
 import { useVillageDayNight, type VillageDayNight } from '@/screens/island/WorldMap';
-import { homeIsland, serverHome } from '@/services/model';
+import { homeIsland } from '@/services/model';
 import { useAppLayout } from '@/utils/layout';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
@@ -63,15 +63,14 @@ export function VisitingMerchantHome({
   });
   // 받은 직후 이 섬 테마 — 지도가 읽는 섬 테마가 새 값을 받을 때까지(홈 스냅샷 재조회) 지도에 대신 넘긴다.
   const [applied, setApplied] = useState<string | null>(null);
-  // 지도와 같은 값: 서버 모드는 홈 스냅샷의 섬 테마(home.island.themeId), 목업은 로컬 섬 테마.
-  const islandTheme = e.islands
-    ? (serverHome(state)?.home.island.themeId ?? 'default')
-    : homeIsland(state).theme;
+  // 지금 이 섬 테마 — 서버 모드는 홈 스냅샷의 island.themeId 로 채워진다(displayIsland).
+  const islandTheme = homeIsland(state).theme;
   useEffect(() => {
     if (applied && islandTheme === applied) setApplied(null);
   }, [applied, islandTheme]);
   const merchant = visitingMerchantFor({
-    seasonal: state.seasonalIslandThemes ?? [],
+    // 방금 읽은 내 인벤토리가 있으면 그것, 없으면 저장된 state 값
+    seasonal: themes.mine?.seasonalIslandThemes ?? state.seasonalIslandThemes ?? [],
     resident: !!islandId,
     currentThemeId: applied ?? islandTheme,
     now: Date.now(),
@@ -121,7 +120,8 @@ export function VisitingMerchantHome({
     setBusy(true);
     try {
       // 이미 가진 테마는 다시 받지 않고 이 섬에 켜기만 한다.
-      if (!(state.islandThemes ?? []).includes(themeId)) await themes.claim(themeId);
+      const owned = themes.mine?.islandThemes ?? state.islandThemes ?? [];
+      if (!owned.includes(themeId)) await themes.claim(themeId);
       await themes.apply(themeId);
       if (!mounted.current) return;
       setApplied(themeId);

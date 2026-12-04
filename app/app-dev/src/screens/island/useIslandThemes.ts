@@ -4,7 +4,8 @@
  * - active 일 때 GET /me/inventory(내 보유·시즌 테마)를 읽고, withIsland 면 GET /islands/{id}/inventory(지금 외양·섬 공동
  *   보유)도 같이 읽는다. 개인 인벤토리는 SHOP_SYNC 로 state(islandThemes·seasonalIslandThemes)에 옮긴다.
  * - claim: POST /me/island-themes/{id}/claim(무료 지급). 응답 인벤토리를 SHOP_SYNC 로 옮긴다.
- * - apply: 섬 외양을 새로 읽어 그 version 을 expectedVersion 으로 PATCH /islands/{id}/appearance 한다.
+ * - apply: 섬 외양을 새로 읽어 그 version 을 expectedVersion 으로 PATCH /islands/{id}/appearance 한다. 이미 그 테마면
+ *   PATCH 하지 않는다(남이 켠 테마와 같은 값을 다시 보내면 403).
  * - 쓰기는 의도(이름+본문)마다 멱등 키 하나를 쓰고 성공하면 놓는다 — 응답 유실 뒤 같은 본문 재시도는 같은 키로 간다.
  * - 계정·섬·active 가 바뀐 뒤 도착한 응답은 버린다. 쓰기는 서버에선 끝났어도 호출부에는 stale 오류(문구 없음)로 던진다.
  */
@@ -17,6 +18,7 @@ import {
   getMyInventory,
   patchIslandAppearance,
   type IslandAppearance,
+  type PersonalInventory,
   type SharedInventory,
 } from '@/services/api/shop';
 import { intentKeyPool } from '@/services/model';
@@ -36,6 +38,8 @@ export function useIslandThemes({
   dispatch: (action: { type: string; [key: string]: unknown }) => void;
 }) {
   const [shared, setShared] = useState<SharedInventory | null>(null);
+  // 마지막으로 받은 내 인벤토리 — state 에도 옮기지만 화면은 방금 읽은 이 값을 바로 쓴다
+  const [mine, setMine] = useState<PersonalInventory | null>(null);
   const [status, setStatus] = useState<IslandThemesStatus>('idle');
   const keys = useRef(intentKeyPool(uuid)).current;
   const mounted = useRef(false);
@@ -76,6 +80,7 @@ export function useIslandThemes({
         myInventory: my,
         ...(island ? { sharedInventory: island } : {}),
       });
+      setMine(my);
       if (island) setShared(island);
       setStatus('ready');
     } catch {
@@ -86,6 +91,7 @@ export function useIslandThemes({
   useEffect(() => {
     epoch.current += 1;
     setShared(null);
+    setMine(null);
     setStatus('idle');
     if (live) void load();
   }, [live, islandId, generation, load]);
@@ -98,6 +104,7 @@ export function useIslandThemes({
       const my = await claimIslandTheme(themeId, keys.key('claim', themeId));
       keys.release('claim', themeId);
       if (!alive(e, g)) throw staleSessionError();
+      setMine(my);
       sync.current({ type: 'SHOP_SYNC', islandId, myInventory: my });
     },
     [alive, islandId, keys],
@@ -111,6 +118,12 @@ export function useIslandThemes({
         g = sessionGeneration();
       const fresh = await getIslandInventory(islandId);
       if (!alive(e, g)) throw staleSessionError();
+      // 이미 그 테마면 보내지 않는다 — 남이 켠 테마와 같은 값을 다시 보내면 서버가 403 으로 거절한다.
+      if (fresh.appearance.islandThemeId === themeId) {
+        setShared(fresh);
+        sync.current({ type: 'SHOP_SYNC', islandId, sharedInventory: fresh });
+        return fresh.appearance;
+      }
       const body = { islandThemeId: themeId, expectedVersion: fresh.appearance.version };
       const intent = JSON.stringify([islandId, body]);
       const next = await patchIslandAppearance(islandId, body, keys.key('appearance', intent));
@@ -124,5 +137,5 @@ export function useIslandThemes({
     [alive, islandId, keys, live],
   );
 
-  return { shared, status, reload: load, claim, apply };
+  return { shared, mine, status, reload: load, claim, apply };
 }
