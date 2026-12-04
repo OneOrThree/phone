@@ -16,7 +16,13 @@ import { MerchantShop } from './MerchantShop';
 export type MerchantMapProps = {
   themePreviewId?: string;
   dayNight?: VillageDayNight;
-  visitingMerchant: { themeId: string; mode: 'sell' | 'owned'; onPress: () => void } | null;
+  visitingMerchant: {
+    themeId: string;
+    mode: 'sell' | 'owned';
+    onPress: () => void;
+    /** 대화창·장터·미리보기 흐름이 열려 있는 동안 true — 지도 위 상인이 그동안 서 있는다. */
+    talking: boolean;
+  } | null;
   showHud?: boolean;
   showActions?: boolean;
 };
@@ -137,9 +143,11 @@ export function VisitingMerchantHome({
 
   const merchantId = merchant?.pack.id ?? null;
   const mode = merchant?.mode ?? null;
+  // 대화창·장터·미리보기(받기 뒤 완료 대화창 포함)가 열려 있는 동안 지도 위 상인은 서 있는다.
+  const talking = phase.kind !== 'idle';
   const visitingMerchant = useMemo(
-    () => (merchantId && mode ? { themeId: merchantId, mode, onPress: open } : null),
-    [merchantId, mode, open],
+    () => (merchantId && mode ? { themeId: merchantId, mode, onPress: open, talking } : null),
+    [merchantId, mode, open, talking],
   );
   const previewing = phase.kind === 'preview';
   const map: MerchantMapProps = {

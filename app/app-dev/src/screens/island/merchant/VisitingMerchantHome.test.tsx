@@ -128,11 +128,16 @@ test('안 가진 테마: 대화창 → 장터 → 받기 = claim → 외양 새�
 
   await waitFor(() => expect(screen.getByTestId('map-merchant')).toBeTruthy());
   expect(screen.getByText('sell')).toBeTruthy();
+  // 흐름이 닫혀 있으면 지도 위 상인은 돌아다닌다.
+  expect(lastMap?.visitingMerchant?.talking).toBe(false);
   await act(async () => fireEvent.press(screen.getByTestId('map-merchant')));
   expect(screen.getByText(t(pack.merchant!.dialogs.sell.textKey))).toBeTruthy();
+  // 대화창·장터·완료 대화창이 열려 있는 동안은 서 있다.
+  expect(lastMap?.visitingMerchant?.talking).toBe(true);
 
   await act(async () => fireEvent.press(screen.getByTestId('merchant-dialog-primary')));
   expect(screen.getByTestId('merchant-shop')).toBeTruthy();
+  expect(lastMap?.visitingMerchant?.talking).toBe(true);
   await act(async () => fireEvent.press(screen.getByTestId('merchant-take')));
 
   await waitFor(() =>
@@ -154,7 +159,11 @@ test('안 가진 테마: 대화창 → 장터 → 받기 = claim → 외양 새�
   // 지도가 새 테마를 받기 전까지 받은 테마를 대신 그리고, 상인은 owned 로 바뀐다
   expect(lastMap?.themePreviewId).toBe(pack.id);
   expect(lastMap?.visitingMerchant?.mode).toBe('owned');
+  expect(lastMap?.visitingMerchant?.talking).toBe(true);
   expect(screen.queryByTestId('merchant-shop')).toBeNull();
+  // 완료 대화창을 닫으면 다시 걷는다.
+  await act(async () => fireEvent.press(screen.getByTestId('merchant-dialog-primary')));
+  expect(lastMap?.visitingMerchant?.talking).toBe(false);
 });
 
 test('이미 가진 테마: 흔들어 보기 → 미리보기(지도 테마·낮밤·HUD 끔) → 받기는 claim 없이 PATCH 만', async () => {
@@ -173,6 +182,8 @@ test('이미 가진 테마: 흔들어 보기 → 미리보기(지도 테마·낮
     showHud: false,
     showActions: false,
   });
+  // 미리보기 동안에도 상인은 서 있다.
+  expect(lastMap?.visitingMerchant?.talking).toBe(true);
   await act(async () => fireEvent.press(screen.getByText(t('ui.village.night'))));
   expect(lastMap?.dayNight).toBe('night');
 

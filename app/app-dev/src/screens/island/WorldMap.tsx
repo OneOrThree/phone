@@ -696,7 +696,13 @@ export function WorldMap({
   /** 미리보기 동안 서버 값 대신 그릴 섬 테마 ID('default' 포함). undefined 면 섬의 현재 테마. */
   themePreviewId?: string;
   /** 시즌 방문 상인. null/undefined 면 그리지 않는다(구경 온 사람·시즌 밖은 부모가 null 로 준다). */
-  visitingMerchant?: { themeId: string; mode: 'sell' | 'owned'; onPress: () => void } | null;
+  visitingMerchant?: {
+    themeId: string;
+    mode: 'sell' | 'owned';
+    onPress: () => void;
+    /** 대화창·장터·미리보기가 열려 있는 동안 true — 상인이 그 자리에 서 있는다. 없으면 누른 뒤 잠깐만 선다. */
+    talking?: boolean;
+  } | null;
   /** 지도가 다른 화면·시트에 가려졌으면 true — 겨울 연출 루프를 멈추고 움직이는 효과 뷰를 뗀다. */
   effectsPaused?: boolean;
   /** 내 고양이 걸음 이벤트(눈길 발자국). 없으면 발자국을 찍지 않는다. */
@@ -1413,6 +1419,7 @@ export function WorldMap({
               reduceMotion={stillMotion || effectsPaused || !appActive}
               depthZ={depthZ}
               onPress={visitingMerchant.onPress}
+              talking={visitingMerchant.talking}
               glow={getIslandThemePack(visitingMerchant.themeId)?.baked?.merchantGlow ?? null}
               glowRunning={appActive && !effectsPaused && !stillMotion}
             />
@@ -1622,7 +1629,13 @@ function FinalIslandScene({
   /** 미리보기 동안 낮·밤 강제. undefined 면 기기 시각(useVillageDayNight). */
   dayNight?: VillageDayNight;
   /** 시즌 방문 상인. null/undefined 면 그리지 않는다(구경 중에는 부모 값과 무관하게 그리지 않는다). */
-  visitingMerchant?: { themeId: string; mode: 'sell' | 'owned'; onPress: () => void } | null;
+  visitingMerchant?: {
+    themeId: string;
+    mode: 'sell' | 'owned';
+    onPress: () => void;
+    /** 대화창·장터·미리보기가 열려 있는 동안 true — 상인이 그 자리에 서 있는다. 없으면 누른 뒤 잠깐만 선다. */
+    talking?: boolean;
+  } | null;
 }) {
   // 구경 중이면 구경하는 섬을 그리고, 내 고양이·집중·건설 없이 둘러보기만 한다.
   // viewingIslandId는 방문 카드에서 들어온 읽기 전용 경로라 전역 소속/방문 상태를 바꾸지 않는다.

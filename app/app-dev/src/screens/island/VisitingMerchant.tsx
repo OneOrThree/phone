@@ -16,8 +16,13 @@ import { useBeatOpacity } from './ThemeMapEffects';
 
 type Point = { x: number; y: number };
 
-/** 누른 뒤 그 자리에 서서 말풍선을 쉬는 시간 — 대화창이 닫히는 때를 지도가 모르므로 짧게 쉬고 다시 걷는다. */
+/**
+ * 누른 뒤 그 자리에 서서 말풍선을 쉬는 시간 — 부모가 talking 을 알려 주지 않을 때의 기본 동작이다.
+ * talking 을 넘기면 true 인 동안 계속 서 있고, false 가 되면 MERCHANT_RESUME_MS 뒤 다시 걷는다.
+ */
 export const MERCHANT_TALK_MS = 8000;
+/** 대화가 끝난 뒤 다시 걷기까지(시안 resumeRuds 0.8초). */
+export const MERCHANT_RESUME_MS = 800;
 /** 시안 makeWalker: 처음 0.6초 쉬고 걷기 시작. */
 const FIRST_PAUSE_MS = 600;
 
@@ -74,6 +79,7 @@ export function VisitingMerchant({
   onPress,
   glow = null,
   glowRunning = false,
+  talking,
 }: {
   art: ThemeMerchant;
   runtime: MerchantRuntime;
@@ -87,6 +93,11 @@ export function VisitingMerchant({
   glow?: ThemeWalkFrames | null;
   /** 뿔 전구 반짝임 루프를 돌릴지(앱이 앞·지도가 보임·모션 줄이기 아님). */
   glowRunning?: boolean;
+  /**
+   * 부모의 대화창·장터·미리보기가 열려 있는지. true 인 동안 그 자리에 서서 말풍선을 쉬고, false 가 되면 다시 걷는다.
+   * undefined 면 누른 뒤 MERCHANT_TALK_MS 만 서 있는다.
+   */
+  talking?: boolean;
 }) {
   const zOf = (footY: number) => (depthZ ? depthZ.actor(footY) : DEPTH_BASE_Z);
   const zRef = useRef(zOf);
@@ -166,6 +177,8 @@ export function VisitingMerchant({
     const go = () => {
       if (!alive || reduceMotion) return;
       const wait = rt.talkUntil - Date.now();
+      // 대화 중(talking)이면 기다리지 않는다 — 대화가 끝나는 때 아래 talking 효과가 다시 잡는다.
+      if (wait === Infinity) return;
       if (wait > 0) return schedule.current(wait);
       const path = pickMerchantPath(nav, rt.at, Math.random);
       if (!path) return schedule.current(merchantPauseMs(Math.random));
@@ -190,7 +203,8 @@ export function VisitingMerchant({
   }, [nav, reduceMotion, rt, art]);
 
   // 시안 openGuide: 누르면 그 자리에 서서 말풍선을 쉬고, 잠시 뒤 다시 걷는다.
-  const press = () => {
+  // 지금 자리(걷는 중이면 구간 중간)에 세우고 말풍선을 숨긴다. until 까지 다시 걷지 않는다(Infinity = talking 이 풀릴 때까지).
+  const standStill = (until: number) => {
     const now = Date.now();
     const p = merchantPose(rt, now, art.walkFps, art.day.walk.length);
     rt.xy.stopAnimation();
@@ -200,9 +214,27 @@ export function VisitingMerchant({
     rt.walkStartedAt = null;
     setMoving(false);
     setZ(zRef.current(rt.at.y));
-    rt.talkUntil = now + MERCHANT_TALK_MS;
+    rt.talkUntil = until;
     rt.onTalk.forEach((listener) => listener());
-    if (!reduceMotion) schedule.current(MERCHANT_TALK_MS);
+    if (!reduceMotion && until !== Infinity) schedule.current(until - now);
+  };
+  const standRef = useRef(standStill);
+  standRef.current = standStill;
+  // 부모가 대화 흐름을 알려 주면 그 동안 계속 서 있고, 끝나면 잠시 뒤 다시 걷는다.
+  useEffect(() => {
+    if (talking === undefined) return;
+    if (talking) standRef.current(Infinity);
+    else if (rt.talkUntil === Infinity) {
+      rt.talkUntil = Date.now() + MERCHANT_RESUME_MS;
+      if (!reduceMotion) schedule.current(MERCHANT_RESUME_MS);
+    }
+  }, [talking, rt, reduceMotion]);
+  // 시안 openGuide: 누르면 그 자리에 서서 말풍선을 쉰다. 부모가 talking 을 true 로 바꾸면 대화가 끝날 때까지 이어진다.
+  const talkingRef = useRef(talking);
+  talkingRef.current = talking;
+  const press = () => {
+    // 이미 대화 중이면(부모 흐름이 열림) 계속 서 있는다 — 8초 타이머로 걷기 시작하지 않게.
+    standStill(talkingRef.current ? Infinity : Date.now() + MERCHANT_TALK_MS);
     onPressRef.current();
   };
 
@@ -297,7 +329,7 @@ export function VisitingMerchant({
 
 /**
  * 상인 머리 위 말풍선(시안 bubble) — 건물·트리 위 층에 따로 두고 같은 xy 로 따라간다. 대사 키를 bubbleIntervalMs 마다
- * 번갈아 보이고, 한 바퀴의 82% 동안 보였다가 쉰다(앞뒤 6% 흐려짐). 누른 뒤 MERCHANT_TALK_MS 동안은 쉰다.
+ * 번갈아 보이고, 한 바퀴의 82% 동안 보였다가 쉰다(앞뒤 6% 흐려짐). 누른 뒤·대화 중(talkUntil)에는 쉰다.
  * JS 는 한 바퀴에 한 번만 깨고, 흐려짐은 네이티브 드라이버가 돈다.
  */
 export function MerchantBubble({

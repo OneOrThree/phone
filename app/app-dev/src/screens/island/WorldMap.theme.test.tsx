@@ -8,6 +8,7 @@ import { t } from '@/i18n';
 import { getIslandThemePack } from '@/assets/ota/themes';
 import legacyDoorCoords from '@/constants/legacy-doors.json';
 import { makeDepthZ, DEPTH_BASE_Z, themeBuildingFrames } from './themeMap';
+import { MERCHANT_RESUME_MS, MERCHANT_TALK_MS } from './VisitingMerchant';
 
 jest.mock('@/utils/layout', () => ({
   useAppLayout: () => ({
@@ -238,6 +239,67 @@ describe('앞뒤 정렬', () => {
 
 describe('방문 상인', () => {
   const merchant = pack.merchant!;
+
+  describe('대화 중 서 있기(talking)', () => {
+    // 걷기 행선지를 고정한다 — 부를 때마다 오른쪽으로 두 칸.
+    const pickPath = () =>
+      jest
+        .spyOn(require('./themeMap') as typeof import('./themeMap'), 'pickMerchantPath')
+        .mockImplementation((_nav, from) => [
+          from,
+          { x: from.x + 15, y: from.y },
+          { x: from.x + 30, y: from.y },
+        ]);
+    const props = (talking?: boolean, onPress = jest.fn()) => ({
+      state: winterState('default'),
+      dayNight: 'day' as const,
+      visitingMerchant: { themeId: 'christmas', mode: 'sell' as const, onPress, talking },
+      go: jest.fn(),
+      build: jest.fn(),
+    });
+    const bubbleOpacity = (screen: { getByTestId: (id: string, o?: object) => any }) =>
+      flat(screen.getByTestId('visiting-merchant-bubble', HIDDEN).props.style).opacity;
+
+    it('talking 인 동안은 30초가 지나도 걷지 않고 말풍선을 쉬다가, false 가 되면 0.8초 뒤 다시 걷는다', async () => {
+      jest.useFakeTimers();
+      const pick = pickPath();
+      const screen = await render(<FinalIsland {...props(true)} />);
+      await act(async () => jest.advanceTimersByTime(30_000));
+      expect(pick).not.toHaveBeenCalled();
+      expect(bubbleOpacity(screen)).toBe(0);
+      await screen.rerender(<FinalIsland {...props(false)} />);
+      await act(async () => jest.advanceTimersByTime(MERCHANT_RESUME_MS - 100));
+      expect(pick).not.toHaveBeenCalled();
+      await act(async () => jest.advanceTimersByTime(200));
+      expect(pick).toHaveBeenCalled();
+      await screen.unmount();
+    });
+
+    it('talking 을 안 주면 누른 뒤 MERCHANT_TALK_MS 만 서 있다가 다시 걷는다', async () => {
+      jest.useFakeTimers();
+      const pick = pickPath();
+      const screen = await render(<FinalIsland {...props(undefined)} />);
+      await fireEvent.press(screen.getByLabelText(t(merchant.nameKey)));
+      pick.mockClear();
+      await act(async () => jest.advanceTimersByTime(MERCHANT_TALK_MS - 100));
+      expect(pick).not.toHaveBeenCalled();
+      await act(async () => jest.advanceTimersByTime(200));
+      expect(pick).toHaveBeenCalled();
+      await screen.unmount();
+    });
+
+    it('대화 중에 다시 눌러도 8초 타이머로 걷기 시작하지 않는다', async () => {
+      jest.useFakeTimers();
+      const pick = pickPath();
+      const onPress = jest.fn();
+      const screen = await render(<FinalIsland {...props(true, onPress)} />);
+      await fireEvent.press(screen.getByLabelText(t(merchant.nameKey)));
+      expect(onPress).toHaveBeenCalledTimes(1);
+      await act(async () => jest.advanceTimersByTime(MERCHANT_TALK_MS + 5000));
+      expect(pick).not.toHaveBeenCalled();
+      await screen.unmount();
+    });
+  });
 
   it('visitingMerchant 가 있으면 걷는 상인과 말풍선을 그리고, 누르면 콜백을 부른다', async () => {
     jest.useFakeTimers();
