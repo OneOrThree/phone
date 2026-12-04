@@ -135,9 +135,13 @@ it('썰매는 지도 안의 모든 것 위 — 팻말·이름표가 든 지도 �
   expect(map).toBeGreaterThanOrEqual(0);
   expect(snow).toBeGreaterThan(map);
   expect(sleigh).toBeGreaterThan(snow);
-  // 형제 순서를 뒤집을 zIndex 가 없어야 한다.
-  for (const i of [map, snow, sleigh])
-    expect(StyleSheet.flatten(kids[i].props.style)?.zIndex).toBeUndefined();
+  // 레이아웃 전용 View 가 평탄화돼 지도 안 zIndex(소품·고양이·팻말)가 썰매와 형제가 돼도 썰매가 위다.
+  const zOf = (n: J) => StyleSheet.flatten(n.props.style)?.zIndex as number | undefined;
+  const allZ = (n: J | string): number[] =>
+    typeof n === 'string' ? [] : [zOf(n) ?? 0, ...(n.children ?? []).flatMap(allZ)];
+  const sleighZ = zOf(kids[sleigh])!;
+  expect(sleighZ).toBeGreaterThan(Math.max(...allZ(kids[map]), ...allZ(kids[snow])));
+  expect(kids[sleigh].props.collapsable).toBe(false);
   expect(screen.getByTestId('theme-sleigh')).toBeTruthy();
   await screen.unmount();
 });

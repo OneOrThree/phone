@@ -206,6 +206,8 @@ const TILE_ISLAND = Platform.OS !== 'web';
 // 같은 판정을 쓰도록 한 곳에 둔다 — 갈라지면 지형은 타일인데 걷기는 landPath 가 된다.
 const isTileIsland = (village: unknown, fishing = false) => TILE_ISLAND && !village && !fishing;
 const BUNDLE_ASSETS: MapAssetSource = { kind: 'bundle' };
+// 하늘 썰매 층 zIndex — 지도 안 어떤 zIndex(소품·고양이 띠 25~55, 공사 그림 발밑 y ≤ 1024, 팻말 2001)보다 크다.
+const SLEIGH_Z = 3000;
 // 방문 상인 시작점(지도 px) — 시안과 같이 홈 첫 화면 안. 여기서 가장 가까운 본섬 걷는 칸에 선다.
 const MERCHANT_START = { x: 640, y: 640 };
 // 최소 배율은 손가락으로 끄는 동안 바다를 미리 깔 범위도 정한다.
@@ -1472,7 +1474,10 @@ export function WorldMap({
         <View
           testID="theme-sleigh-layer"
           pointerEvents="none"
-          style={{ position: 'absolute', left, top, width: 1, height: 1 }}
+          // 레이아웃 전용 View 는 Fabric 이 평탄화해 자식이 부모 형제로 올라간다 — 앵커를 남기고, 지도 안 zIndex(소품·고양이
+          // 띠 25~, 팻말 2001)가 어디로 평탄화돼도 그보다 위에 있게 SLEIGH_Z 를 준다.
+          collapsable={false}
+          style={{ position: 'absolute', left, top, width: 1, height: 1, zIndex: SLEIGH_Z }}
         >
           <SkySleigh
             art={themePack.effects.sleigh}
