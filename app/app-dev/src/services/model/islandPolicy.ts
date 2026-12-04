@@ -109,7 +109,9 @@ export const displayIsland = (s: State, id = s.serverIslands?.currentIslandId): 
     notices: [],
     messages: [],
     sharedOwned: [],
-    theme: 'default',
+    // 지금 켜진 섬 테마 — 홈·구경·소속 응답의 island.themeId(안 켠 섬은 "default", 옛 서버는 null). 구경 온 사람은
+    // 공동 인벤토리를 못 받으니 이 값이 유일한 출처다.
+    theme: island?.themeId || 'default',
     buildingTheme: 'default',
     track: playback?.trackId ?? null,
     playing: playback?.playing ?? false,

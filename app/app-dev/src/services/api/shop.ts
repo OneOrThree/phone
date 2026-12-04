@@ -88,6 +88,11 @@ export type IslandAppearance = {
   islandThemeId: string;
   buildingThemes: Record<string, string>;
   version: number;
+  /**
+   * 개인 보유 섬 테마를 켠 사용자 ID. 기본 섬·섬 공동 보유 테마면 null. 켠 사람이 섬을 떠나면 서버가 기본 섬으로 되돌린다.
+   * 옛 서버 응답엔 키가 없다.
+   */
+  islandThemeAppliedBy?: string | null;
 };
 
 export type SharedInventory = {
@@ -111,6 +116,9 @@ export type PersonalAppearance = {
   version: number;
 };
 
+/** 지금 받을 수 있는(시즌 중인) 섬 테마 — claimUntil 은 ISO-8601, 서버 값 하나가 정본이다. */
+export type SeasonalIslandTheme = { themeId: string; claimUntil: string };
+
 export type PersonalInventory = {
   clothes: string[];
   decor: string[];
@@ -119,6 +127,10 @@ export type PersonalInventory = {
   neck?: string[];
   shoes?: string[];
   hulls: string[];
+  /** 내가 개인 보유한 섬 테마 ID — 속한 섬 어디서든 켤 수 있다. 옛 서버면 키가 없다. */
+  islandThemes?: string[];
+  /** 시즌 중인 섬 테마 — 비면 방문 상인이 나오지 않는다. 옛 서버면 키가 없다. */
+  seasonalIslandThemes?: SeasonalIslandTheme[];
   inventoryVersion: number;
   equipped: PersonalAppearance;
 };
@@ -198,6 +210,17 @@ export function getIslandInventory(islandId: string): Promise<SharedInventory> {
 }
 
 /**
+ * 시즌 섬 테마 무료 지급(방문 상인의 「받기」) — 본문 없음. 이미 가졌으면 그대로 성공한다(멱등).
+ * 응답은 갱신된 `GET /me/inventory` 와 같은 모양이다. 없는 테마 404 PRODUCT_NOT_FOUND, 시즌 밖 409 STATE_CONFLICT.
+ */
+export function claimIslandTheme(themeId: string, key: string): Promise<PersonalInventory> {
+  return request<PersonalInventory>(`/me/island-themes/${enc(themeId)}/claim`, {
+    method: 'POST',
+    idempotencyKey: key,
+  });
+}
+
+/**
  * 개인 외양 — 제출한 필드만 보낸다. 명시 null 은 「해제」라 값을 지우지 않고 그대로 직렬화해야
  * 한다(undefined 키는 JSON 에서 사라져 다른 명령이 된다). expectedVersion 은 없다.
  */
@@ -225,6 +248,8 @@ export function patchMyAppearance(
 /**
  * 공동 외양 — islandThemeId·buildingThemes 중 하나 이상 + 정수 expectedVersion 필수.
  * 해제는 문자열 "default" 로 보낸다(null 은 422 다 — 개인 PATCH 와 다름).
+ * 섬 테마는 섬 공동 보유 또는 요청자 개인 보유면 켤 수 있다(개인 보유로 켜면 응답 islandThemeAppliedBy = 요청자).
+ * 안 가진 테마·이미 켜진 남의 테마와 같은 값은 403 FORBIDDEN 이라 이미 그 테마면 보내지 않는다.
  */
 export type IslandAppearancePatch = {
   islandThemeId?: string;

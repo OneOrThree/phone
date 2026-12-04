@@ -6,13 +6,17 @@ import {
   sceneObjectLabelSize,
 } from '@/screens/interiors/shared/SceneObjectLabel';
 import { T, web } from '@/design-system/sceneKit';
+import { DecorPanel } from '@/screens/island/hall/DecorPanel';
 import { useHallFrame } from '@/screens/island/hall/useHallFrame';
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 // ── 042 회관 책상: 사물과 이름표로 같은 기능을 연다 ──
 export function DeskRoute({ e }: ScreenProps) {
-  const { L, land, W, H, k, off, sx, sy, g, shell } = useHallFrame(e);
+  // 「섬 꾸미기」 창 — 열려 있으면 안드로이드 뒤로 가기가 창만 닫는다
+  const [decorOpen, setDecorOpen] = useState(false);
+  const closeDecor = useMemo(() => (decorOpen ? () => setDecorOpen(false) : null), [decorOpen]);
+  const { L, land, W, H, k, off, sx, sy, g, notify, shell } = useHallFrame(e, closeDecor);
   const spots = [
     {
       label: t('common.manageIsland'),
@@ -37,6 +41,15 @@ export function DeskRoute({ e }: ScreenProps) {
       route: 'ledger' as const,
       on: false,
       box: land ? [529.7, 243, 156.5, 196.7] : [262.9, 480.7, 104.4, 131.1],
+    },
+    {
+      // 책상 앞쪽 견본 상자(원화 [341,965,212,134], 이름표 (447,1126)) — 가로판은 상자 위쪽만 보여 이름표를 상자 위에 둔다
+      label: t('islandThemes.ui.decor'),
+      caption: t('islandThemes.ui.decor'),
+      labelCenter: land ? [381, 378] : [164.1, 640.7],
+      route: 'decor' as const,
+      on: false,
+      box: land ? [291, 345.7, 181, 56.3] : [103.7, 549.1, 120.6, 76.2],
     },
   ];
   return shell(
@@ -115,7 +128,7 @@ export function DeskRoute({ e }: ScreenProps) {
             testID={`hall-spot-${o.route}`}
             accessibilityRole="button"
             accessibilityLabel={o.label}
-            onPress={() => e.go(o.route)}
+            onPress={() => (o.route === 'decor' ? setDecorOpen(true) : e.go(o.route))}
             style={{
               position: 'absolute',
               zIndex: 7,
@@ -167,6 +180,7 @@ export function DeskRoute({ e }: ScreenProps) {
           </Pressable>
         );
       })}
+      {decorOpen && <DecorPanel e={e} notify={notify} onClose={() => setDecorOpen(false)} />}
     </>,
     e.home,
     t('focusFlow.common.backToIsland'),

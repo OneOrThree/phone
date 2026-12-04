@@ -1,0 +1,240 @@
+/**
+ * 방문 상인 흐름 — 주민 홈에서 상인을 누르면 대화창 → 장터 → (미리보기) → 받기.
+ * 안 가진 테마는 claim 뒤 이 섬에 PATCH appearance, 이미 가진 테마는 claim 없이 켜기만 한다.
+ */
+import { ISLAND_THEME_PACKS } from '@/assets/ota/themes';
+import { MotionContext } from '@/design-system/primitives';
+import { t } from '@/i18n';
+import {
+  claimIslandTheme,
+  getIslandInventory,
+  getMyInventory,
+  patchIslandAppearance,
+} from '@/services/api/shop';
+import { ApiError } from '@/services/api/client';
+import { initialState, reducer, type State } from '@/services/model';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { useReducer } from 'react';
+import { Pressable, Text } from 'react-native';
+import { VisitingMerchantHome, type MerchantMapProps } from './VisitingMerchantHome';
+
+jest.mock('@/services/api/shop', () => ({
+  claimIslandTheme: jest.fn(),
+  getIslandInventory: jest.fn(),
+  getMyInventory: jest.fn(),
+  patchIslandAppearance: jest.fn(),
+}));
+// 지도(WorldMap)는 이 테스트 밖이다 — 낮·밤 훅만 쓴다
+jest.mock('@/screens/island/WorldMap', () => ({ useVillageDayNight: () => 'day' }));
+jest.mock('@/utils/layout', () => ({
+  useAppLayout: () => ({
+    width: 402,
+    height: 874,
+    fontScale: 1,
+    insets: { top: 52, bottom: 32, left: 0, right: 0 },
+    landscape: false,
+    compact: false,
+    floatingWidth: 362,
+    modalWidth: 362,
+  }),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 52, bottom: 32, left: 0, right: 0 }),
+}));
+
+const pack = ISLAND_THEME_PACKS.find((p) => p.merchant)!;
+const ISLAND = '11111111-2222-4333-8444-555555555555';
+const season = [{ themeId: pack.id, claimUntil: '2999-01-06T00:00:00+09:00' }];
+
+const inventory = (islandThemes: string[]) => ({
+  clothes: [],
+  decor: [],
+  hulls: ['raft'],
+  islandThemes,
+  seasonalIslandThemes: season,
+  inventoryVersion: 1,
+  equipped: { clothes: null, decor: null, hull: 'raft', position: 'front', version: 1 },
+});
+const shared = {
+  audio: [],
+  islandThemes: [],
+  buildingThemes: [],
+  inventoryVersion: 1,
+  appearance: { islandThemeId: 'default', buildingThemes: {}, version: 5 },
+};
+
+const serverState = (over: Partial<State> = {}): State => ({
+  ...initialState(true),
+  serverIslands: {
+    memberships: [],
+    currentIslandId: ISLAND,
+    lossReason: null,
+    candidates: [],
+    nextCursor: null,
+    visit: null,
+    joinRequests: [],
+    requestStatus: [],
+  },
+  ...over,
+});
+
+let lastMap: MerchantMapProps | null = null;
+const retryHome = jest.fn();
+const notify = jest.fn();
+
+function Harness({ initial }: { initial: State }) {
+  const [state, dispatch] = useReducer(reducer as any, initial) as [State, any];
+  return (
+    <MotionContext.Provider value>
+      <VisitingMerchantHome
+        e={{
+          state,
+          dispatch,
+          notify,
+          islands: {} as any,
+          retryHome,
+          backOverride: { current: null },
+        }}
+        blocked={false}
+        renderHome={({ map }) => {
+          lastMap = map;
+          return map.visitingMerchant ? (
+            <Pressable testID="map-merchant" onPress={map.visitingMerchant.onPress}>
+              <Text>{map.visitingMerchant.mode}</Text>
+            </Pressable>
+          ) : null;
+        }}
+      />
+    </MotionContext.Provider>
+  );
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  lastMap = null;
+  (getIslandInventory as jest.Mock).mockResolvedValue(shared);
+  (patchIslandAppearance as jest.Mock).mockResolvedValue({
+    islandThemeId: pack.id,
+    buildingThemes: {},
+    version: 6,
+    islandThemeAppliedBy: 'me',
+  });
+});
+
+test('안 가진 테마: 대화창 → 장터 → 받기 = claim → 외양 새로 읽기 → PATCH → 완료 대화창', async () => {
+  (getMyInventory as jest.Mock).mockResolvedValue(inventory([]));
+  (claimIslandTheme as jest.Mock).mockResolvedValue(inventory([pack.id]));
+  const screen = await render(<Harness initial={serverState()} />);
+
+  await waitFor(() => expect(screen.getByTestId('map-merchant')).toBeTruthy());
+  expect(screen.getByText('sell')).toBeTruthy();
+  await act(async () => fireEvent.press(screen.getByTestId('map-merchant')));
+  expect(screen.getByText(t(pack.merchant!.dialogs.sell.textKey))).toBeTruthy();
+
+  await act(async () => fireEvent.press(screen.getByTestId('merchant-dialog-primary')));
+  expect(screen.getByTestId('merchant-shop')).toBeTruthy();
+  await act(async () => fireEvent.press(screen.getByTestId('merchant-take')));
+
+  await waitFor(() =>
+    expect(screen.getByText(t(pack.merchant!.dialogs.done.textKey))).toBeTruthy(),
+  );
+  const claim = claimIslandTheme as jest.Mock,
+    read = getIslandInventory as jest.Mock,
+    patch = patchIslandAppearance as jest.Mock;
+  expect(claim).toHaveBeenCalledTimes(1);
+  expect(claim.mock.calls[0][0]).toBe(pack.id);
+  expect(typeof claim.mock.calls[0][1]).toBe('string');
+  expect(patch).toHaveBeenCalledTimes(1);
+  expect(patch.mock.calls[0][0]).toBe(ISLAND);
+  expect(patch.mock.calls[0][1]).toEqual({ islandThemeId: pack.id, expectedVersion: 5 });
+  // 순서: claim → 외양 읽기 → PATCH
+  expect(claim.mock.invocationCallOrder[0]).toBeLessThan(read.mock.invocationCallOrder[0]);
+  expect(read.mock.invocationCallOrder[0]).toBeLessThan(patch.mock.invocationCallOrder[0]);
+  expect(retryHome).toHaveBeenCalledTimes(1);
+  // 지도가 새 테마를 받기 전까지 받은 테마를 대신 그리고, 상인은 owned 로 바뀐다
+  expect(lastMap?.themePreviewId).toBe(pack.id);
+  expect(lastMap?.visitingMerchant?.mode).toBe('owned');
+  expect(screen.queryByTestId('merchant-shop')).toBeNull();
+});
+
+test('이미 가진 테마: 흔들어 보기 → 미리보기(지도 테마·낮밤·HUD 끔) → 받기는 claim 없이 PATCH 만', async () => {
+  (getMyInventory as jest.Mock).mockResolvedValue(inventory([pack.id]));
+  const screen = await render(<Harness initial={serverState()} />);
+
+  await waitFor(() => expect(screen.getByTestId('map-merchant')).toBeTruthy());
+  await act(async () => fireEvent.press(screen.getByTestId('map-merchant')));
+  await act(async () => fireEvent.press(screen.getByTestId('merchant-dialog-primary')));
+  // 모션 줄이기라 흔들림 없이 바로 미리보기
+  await act(async () => fireEvent.press(screen.getByTestId('merchant-shake')));
+  expect(screen.getByTestId('merchant-preview')).toBeTruthy();
+  expect(lastMap).toMatchObject({
+    themePreviewId: pack.id,
+    dayNight: 'day',
+    showHud: false,
+    showActions: false,
+  });
+  await act(async () => fireEvent.press(screen.getByText(t('ui.village.night'))));
+  expect(lastMap?.dayNight).toBe('night');
+
+  await act(async () => fireEvent.press(screen.getByTestId('merchant-preview-take')));
+  await waitFor(() =>
+    expect(screen.getByText(t(pack.merchant!.dialogs.done.textKey))).toBeTruthy(),
+  );
+  expect(claimIslandTheme).not.toHaveBeenCalled();
+  expect(patchIslandAppearance).toHaveBeenCalledTimes(1);
+  // 미리보기가 끝나면 낮·밤·HUD 는 지도 기본값으로 돌아간다
+  expect(lastMap?.dayNight).toBeUndefined();
+  expect(lastMap?.showHud).toBeUndefined();
+});
+
+test('받기 실패: 오류 알림만 띄우고 장터에 그대로 남는다', async () => {
+  (getMyInventory as jest.Mock).mockResolvedValue(inventory([pack.id]));
+  (patchIslandAppearance as jest.Mock).mockRejectedValue(
+    new ApiError('VERSION_CONFLICT', '버전이 달라요', 409),
+  );
+  const screen = await render(<Harness initial={serverState()} />);
+
+  await waitFor(() => expect(screen.getByTestId('map-merchant')).toBeTruthy());
+  await act(async () => fireEvent.press(screen.getByTestId('map-merchant')));
+  await act(async () => fireEvent.press(screen.getByTestId('merchant-dialog-primary')));
+  await act(async () => fireEvent.press(screen.getByTestId('merchant-take')));
+
+  await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
+  expect(screen.getByTestId('merchant-shop')).toBeTruthy();
+  expect(lastMap?.themePreviewId).toBeUndefined();
+  expect(retryHome).not.toHaveBeenCalled();
+});
+
+test('구경 중이면 상인이 없고 인벤토리도 읽지 않는다', async () => {
+  (getMyInventory as jest.Mock).mockResolvedValue(inventory([]));
+  await render(
+    <Harness initial={serverState({ visitingIslandId: 'other', seasonalIslandThemes: season })} />,
+  );
+  expect(lastMap?.visitingMerchant).toBeNull();
+  expect(getMyInventory).not.toHaveBeenCalled();
+});
+
+test('이 섬이 이미 그 테마로 바뀌어 있으면(남이 켬) PATCH 를 보내지 않는다', async () => {
+  (getMyInventory as jest.Mock).mockResolvedValue(inventory([pack.id]));
+  (getIslandInventory as jest.Mock).mockResolvedValue({
+    ...shared,
+    appearance: {
+      islandThemeId: pack.id,
+      buildingThemes: {},
+      version: 7,
+      islandThemeAppliedBy: 'other',
+    },
+  });
+  const screen = await render(<Harness initial={serverState()} />);
+
+  await waitFor(() => expect(screen.getByTestId('map-merchant')).toBeTruthy());
+  await act(async () => fireEvent.press(screen.getByTestId('map-merchant')));
+  await act(async () => fireEvent.press(screen.getByTestId('merchant-dialog-primary')));
+  await act(async () => fireEvent.press(screen.getByTestId('merchant-take')));
+
+  await waitFor(() =>
+    expect(screen.getByText(t(pack.merchant!.dialogs.done.textKey))).toBeTruthy(),
+  );
+  expect(claimIslandTheme).not.toHaveBeenCalled();
+  expect(patchIslandAppearance).not.toHaveBeenCalled();
+});

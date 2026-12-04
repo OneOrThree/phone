@@ -1,7 +1,7 @@
 # 회관 방 「견본 상자」판
 
 회관 책상 앞쪽에 「섬 꾸미기」 물건(뚜껑 열린 나무 견본 상자)을 더한 방 그림 4장. 테마와 상관없는 회관 그림이라 테마 팩 밖에 둔다.
-지금 회관(`constants/referenceArt.ts` 의 `hall/room`·`hall/room-blur`·`L/hall/room`·`L/hall/room-blur` = `reference-v2/hall-room*.{png,jpg}`)과 같은 방식인 **방 전체 교체 그림**이다. 아직 어느 화면도 쓰지 않는다 — 회관 「섬 꾸미기」 작업이 위 네 키를 이 파일로 바꾼다.
+지금 회관(`constants/referenceArt.ts` 의 `hall/room`·`hall/room-blur`·`L/hall/room`·`L/hall/room-blur` = `reference-v2/hall-room*.{png,jpg}`)과 같은 방식인 **방 전체 교체 그림**이다. 위 네 키가 이 파일들을 가리킨다(옛 `reference-v2/hall-room*` 는 지웠다).
 
 | 파일                    | 크기      | 만든 법                                                                                                       |
 | ----------------------- | --------- | ------------------------------------------------------------------------------------------------------------- |

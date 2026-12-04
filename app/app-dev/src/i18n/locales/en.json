@@ -2411,6 +2411,16 @@
           "ok": "Great"
         }
       }
+    },
+    "ui": {
+      "decor": "Decorate island",
+      "defaultIsland": "Default island",
+      "applied": "In use",
+      "apply": "Apply",
+      "shake": "Shake it",
+      "take": "Get it",
+      "preview": "Preview",
+      "backToShop": "Back to the market"
     }
   }
 }

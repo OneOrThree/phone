@@ -46,9 +46,10 @@ export const referenceArt: Record<string, ImageSourcePropType> = {
   'L/bldbg/gram': require('@/assets/reference-v2/L-bldbg-gram.jpg'),
   'bldbg/dock': require('@/assets/reference-v2/bldbg-dock.jpg'),
   'L/bldbg/dock': require('@/assets/reference-v2/L-bldbg-dock.jpg'),
-  'hall/room': require('@/assets/reference-v2/hall-room.png'),
+  // 회관 방 — 책상 앞쪽에 「섬 꾸미기」 견본 상자가 놓인 판(ota/interiors/hall/README.md)
+  'hall/room': require('@/assets/ota/interiors/hall/room-decor.png'),
   // 회관 v2 시안: 카드 뒤 흐린 방, 가로판 방(원화 560px부터 자른 띠)
-  'hall/room-blur': require('@/assets/reference-v2/hall-room-blur.jpg'),
-  'L/hall/room': require('@/assets/reference-v2/L-hall-room.jpg'),
-  'L/hall/room-blur': require('@/assets/reference-v2/L-hall-room-blur.jpg'),
+  'hall/room-blur': require('@/assets/ota/interiors/hall/room-decor-blur.jpg'),
+  'L/hall/room': require('@/assets/ota/interiors/hall/L-room-decor.jpg'),
+  'L/hall/room-blur': require('@/assets/ota/interiors/hall/L-room-decor-blur.jpg'),
 };
