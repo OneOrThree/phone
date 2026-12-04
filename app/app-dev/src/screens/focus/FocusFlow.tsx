@@ -1792,6 +1792,7 @@ export function FocusFlow({ e: environment }: any) {
           onSitAccessible={r === 'fishingArrival' ? selectAccessibleSpot : undefined}
           onRaft={raft}
           gram={i.buildings.includes('gram')}
+          themeId={i.theme}
           onGram={musicRoute ? () => setDialog('music') : undefined}
           seated={seated}
           focusHud={focusing}
