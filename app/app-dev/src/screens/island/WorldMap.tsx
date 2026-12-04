@@ -1426,20 +1426,6 @@ export function WorldMap({
           )}
           {actorLayers.world}
         </View>
-        {effectsRunning && effectTier.sleigh && themePack?.effects.sleigh && (
-          // 하늘 썰매 — 건물·트리·고양이 위. 날 때만 뷰가 있다.
-          <View
-            pointerEvents="none"
-            style={{ position: 'absolute', left, top, width: 1, height: 1 }}
-          >
-            <SkySleigh
-              art={themePack.effects.sleigh}
-              glow={themePack.baked?.sleighGlow ?? null}
-              scale={scale}
-              night={night}
-            />
-          </View>
-        )}
         {merchantArt && merchantRuntime.current && visitingMerchant && (
           // 말풍선은 건물·트리 위 층(시안 bubble) — 같은 지도 원점에서 상인 xy 를 따라간다.
           <View
@@ -1470,7 +1456,7 @@ export function WorldMap({
         </View>
       </Animated.View>
       {effectsRunning && !!themePack?.baked?.snow.length && (
-        // 눈 판은 화면에 붙은 층 — 지도 손가락 변환 밖이라 끌고 집어도 다시 그리지 않는다.
+        // 눈 판은 화면에 붙은 층 — 지도 손가락 변환 밖이라 끌고 집어도 다시 그리지 않는다. 팻말·이름표 층(지도 변환 안)보다 위.
         <SnowLayers
           snow={themePack.baked.snow}
           layers={effectTier.snowLayers}
@@ -1478,6 +1464,23 @@ export function WorldMap({
           width={L.width}
           height={L.height}
         />
+      )}
+      {effectsRunning && effectTier.sleigh && themePack?.effects.sleigh && (
+        // 하늘 썰매 — 지도 안의 모든 것(건물·팻말·이름표·고양이·소품·말풍선·눈) 위. 그래서 지도 손가락 변환 밖, 눈 판 다음 형제로
+        // 둔다(타일 섬은 끄는 동안에도 카메라를 바로 커밋해 left·top 이 따라온다). 화면 HUD·버튼·시트는 FinalIslandScene 이
+        // WorldMap 다음에 그려 이보다 위다. 날 때만 뷰가 있다.
+        <View
+          testID="theme-sleigh-layer"
+          pointerEvents="none"
+          style={{ position: 'absolute', left, top, width: 1, height: 1 }}
+        >
+          <SkySleigh
+            art={themePack.effects.sleigh}
+            glow={themePack.baked?.sleighGlow ?? null}
+            scale={scale}
+            night={night}
+          />
+        </View>
       )}
       {tileTerrain && navDebug && (
         <Txt

@@ -10,6 +10,7 @@ import {
   FootprintLayer,
   themeEffectTier,
   THEME_EFFECT_TIERS,
+  TREE_LIGHT,
 } from './ThemeMapEffects';
 
 jest.mock('@/utils/layout', () => ({
@@ -108,13 +109,64 @@ it('겨울 섬이면 눈 판(겹 3장)·밤 빛·전구 반짝임 루프를 그�
   await screen.unmount();
 });
 
+it('썰매는 지도 안의 모든 것 위 — 팻말·이름표가 든 지도 층과 눈 판보다 뒤 형제다(zIndex 없음)', async () => {
+  const screen = await render(island());
+  await act(async () => jest.advanceTimersByTime(4000));
+  // 호스트 트리(JSON)에서 지도 뿌리 View 의 바로 아래 자식 순서를 본다 — 형제 순서가 곧 그리는 순서다.
+  type J = { props: Record<string, any>; children: (J | string)[] | null };
+  const find = (node: J | J[] | string | null, testID: string): J | null => {
+    if (!node || typeof node === 'string') return null;
+    if (Array.isArray(node)) {
+      for (const n of node) {
+        const hit = find(n, testID);
+        if (hit) return hit;
+      }
+      return null;
+    }
+    if (node.props.testID === testID) return node;
+    return find(node.children as J[], testID);
+  };
+  const root = find(screen.toJSON() as J, 'final-island-world')!;
+  const kids = (root.children ?? []).filter((c): c is J => typeof c !== 'string');
+  const indexOf = (testID: string) => kids.findIndex((c) => !!find(c, testID));
+  const map = indexOf('facility-sign-overlay'), // 지도 손가락 변환 층(건물·소품·고양이·이름표·팻말)
+    snow = indexOf('theme-snow'),
+    sleigh = indexOf('theme-sleigh-layer');
+  expect(map).toBeGreaterThanOrEqual(0);
+  expect(snow).toBeGreaterThan(map);
+  expect(sleigh).toBeGreaterThan(snow);
+  // 형제 순서를 뒤집을 zIndex 가 없어야 한다.
+  for (const i of [map, snow, sleigh])
+    expect(StyleSheet.flatten(kids[i].props.style)?.zIndex).toBeUndefined();
+  expect(screen.getByTestId('theme-sleigh')).toBeTruthy();
+  await screen.unmount();
+});
+
+it('트리 빛 세기는 TREE_LIGHT 한 곳에서 — 밤 트리 빛은 manifest 0.45 × baseGlowScale, 가로등은 그대로', async () => {
+  const screen = await render(island());
+  const glows = screen.getAllByTestId('theme-glow', HIDDEN);
+  const opacityOf = (part: string) =>
+    glows
+      .filter((g) => String(g.props.source.testUri).includes(part))
+      .map((g) => StyleSheet.flatten(g.props.style).opacity);
+  expect(opacityOf('glow-xmas-tree')).toEqual([0.45 * TREE_LIGHT.baseGlowScale]);
+  expect(new Set(opacityOf('glow-lamp-post'))).toEqual(new Set([1]));
+  // 시안(밤 전구 최대 1, 반짝임 최대 1)보다 밝지 않다.
+  expect(TREE_LIGHT.bulbs.night.min + TREE_LIGHT.bulbs.night.range).toBeLessThanOrEqual(1);
+  expect(TREE_LIGHT.sparkleMax).toBeLessThanOrEqual(1);
+  expect(TREE_LIGHT.baseGlowScale).toBeLessThanOrEqual(1);
+  await screen.unmount();
+});
+
 it('모션 줄이기면 눈·썰매를 그리지 않고 반짝임은 고정 밝기로 서 있다', async () => {
   const screen = await render(island({ state: winterState(true) }));
   expect(screen.queryByTestId('theme-snow', HIDDEN)).toBeNull();
   await act(async () => jest.advanceTimersByTime(5000));
   expect(screen.queryByTestId('theme-sleigh')).toBeNull();
   const twinkle = screen.getByTestId('theme-twinkle-0', HIDDEN);
-  expect(StyleSheet.flatten(twinkle.props.style).opacity).toBeCloseTo(0.3 + 0.7 * 0.6);
+  expect(StyleSheet.flatten(twinkle.props.style).opacity).toBeCloseTo(
+    TREE_LIGHT.bulbs.night.min + TREE_LIGHT.bulbs.night.range * 0.6,
+  );
   await screen.unmount();
 });
 
@@ -140,7 +192,9 @@ it('절전 모드(저전력·배터리 세이버)면 눈을 떼고 반짝임을 
   await act(async () => {});
   expect(screen.queryByTestId('theme-snow', HIDDEN)).toBeNull();
   const twinkle = screen.getByTestId('theme-twinkle-0', HIDDEN);
-  expect(StyleSheet.flatten(twinkle.props.style).opacity).toBeCloseTo(0.3 + 0.7 * 0.6);
+  expect(StyleSheet.flatten(twinkle.props.style).opacity).toBeCloseTo(
+    TREE_LIGHT.bulbs.night.min + TREE_LIGHT.bulbs.night.range * 0.6,
+  );
   await act(async () => mockBattery.listeners.forEach((l) => l({ lowPowerMode: false })));
   expect(screen.getByTestId('theme-snow', HIDDEN)).toBeTruthy();
   await act(async () => mockBattery.listeners.forEach((l) => l({ lowPowerMode: true })));

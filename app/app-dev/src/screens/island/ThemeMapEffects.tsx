@@ -127,13 +127,30 @@ const TWINKLE_GROUPS = [
   { radPerSec: 2.7, phase: 4.2 },
 ];
 const STAR_RAD_PER_SEC = 0.9;
+
+/**
+ * 전구가 반짝이는 소품(트리)의 빛 세기 — 이 표 한 곳에서 고친다. 값은 그 층의 opacity(0~1)이고 k(0~1)는 박자다.
+ * 시안(lights·twinkle, 더하기 합성): 트리 빛 0.45, 전구 밤 0.3+0.7k · 낮 0.1+0.5k, 별 밤 0.25+0.3k · 낮 0.08+0.12k,
+ * 반짝임 최대 1. 오스카 피드백(2026-12-04 「전구가 너무 과하게 밝다」)으로 시안의 약 2/3 로 낮췄다.
+ * 같은 배경에서 잰 트리 상자 평균 밝기 증가(밤): 시안 +0.142, 시안 값 그대로 +0.044, 이 값 +0.029(트리 그림만 0.356 기준).
+ */
+export const TREE_LIGHT = {
+  /** 밤 트리 빛 그림(manifest glowOpacity 0.45)에 곱하는 값 → 0.3. */
+  baseGlowScale: 2 / 3,
+  /** 전구 빛 층: opacity = min + range·k. */
+  bulbs: { night: { min: 0.15, range: 0.45 }, day: { min: 0.05, range: 0.25 } },
+  /** 별 빛. */
+  star: { night: { min: 0.15, range: 0.2 }, day: { min: 0.04, range: 0.08 } },
+  /** 4갈래 반짝임 최대 opacity(k > 0.86 구간에서만 보인다). */
+  sparkleMax: 0.6,
+} as const;
 /** 모션 줄이기·멈춤일 때의 고정 박자(시안 reduce: 전구 0.6, 별 0.5). */
 const STILL_K = 0.6,
   STILL_STAR_K = 0.5;
 
 /**
  * 전구 반짝임(시안 twinkle) — 소품 상자 안에 겹친다. 묶음마다 빛·반짝임 층 2장이 Animated.Value 하나로 돌고, 별은 따로다
- * (애니메이션 값 4개, 뷰 7장). 밤 0.3+0.7k · 낮 0.1+0.5k, 반짝임은 k > 0.86 일 때만. 멈추면 고정 박자로 서 있다.
+ * (애니메이션 값 4개, 뷰 7장). 세기는 TREE_LIGHT, 반짝임은 k > 0.86 일 때만. 멈추면 고정 박자로 서 있다.
  */
 export const TwinkleLights = memo(function TwinkleLights({
   twinkle,
@@ -144,8 +161,11 @@ export const TwinkleLights = memo(function TwinkleLights({
   night: boolean;
   running: boolean;
 }) {
-  const glow = night ? (k: number) => 0.3 + 0.7 * k : (k: number) => 0.1 + 0.5 * k;
-  const starAt = night ? (k: number) => 0.25 + 0.3 * k : (k: number) => 0.08 + 0.12 * k;
+  const time = night ? 'night' : 'day';
+  const bulbs = TREE_LIGHT.bulbs[time],
+    star = TREE_LIGHT.star[time];
+  const glow = (k: number) => bulbs.min + bulbs.range * k;
+  const starAt = (k: number) => star.min + star.range * k;
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       {twinkle.star && (
@@ -173,7 +193,7 @@ export const TwinkleLights = memo(function TwinkleLights({
     </View>
   );
 });
-const sparkleAt = (k: number) => Math.max(0, (k - 0.86) / 0.14);
+const sparkleAt = (k: number) => TREE_LIGHT.sparkleMax * Math.max(0, (k - 0.86) / 0.14);
 
 /**
  * 사인 박자 opacity 하나(시안 rudGlow 처럼 통째로 반짝이는 빛). running 이면 네이티브 루프 interpolate, 아니면 고정 값.

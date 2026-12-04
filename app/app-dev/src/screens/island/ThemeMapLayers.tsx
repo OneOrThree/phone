@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Image, StyleSheet, View } from 'react-native';
 import type { IslandThemePack } from '@/assets/ota/themes';
 import { THEME_FILL, type DepthTrack, type DepthZ } from './themeMap';
-import { TwinkleLights } from './ThemeMapEffects';
+import { TREE_LIGHT, TwinkleLights } from './ThemeMapEffects';
 
 /** 배치표의 소품을 그린다. 부모는 고양이와 같은 월드 컨테이너(지도 원점·배율)여야 zIndex 로 앞뒤가 섞인다. */
 export function ThemeProps({
@@ -57,7 +57,16 @@ export function ThemeProps({
             testID="theme-glow"
             source={glow}
             resizeMode="stretch"
-            style={[THEME_FILL, { opacity: art.glow.opacity }]}
+            style={[
+              THEME_FILL,
+              {
+                // 전구가 반짝이는 소품(트리)의 빛은 TREE_LIGHT 한 곳에서 세기를 줄인다.
+                opacity:
+                  baked?.twinkle?.kind === p.kind
+                    ? art.glow.opacity * TREE_LIGHT.baseGlowScale
+                    : art.glow.opacity,
+              },
+            ]}
           />
         )}
         {twinkle && baked?.twinkle && baked.twinkle.kind === p.kind && (
