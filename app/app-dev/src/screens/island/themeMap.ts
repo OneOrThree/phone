@@ -13,6 +13,18 @@ import { imageToWorld, worldToCell, worldToImage, cellCenterToWorld } from '@/ut
 type Point = { x: number; y: number };
 
 /**
+ * 테마 그림을 상자에 꽉 채우는 Image 스타일. iOS RN Image 는 require 그림의 원래 크기를 style 앞에 {width,height} 로 넣어서
+ * left/right/top/bottom 만 있는 StyleSheet.absoluteFill 로는 원래 크기가 이겨 상자 밖으로 넘친다 — width·height 를 꼭 준다.
+ */
+export const THEME_FILL = {
+  position: 'absolute',
+  left: 0,
+  top: 0,
+  width: '100%',
+  height: '100%',
+} as const;
+
+/**
  * 앞뒤 순서의 바닥 zIndex — 테마가 없을 때 내 고양이가 쓰던 값(25)이다. 소품·고양이·상인은 이 위에서 띠 번호로 쌓이고,
  * 공사 그림(zIndex = 발밑 y, 200 이상)은 지금처럼 늘 그 위다.
  */

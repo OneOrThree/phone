@@ -11,7 +11,13 @@ import { semanticTokens, primitiveTokens } from '@/design-system/tokens';
 import { frameSteps, playMotion } from '@/components/catMotion';
 import { MotionFrameImage } from '@/components/village-motion/VillageThemeTint';
 import type { NavGrid } from '@/utils/nav-path';
-import { DEPTH_BASE_Z, merchantPauseMs, pickMerchantPath, type DepthZ } from './themeMap';
+import {
+  DEPTH_BASE_Z,
+  merchantPauseMs,
+  pickMerchantPath,
+  THEME_FILL,
+  type DepthZ,
+} from './themeMap';
 import { useBeatOpacity } from './ThemeMapEffects';
 
 type Point = { x: number; y: number };
@@ -276,7 +282,7 @@ export function VisitingMerchant({
           testID="visiting-merchant-idle"
           source={frames.idle}
           resizeMode="stretch"
-          style={[StyleSheet.absoluteFill, { opacity: moving ? 0 : 1 }]}
+          style={[THEME_FILL, { opacity: moving ? 0 : 1 }]}
         />
         <View style={[StyleSheet.absoluteFill, { opacity: moving ? 1 : 0 }]}>
           {frames.walk.map((source, index) => (
@@ -286,7 +292,7 @@ export function VisitingMerchant({
               steps={walkSteps}
               index={index}
               source={source}
-              style={StyleSheet.absoluteFill}
+              style={THEME_FILL}
             />
           ))}
         </View>
@@ -298,7 +304,7 @@ export function VisitingMerchant({
             <Image
               source={glow.idle}
               resizeMode="stretch"
-              style={[StyleSheet.absoluteFill, { opacity: moving ? 0 : 1 }]}
+              style={[THEME_FILL, { opacity: moving ? 0 : 1 }]}
             />
             <View style={[StyleSheet.absoluteFill, { opacity: moving ? 1 : 0 }]}>
               {glow.walk.map((source, index) => (
@@ -308,7 +314,7 @@ export function VisitingMerchant({
                   steps={walkSteps}
                   index={index}
                   source={source}
-                  style={StyleSheet.absoluteFill}
+                  style={THEME_FILL}
                 />
               ))}
             </View>

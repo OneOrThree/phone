@@ -9,6 +9,7 @@ import * as Device from 'expo-device';
 import type { IslandThemePack, ThemeBakedEffects } from '@/assets/ota/themes';
 import { frameSteps, playMotion } from '@/components/catMotion';
 import { MotionFrameImage } from '@/components/village-motion/VillageThemeTint';
+import { THEME_FILL } from './themeMap';
 
 type Point = { x: number; y: number };
 const MAP_W = 1536;
@@ -219,7 +220,7 @@ function TwinkleGroup({
       testID={i === 0 ? testID : undefined}
       source={l.source}
       resizeMode="stretch"
-      style={[StyleSheet.absoluteFill, { opacity: running ? opacities[i] : l.still }]}
+      style={[THEME_FILL, { opacity: running ? opacities[i] : l.still }]}
     />
   ));
 }
@@ -469,7 +470,7 @@ function SleighFlight({
           steps={steps}
           index={i}
           source={source}
-          style={StyleSheet.absoluteFill}
+          style={THEME_FILL}
         />
       ))}
       {night &&
@@ -480,7 +481,7 @@ function SleighFlight({
             steps={steps}
             index={i}
             source={source}
-            style={StyleSheet.absoluteFill}
+            style={THEME_FILL}
           />
         ))}
     </Animated.View>

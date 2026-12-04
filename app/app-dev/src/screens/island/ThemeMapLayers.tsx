@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Image, StyleSheet, View } from 'react-native';
 import type { IslandThemePack } from '@/assets/ota/themes';
-import type { DepthTrack, DepthZ } from './themeMap';
+import { THEME_FILL, type DepthTrack, type DepthZ } from './themeMap';
 import { TwinkleLights } from './ThemeMapEffects';
 
 /** 배치표의 소품을 그린다. 부모는 고양이와 같은 월드 컨테이너(지도 원점·배율)여야 zIndex 로 앞뒤가 섞인다. */
@@ -50,14 +50,14 @@ export function ThemeProps({
           testID="theme-art"
           source={night ? art.night : art.day}
           resizeMode="stretch"
-          style={StyleSheet.absoluteFill}
+          style={THEME_FILL}
         />
         {glow !== undefined && art.glow && (
           <Image
             testID="theme-glow"
             source={glow}
             resizeMode="stretch"
-            style={[StyleSheet.absoluteFill, { opacity: art.glow.opacity }]}
+            style={[THEME_FILL, { opacity: art.glow.opacity }]}
           />
         )}
         {twinkle && baked?.twinkle && baked.twinkle.kind === p.kind && (

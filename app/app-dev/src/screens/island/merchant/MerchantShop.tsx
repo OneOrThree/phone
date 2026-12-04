@@ -4,6 +4,7 @@ import { MotionContext } from '@/design-system/primitives';
 import { componentTokens, primitiveTokens, semanticTokens } from '@/design-system/tokens';
 import { t } from '@/i18n';
 import { useAppLayout } from '@/utils/layout';
+import { THEME_FILL } from '../themeMap';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
 
@@ -100,12 +101,7 @@ export function MerchantShop({
 
   return (
     <View testID="merchant-shop" accessibilityViewIsModal style={StyleSheet.absoluteFill}>
-      <Image
-        source={shop.backdrop}
-        accessible={false}
-        resizeMode="cover"
-        style={StyleSheet.absoluteFill}
-      />
+      <Image source={shop.backdrop} accessible={false} resizeMode="cover" style={THEME_FILL} />
       <View
         pointerEvents="box-none"
         style={{
