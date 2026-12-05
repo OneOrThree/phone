@@ -64,6 +64,9 @@ export function DecorPanel({
     setBusy(id);
     try {
       await themes.apply(id);
+      // 홈 지도는 홈 스냅샷의 island.themeId 로 그린다 — 회관에 있는 동안 다시 읽어 두면 홈으로 돌아가자마자
+      // 새 테마로 전환이 재생된다(지도가 마지막으로 그린 테마 → 새 테마).
+      e.retryHome();
     } catch (thrown) {
       const message = errorText(thrown);
       if (message) notify(message);

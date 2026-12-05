@@ -188,6 +188,7 @@ export function renderHomeScreens(context: ScreenContext) {
               showMailboxLetters={e.buildingIndicators?.showMailboxLetters}
               showMailboxMagazine={magazineUnread(e.magazineToday ?? null)}
               onServerBuilt={e.islands ? e.retryHome : undefined}
+              onIslandThemeChanged={e.islands ? e.retryHome : undefined}
               homeChat={
                 chatBlocked || active ? undefined : (
                   <HomeChatLog

@@ -2,7 +2,11 @@
  * 섬 테마 화면 판정 — 방문 상인이 나올 조건(주민·구경꾼·시즌 밖·이미 그 테마)과 회관 「섬 꾸미기」 목록(보유·미보유·적용 중).
  */
 import { ISLAND_THEME_PACKS } from '@/assets/ota/themes';
-import { decorOptions, visitingMerchantFor } from '@/screens/island/islandThemePolicy';
+import {
+  decorOptions,
+  islandThemeFromEvent,
+  visitingMerchantFor,
+} from '@/screens/island/islandThemePolicy';
 import { homeIsland, reducer, viewIsland } from '@/services/model';
 import { initialState } from '@/services/model/fixtures';
 
@@ -155,5 +159,38 @@ describe('서버 섬의 island.theme', () => {
   it('구경 온 섬도 그 섬 themeId 를 쓴다', () => {
     const other = summary('22222222-2222-4333-8444-555555555555', pack.id);
     expect(viewIsland(state('default', other)).theme).toBe(pack.id);
+  });
+});
+
+describe('islandThemeFromEvent', () => {
+  const ISLAND = '11111111-2222-4333-8444-555555555555';
+  const event = (over: Record<string, unknown> = {}, payload: Record<string, unknown> = {}) => ({
+    eventId: 'e1',
+    schemaVersion: 1,
+    type: 'island.appearance.updated',
+    islandId: ISLAND,
+    aggregateVersion: 6,
+    occurredAt: '2026-12-05T00:00:00Z',
+    payload: {
+      islandThemeId: pack.id,
+      buildingThemes: {},
+      version: 6,
+      islandThemeAppliedBy: 'u1',
+      ...payload,
+    },
+    ...over,
+  });
+
+  it('이 섬의 공동 외양 사건이면 지금 테마 ID', () => {
+    expect(islandThemeFromEvent(event(), ISLAND)).toBe(pack.id);
+    expect(islandThemeFromEvent(event({}, { islandThemeId: 'default' }), ISLAND)).toBe('default');
+  });
+
+  it('다른 섬·다른 사건·모양 불량은 null', () => {
+    expect(islandThemeFromEvent(event(), 'other')).toBeNull();
+    expect(islandThemeFromEvent(event({ type: 'member.appearance.updated' }), ISLAND)).toBeNull();
+    expect(islandThemeFromEvent(event({ schemaVersion: 2 }), ISLAND)).toBeNull();
+    expect(islandThemeFromEvent(event({}, { islandThemeId: null }), ISLAND)).toBeNull();
+    expect(islandThemeFromEvent(null, ISLAND)).toBeNull();
   });
 });

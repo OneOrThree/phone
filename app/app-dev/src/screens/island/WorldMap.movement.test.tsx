@@ -659,6 +659,28 @@ it('다른 주민은 응답 appearance 로 머리·목을 입고, member.appeara
   await screen.unmount();
 });
 
+it('island.appearance.updated 로 이 섬 테마가 스냅샷과 달라지면 홈 스냅샷 재조회를 부른다 — 같은 값·다른 섬은 무시', async () => {
+  jest.useFakeTimers();
+  const island = nextIsland();
+  const onIslandThemeChanged = jest.fn();
+  const screen = await renderHome(island, { onIslandThemeChanged });
+  const themeEvent = (islandThemeId: string, islandId = island) => ({
+    eventId: `t-${islandThemeId}-${islandId}`,
+    schemaVersion: 1,
+    type: 'island.appearance.updated',
+    islandId,
+    aggregateVersion: 2,
+    payload: { islandThemeId, buildingThemes: {}, version: 2, islandThemeAppliedBy: U1 },
+  });
+  // 스냅샷은 테마 없음(= 기본 섬) — 같은 값은 다시 읽지 않는다
+  await emit(themeEvent('default'));
+  await emit(themeEvent('christmas', nextIsland()));
+  expect(onIslandThemeChanged).not.toHaveBeenCalled();
+  await emit(themeEvent('christmas'));
+  expect(onIslandThemeChanged).toHaveBeenCalledTimes(1);
+  await screen.unmount();
+});
+
 it('백그라운드로 채널이 닫혔다 돌아와도 같은 섬의 실시간 외양은 유지한다 (GROMO-2390)', async () => {
   jest.useFakeTimers();
   const listeners: ((state: string) => void)[] = [];

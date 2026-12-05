@@ -122,6 +122,7 @@ import {
   parseLook,
   type MemberLook,
 } from '@/services/memberAppearance';
+import { islandThemeFromEvent } from '@/screens/island/islandThemePolicy';
 import {
   constructionPhase,
   normalizedConstructionProgress,
@@ -1757,6 +1758,7 @@ function FinalIslandScene({
   libraryState = 'normal',
   onBuildingEntrySound,
   onServerBuilt,
+  onIslandThemeChanged,
   homeChat,
   onReturnFromVisit,
   visitHud,
@@ -1793,6 +1795,11 @@ function FinalIslandScene({
   onBuildingEntrySound?: (target: BuildingTransitionTarget, generation: number) => void;
   /** 서버 모드 홈 스냅샷 재조회 — 넘긴 화면(홈)에서만 서버 짓기 카드를 띄운다. */
   onServerBuilt?: () => void;
+  /**
+   * 이 섬 테마가 실시간(island.appearance.updated)으로 바뀌었다 — 홈 스냅샷을 다시 읽게 한다. 새 themeId 가 오면 지도가
+   * 보이는 채로 전환을 재생한다. 홈 events 채널이 열린 동안(홈이 보일 때)만 불린다.
+   */
+  onIslandThemeChanged?: () => void;
   /** 홈 왼쪽 아래 최근 채팅 줄(GROMO-2501) — 집중 시작 버튼 왼쪽, 건설 카드가 있으면 그 위에 둔다. */
   homeChat?: React.ReactNode;
   /** 서버 방문은 현재 소속 섬을 변경하지 않고 구경만 끝낸다. */
@@ -2351,6 +2358,15 @@ function FinalIslandScene({
       return next === prev[changed.userId] ? prev : { ...prev, [changed.userId]: next };
     });
   }, []);
+  // 다른 주민(또는 나)이 이 섬 테마를 바꿨다 — 스냅샷과 다를 때만 홈 스냅샷을 다시 읽는다(같은 값이면 부르지 않는다).
+  const snapshotTheme = useRef<string>('default');
+  snapshotTheme.current = facts?.home.island.themeId || 'default';
+  const themeChanged = useRef(onIslandThemeChanged);
+  themeChanged.current = onIslandThemeChanged;
+  const applyIslandAppearance = useCallback((body: unknown, islandId: string) => {
+    const next = islandThemeFromEvent(body, islandId);
+    if (next !== null && next !== snapshotTheme.current) themeChanged.current?.();
+  }, []);
   // 이동 채널이 없는 홈(웹·이미지 섬)도 주민 외양은 실시간으로 받는다 — 그 섬 events 토픽만 여는 가벼운 채널.
   // 이동 채널이 열리는 조건(아래 effect)과 겹치지 않아 한 섬에 events 구독은 하나뿐이다.
   const eventsOnlyIslandId =
@@ -2362,12 +2378,15 @@ function FinalIslandScene({
       presence: false,
       emote: false,
       events: true,
-      onEvent: (body) => applyAppearance(body, eventsOnlyIslandId),
+      onEvent: (body) => {
+        applyAppearance(body, eventsOnlyIslandId);
+        applyIslandAppearance(body, eventsOnlyIslandId);
+      },
       onOpen: () => {},
       onError: () => {},
     });
     return () => channel.close();
-  }, [eventsOnlyIslandId, applyAppearance]);
+  }, [eventsOnlyIslandId, applyAppearance, applyIslandAppearance]);
   useEffect(() => {
     if (!syncIslandId || !me) return;
     let channel: IslandChannel | null = null;
@@ -2402,6 +2421,7 @@ function FinalIslandScene({
           const arrived = arrivals(body);
           if (arrived) notifyRef.current?.(memberArrivedText(arrived));
         } else if (type === 'member.appearance.updated') applyAppearance(body, syncIslandId);
+        else if (type === 'island.appearance.updated') applyIslandAppearance(body, syncIslandId);
         else {
           movementStats.onMessage(body, me);
           adoptingFullState.current = type === 'FullState';

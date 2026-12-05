@@ -63,3 +63,21 @@ export function decorOptions(
     ...themes.map((pack) => ({ id: pack.id, pack, applied: current === pack.id })),
   ];
 }
+
+/**
+ * `island.appearance.updated` 봉투(공동 외양 전체 상태) → 지금 켜진 섬 테마 ID. 다른 섬·모양 불량은 null.
+ * payload: islandThemeId·buildingThemes·version·islandThemeAppliedBy.
+ */
+export function islandThemeFromEvent(raw: unknown, islandId: string): string | null {
+  const env = raw as Record<string, unknown> | null;
+  if (
+    !env ||
+    typeof env !== 'object' ||
+    env.type !== 'island.appearance.updated' ||
+    env.schemaVersion !== 1 ||
+    env.islandId !== islandId
+  )
+    return null;
+  const themeId = (env.payload as Record<string, unknown> | null)?.islandThemeId;
+  return typeof themeId === 'string' && themeId ? themeId : null;
+}

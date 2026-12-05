@@ -79,6 +79,7 @@ const serverState = (): State => ({
   },
 });
 
+const retryHome = jest.fn();
 const env = (state: State) =>
   createPreviewEnvironment({
     state,
@@ -87,6 +88,7 @@ const env = (state: State) =>
     home: jest.fn(),
     dispatch: jest.fn() as any,
     islands: {},
+    retryHome,
   });
 
 const openDecor = async (screen: Awaited<ReturnType<typeof render>>) => {
@@ -149,4 +151,19 @@ test('[적용] — 외양을 새로 읽은 version 으로 PATCH 하고 그 줄�
   expect(patch.mock.calls[0][1]).toEqual({ islandThemeId: pack.id, expectedVersion: 5 });
   expect(claimIslandTheme).not.toHaveBeenCalled();
   expect(screen.getByTestId('hall-decor-apply-default')).toBeTruthy();
+  // 홈 지도는 홈 스냅샷으로 그린다 — 켠 뒤 스냅샷을 다시 읽어 홈으로 돌아가면 새 테마가 보이게 한다
+  expect(retryHome).toHaveBeenCalledTimes(1);
+});
+
+test('[적용] 실패면 홈 스냅샷을 다시 읽지 않는다', async () => {
+  (getMyInventory as jest.Mock).mockResolvedValue(myInventory([pack.id]));
+  (getIslandInventory as jest.Mock).mockResolvedValue(islandInventory('default'));
+  (patchIslandAppearance as jest.Mock).mockRejectedValue(new Error('network'));
+  const screen = await render(<Hall e={env(serverState())} />);
+
+  await openDecor(screen);
+  await act(async () => fireEvent.press(screen.getByTestId(`hall-decor-apply-${pack.id}`)));
+  await waitFor(() => expect(patchIslandAppearance).toHaveBeenCalledTimes(1));
+  expect(retryHome).not.toHaveBeenCalled();
+  expect(screen.getByTestId(`hall-decor-apply-${pack.id}`)).toBeTruthy();
 });
