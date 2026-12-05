@@ -18,8 +18,6 @@ import {
 } from '@/screens/island/WorldMap';
 import { applyLocalePref } from '@/i18n';
 import { buildingNames, initialState, reducer } from '@/services/model';
-import { villageScene } from '@/utils/village-world';
-import { assets } from '@/constants/assets';
 import { observeAnimatedOnJsDriver } from '@/components/animatedJsDriver.testing';
 import { semanticTokens } from '@/design-system/tokens';
 import { TILE_FACILITIES } from '@/screens/island/tileFacilities';
@@ -361,23 +359,6 @@ test('새 편지가 있으면 정적 우체통을 펠리컨으로 교체하고 �
   jest.useRealTimers();
 });
 
-test('마을 미리보기 우체통도 미읽음 때 펠리컨으로 교체하고 배지를 유지한다', async () => {
-  const state = initialState(true);
-  const island = state.islands.find((item) => item.id === state.islandId)!;
-  if (!island.buildings.includes('mail')) island.buildings.push('mail');
-  const scene = villageScene(island.buildings);
-  const screen = await render(<WorldMap state={state} village={scene} showMailboxLetters />);
-  expect(screen.getByTestId('village-mailbox-pelican').props.source).toBe(
-    assets['characters/pelican/npc/on-mailbox.png'],
-  );
-  expect(
-    screen.getByTestId('village-mailbox-new-indicator', { includeHiddenElements: true }),
-  ).toBeTruthy();
-  await screen.rerender(<WorldMap state={state} village={scene} showMailboxLetters={false} />);
-  expect(screen.queryByTestId('village-mailbox-pelican')).toBeNull();
-  expect(screen.queryByTestId('village-mailbox-new-indicator')).toBeNull();
-});
-
 test.each([
   ['purchasable', 'rank-updated'],
   ['new-product', 'rank-changed'],
@@ -617,46 +598,6 @@ test('홈 지도는 기본 화면보다 더 확대되지 않는다', async () =>
   await screen.unmount();
 });
 
-test('새 마을 미리보기는 기존처럼 기본 화면보다 확대할 수 있다', async () => {
-  const createPanResponder = jest.spyOn(PanResponder, 'create');
-  const state = initialState(true);
-  const screen = await render(
-    <WorldMap state={state} village={villageScene(['hall'])}>
-      {(scale) => <View testID="preview-scale" style={{ width: scale }} />}
-    </WorldMap>,
-  );
-  const pan = createPanResponder.mock.calls[0][0];
-  const pinch = (distance: number) =>
-    ({
-      nativeEvent: {
-        touches: [
-          { pageX: 100, pageY: 400 },
-          { pageX: 100 + distance, pageY: 400 },
-        ],
-      },
-    }) as any;
-  const initialScale = StyleSheet.flatten(screen.getByTestId('preview-scale').props.style).width;
-
-  await act(async () => {
-    pan.onPanResponderGrant!(pinch(200), {} as any);
-    pan.onPanResponderMove!(pinch(520), {} as any);
-    pan.onPanResponderRelease!(pinch(520), {} as any);
-  });
-
-  expect(StyleSheet.flatten(screen.getByTestId('preview-scale').props.style).width).toBeGreaterThan(
-    initialScale,
-  );
-  await screen.rerender(
-    <WorldMap state={state}>
-      {(scale) => <View testID="preview-scale" style={{ width: scale }} />}
-    </WorldMap>,
-  );
-  expect(StyleSheet.flatten(screen.getByTestId('preview-scale').props.style).width).toBeCloseTo(
-    initialScale,
-  );
-  await screen.unmount();
-});
-
 test('뗏목은 모션 설정과 무관하게 걷기나 갸웃 모션을 기다리지 않고 뗏목 행선지를 연다', async () => {
   const go = jest.fn();
   const state = initialState(true);
@@ -723,41 +664,30 @@ test('홈 도서관은 월드 배율로 놓이고 새 퀘스트 상태를 느낌
   jest.useRealTimers();
 });
 
-test.each([false, true])(
-  '홈 모닥불을 누르면 휴식 화면을 연다 (레이어드: %s)',
-  async (layeredPreview) => {
-    jest.useFakeTimers();
-    jest.spyOn(Animated, 'timing').mockImplementation(
-      () =>
-        ({
-          start: (callback?: Animated.EndCallback) => callback?.({ finished: true }),
-          stop: jest.fn(),
-          reset: jest.fn(),
-        }) as unknown as Animated.CompositeAnimation,
-    );
-    const state = initialState(true);
-    state.settings.reduceMotion = true;
-    state.islands.find((island) => island.id === state.islandId)!.buildings = [];
-    const go = jest.fn();
-    const screen = await render(<FinalIsland state={state} go={go} build={jest.fn()} />);
+test('홈 모닥불을 누르면 휴식 화면을 연다', async () => {
+  jest.useFakeTimers();
+  jest.spyOn(Animated, 'timing').mockImplementation(
+    () =>
+      ({
+        start: (callback?: Animated.EndCallback) => callback?.({ finished: true }),
+        stop: jest.fn(),
+        reset: jest.fn(),
+      }) as unknown as Animated.CompositeAnimation,
+  );
+  const state = initialState(true);
+  state.settings.reduceMotion = true;
+  state.islands.find((island) => island.id === state.islandId)!.buildings = [];
+  const go = jest.fn();
+  const screen = await render(<FinalIsland state={state} go={go} build={jest.fn()} />);
 
-    // FinalIsland는 layeredPreview prop 대신 자체 상태를 사용하므로 실제 전환 버튼을 누른다.
-    if (layeredPreview) {
-      await fireEvent.press(screen.getByTestId('village-preview-toggle'));
-      expect(screen.getByText('기존 마을 보기')).toBeTruthy();
-      expect(screen.queryByTestId('building-name-fire')).toBeNull();
-      expect(screen.queryByText('모닥불')).toBeNull();
-    } else {
-      expect(screen.getByTestId('building-name-fire')).toBeTruthy();
-      expect(screen.getByText('모닥불')).toBeTruthy();
-    }
+  expect(screen.getByTestId('building-name-fire')).toBeTruthy();
+  expect(screen.getByText('모닥불')).toBeTruthy();
 
-    await fireEvent.press(screen.getByRole('button', { name: '모닥불' }));
-    expect(go).toHaveBeenCalledWith('rest');
-    expect(state.session).toBeFalsy();
-    await screen.unmount();
-  },
-);
+  await fireEvent.press(screen.getByRole('button', { name: '모닥불' }));
+  expect(go).toHaveBeenCalledWith('rest');
+  expect(state.session).toBeFalsy();
+  await screen.unmount();
+});
 
 test.each([false, true])(
   '방문 중에는 모닥불 휴식 진입을 노출하지 않는다 (방문 카드: %s)',
@@ -870,53 +800,6 @@ test('demo night 쿼리는 현재 시간이 낮이어도 저녁 모습을 고정
     });
     jest.useRealTimers();
   }
-});
-
-test('레이어드 마을에서도 게시판 상태를 VillageScenery 알림에 전달한다', async () => {
-  jest.useFakeTimers();
-  jest.setSystemTime(new Date('2026-06-15T12:00:00'));
-  const state = initialState(true);
-  const island = state.islands.find((item) => item.id === state.islandId)!;
-  if (!island.buildings.includes('board')) island.buildings.push('board');
-  const screen = await render(
-    <WorldMap state={state} village={villageScene(['board'])} boardStatus="new-comment" />,
-  );
-
-  expect(screen.queryByTestId('world-board-indicator')).toBeNull();
-  expect(screen.getByTestId('village-board-scene-indicator')).toBeTruthy();
-  expect(
-    screen.getByTestId('village-board-new-indicator', { includeHiddenElements: true }).props
-      .accessibilityLabel,
-  ).toBe('새 댓글이 있습니다');
-  expect(screen.getByTestId('village-board-tooltip')).toBeTruthy();
-  await screen.unmount();
-  jest.useRealTimers();
-});
-
-test('레이어드 마을에서도 회관 진입 문 모션을 표시한다', async () => {
-  observeAnimatedOnJsDriver(); // 건물 모션 진행을 JS 드라이버로 관찰한다(GROMO-2375).
-  jest.useFakeTimers();
-  const state = initialState(true);
-  const island = state.islands.find((item) => item.id === state.islandId)!;
-  if (!island.buildings.includes('hall')) island.buildings.push('hall');
-  const screen = await render(
-    <WorldMap
-      state={state}
-      village={villageScene(['hall'])}
-      hallMotionActive
-      hallMotionGeneration={3}
-    />,
-  );
-
-  expect(screen.getByTestId('village-hall-scene-motion')).toBeTruthy();
-  // 회관 상태는 이름표로 안내하므로 강조선을 그리지 않는다.
-  expect(screen.queryByTestId('village-hall-highlight')).toBeNull();
-  await act(async () => jest.advanceTimersByTime(180));
-  expect(StyleSheet.flatten(screen.getByTestId('village-hall-frame-1').props.style)).toMatchObject({
-    opacity: 1,
-  });
-  await screen.unmount();
-  jest.useRealTimers();
 });
 
 test('테마 회관 진입 중에는 닫힌 문 테마 레이어 대신 현재 모션 프레임을 착색한다', async () => {
@@ -1054,16 +937,10 @@ test('서버 공사 진행률에 해당하는 건물 sprite 단계를 섬 위에
   expect(screen.queryByLabelText(buildingNames.library)).toBeNull();
 });
 
-test('공사 sprite 배치는 기존 마을과 레이어드 마을의 좌표계를 구분한다', () => {
-  expect(constructionPlacement('shop', false)).toEqual({
+test('공사 sprite 배치는 건물 원화 rect의 bottom-center 좌표를 반환한다', () => {
+  expect(constructionPlacement('shop')).toEqual({
     x: 587,
     y: 779,
-    w: 262,
-    h: 199,
-  });
-  expect(constructionPlacement('shop', true)).toMatchObject({
-    x: 1000,
-    y: 751,
     w: 262,
     h: 199,
   });
@@ -1540,37 +1417,6 @@ test('언어를 바꾸면 건물 이름과 긴 번역의 팻말 폭을 함께 �
     const english = screen.getByTestId('building-name-tower').props.style;
     expect(english.width).toBeGreaterThan(korean.width);
     expect(english.height).toBe(korean.height);
-  } finally {
-    applyLocalePref('system');
-  }
-});
-
-// 위 테스트는 기존 마을(팻말) 경로다. 새 마을 장면에는 팻말이 없고 문 Pressable 의 접근성 라벨만 건물명을 싣는다 —
-// 장면 경로에서도 라벨이 언어 전환을 따라가는지 따로 본다(GROMO-2253).
-test('마을 장면 경로에서도 언어를 바꾸면 문 라벨이 새 언어로 바뀐다', async () => {
-  const state = initialState(true);
-  const island = state.islands.find((item) => item.id === state.islandId)!;
-  for (const id of ['hall', 'tower'] as const)
-    if (!island.buildings.includes(id)) island.buildings.push(id);
-  const home = () => <FinalIsland state={state} go={jest.fn()} build={jest.fn()} />;
-  applyLocalePref('ko');
-  try {
-    const screen = await render(home());
-    await fireEvent.press(screen.getByTestId('village-preview-toggle'));
-    expect(screen.queryByTestId('building-name-tower')).toBeNull(); // 장면에는 팻말이 없다
-    expect(screen.getByRole('button', { name: '전망대' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '마을회관' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '모닥불' })).toBeTruthy();
-
-    applyLocalePref('en');
-    await screen.rerender(home());
-    expect(screen.getByTestId('village-preview-toggle')).toBeTruthy();
-    expect(screen.queryByTestId('building-name-tower')).toBeNull(); // 리렌더 뒤에도 장면이 유지된다
-    expect(screen.getByRole('button', { name: 'Lookout Tower' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Town Hall' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Campfire' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: '전망대' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '모닥불' })).toBeNull();
   } finally {
     applyLocalePref('system');
   }

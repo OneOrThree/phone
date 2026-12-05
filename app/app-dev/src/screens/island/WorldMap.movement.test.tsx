@@ -957,9 +957,12 @@ describe('이동 보기 오버레이 (GROMO-2249)', () => {
 
   it('켜면 서버 경로·스냅샷·보정 시각을 100ms 쓰로틀로 tile-terrain.navDebug.server 에 채운다', async () => {
     jest.useFakeTimers();
-    const screen = await renderHome(nextIsland());
+    const state = serverState(nextIsland());
+    const go = jest.fn();
+    const build = jest.fn();
+    const screen = await render(<FinalIsland state={state} go={go} build={build} />);
     const ctl = controllers[controllers.length - 1];
-    await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+    await screen.rerender(<FinalIsland state={state} go={go} build={build} navDebug />);
     expect(ctl.subscribe).toHaveBeenCalled();
 
     // FullState 채택(스폰 차이)이 보정이다 — Snapshot 은 아직 없어 server.snapshot 은 null.
@@ -1002,15 +1005,14 @@ describe('이동 보기 오버레이 (GROMO-2249)', () => {
     expect(server.snapshotReceivedAt).toBe(receivedAt);
 
     // 끄면 다시 null — 더 이상 쓰로틀 타이머도 돌지 않는다.
-    await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+    await screen.rerender(<FinalIsland state={state} go={go} build={build} navDebug={false} />);
     expect(screen.getByTestId('tile-terrain').props.navDebug).toBeNull();
     await screen.unmount();
   });
 
   it('서버 메시지가 끊겨도 snapshotReceivedAt 은 절대 시각 그대로다 — 틱 지연은 readout 이 그릴 때 계산한다(지적 2·보완 3)', async () => {
     jest.useFakeTimers();
-    const screen = await renderHome(nextIsland());
-    await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+    const screen = await renderHome(nextIsland(), { navDebug: true });
     await emit(fullState([actor(ME, SPAWN)]));
     await emit(snapshot(101, [entity(ME, 0, SPAWN)]));
     await act(async () => jest.advanceTimersByTime(100));
@@ -1026,8 +1028,7 @@ describe('이동 보기 오버레이 (GROMO-2249)', () => {
 
   it('거절되면(controller.deny()) 보존된 lastPath 대신 status:denied·나머지 null 로 통째로 비운다(지적 3·보완 5)', async () => {
     jest.useFakeTimers();
-    const screen = await renderHome(nextIsland());
-    await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+    const screen = await renderHome(nextIsland(), { navDebug: true });
     await emit(fullState([actor(ME, SPAWN)]));
     await tapGround(screen, { x: 42.5, y: 45.5 });
     await emit(
@@ -1060,17 +1061,15 @@ describe('이동 보기 오버레이 (GROMO-2249)', () => {
   it('컨트롤러가 없으면(동기화 off·비홈) server 자체가 null 이다 — 전부 null 인 객체가 아니다(보완 2)', async () => {
     // 목업 섬(서버 홈 facts 없음) — syncIslandId 가 null 이라 movement 컨트롤러가 전혀 생기지 않는다.
     const screen = await render(
-      <FinalIsland state={initialState()} go={jest.fn()} build={jest.fn()} />,
+      <FinalIsland state={initialState()} go={jest.fn()} build={jest.fn()} navDebug />,
     );
-    await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
     expect(screen.getByTestId('tile-terrain').props.navDebug.server).toBeNull();
     await screen.unmount();
   });
 
   it('intent 를 보내 sentAt 만 바뀌어도(위치·경로·스냅샷 불변) waitingSince 가 갱신된다(보완4 지적 1)', async () => {
     jest.useFakeTimers();
-    const screen = await renderHome(nextIsland());
-    await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+    const screen = await renderHome(nextIsland(), { navDebug: true });
     await emit(fullState([actor(ME, SPAWN)]));
     await act(async () => jest.advanceTimersByTime(100));
     const before = screen.getByTestId('tile-terrain').props.navDebug.server;
@@ -1091,8 +1090,7 @@ describe('이동 보기 오버레이 (GROMO-2249)', () => {
 
   it('정지 상태에서 같은 좌표의 새 Snapshot 이 와도(위치 불변) snapshotReceivedAt 이 갱신된다(보완4 지적 1)', async () => {
     jest.useFakeTimers();
-    const screen = await renderHome(nextIsland());
-    await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+    const screen = await renderHome(nextIsland(), { navDebug: true });
     await emit(fullState([actor(ME, SPAWN)]));
     await emit(snapshot(101, [entity(ME, 0, SPAWN, { state: 'IDLE' })]));
     await act(async () => jest.advanceTimersByTime(100));
@@ -1110,8 +1108,7 @@ describe('이동 보기 오버레이 (GROMO-2249)', () => {
 
   it('같은 길이·끝점인 새 경로도 pathId 가 다르면 중간 waypoint 변경을 반영한다(보완4 지적 3)', async () => {
     jest.useFakeTimers();
-    const screen = await renderHome(nextIsland());
-    await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+    const screen = await renderHome(nextIsland(), { navDebug: true });
     await emit(fullState([actor(ME, SPAWN)]));
     await tapGround(screen, { x: 41.5, y: 45.5 });
     await emit(
@@ -1144,8 +1141,7 @@ describe('이동 보기 오버레이 (GROMO-2249)', () => {
 
   it('같은 pathId·길이여도 중간 waypoint 가 다르면 경로를 갱신한다 — 서버 재시작 pathId 재사용(보완5 지적 1)', async () => {
     jest.useFakeTimers();
-    const screen = await renderHome(nextIsland());
-    await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+    const screen = await renderHome(nextIsland(), { navDebug: true });
     await emit(fullState([actor(ME, SPAWN)]));
     await tapGround(screen, { x: 41.5, y: 45.5 });
     await emit(
@@ -1185,8 +1181,7 @@ describe('이동 보기 오버레이 (GROMO-2249)', () => {
 
   it('status 가 live 면 메시지가 끊겨도 500ms 마다 다시 그려 틱 지연 readout 숫자가 시간과 함께 커진다(보완4 지적 2)', async () => {
     jest.useFakeTimers();
-    const screen = await renderHome(nextIsland());
-    await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+    const screen = await renderHome(nextIsland(), { navDebug: true });
     await emit(fullState([actor(ME, SPAWN)]));
     await emit(snapshot(101, [entity(ME, 0, SPAWN, { state: 'IDLE' })]));
     await act(async () => jest.advanceTimersByTime(100));
@@ -1205,8 +1200,7 @@ describe('이동 보기 오버레이 (GROMO-2249)', () => {
 
   it('debugNow 가 낡은 상태에서 새 Snapshot 이 와도 readout 틱 지연이 음수로 보이지 않는다(보완5 지적 2)', async () => {
     jest.useFakeTimers();
-    const screen = await renderHome(nextIsland());
-    await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+    const screen = await renderHome(nextIsland(), { navDebug: true });
     await emit(fullState([actor(ME, SPAWN)]));
     await emit(snapshot(101, [entity(ME, 0, SPAWN, { state: 'IDLE' })]));
     await act(async () => jest.advanceTimersByTime(100));
@@ -1226,8 +1220,7 @@ describe('이동 보기 오버레이 (GROMO-2249)', () => {
 
   it('걷는 중엔 predicted 가 전 꼭짓점(location.current) 대신 화면에 보이는 중간 위치를 따라간다(보완7 지적 2)', async () => {
     jest.useFakeTimers();
-    const screen = await renderHome(nextIsland());
-    await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+    const screen = await renderHome(nextIsland(), { navDebug: true });
     await emit(fullState([actor(ME, SPAWN)]));
     await act(async () => jest.advanceTimersByTime(100));
     // 로컬 A*: 오른쪽으로 곧장 4칸(39.5..42.5, 45.5) — 한 칸은 MS_PER_UNIT(91ms, 위 걷기 테스트들과 같다).
@@ -1255,10 +1248,9 @@ describe('이동 보기 오버레이 (GROMO-2249)', () => {
     };
     const screen = await render(
       <React.Profiler id="world-map-flush" onRender={onRender}>
-        <FinalIsland state={serverState(nextIsland())} go={jest.fn()} build={jest.fn()} />
+        <FinalIsland state={serverState(nextIsland())} go={jest.fn()} build={jest.fn()} navDebug />
       </React.Profiler>,
     );
-    await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
     await emit(fullState([actor(ME, SPAWN)]));
     await emit(snapshot(101, [entity(ME, 0, SPAWN, { state: 'IDLE' })]));
     await act(async () => jest.advanceTimersByTime(100));
@@ -1281,8 +1273,7 @@ describe('이동 보기 오버레이 (GROMO-2249)', () => {
 
   it('내 걷기가 끝나 settle() 이 보정을 만들면 250ms 인터벌 전에(쓰로틀 창 안에서) correctedAt 이 갱신된다(보완10 지적 1)', async () => {
     jest.useFakeTimers();
-    const screen = await renderHome(nextIsland());
-    await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+    const screen = await renderHome(nextIsland(), { navDebug: true });
     // FullState 채택(스폰 차이)이 첫 보정이다 — 100ms 쓰로틀 경계로 흘려 보낸다(기존 관례).
     await emit(fullState([actor(ME, SPAWN)]));
     await act(async () => jest.advanceTimersByTime(100));
@@ -1358,8 +1349,10 @@ it('이동 채널의 onError(그 외 오류 큐 코드)는 동기화를 끄지 �
 describe('이동 동기화 집계·자동 걷기 (GROMO-2250, 개발 전용)', () => {
   it('이동 보기를 켜면 readout 셋째 줄에 RTT·Snapshot·재접속을 모으고, 껐다 켜면 비운다', async () => {
     jest.useFakeTimers();
-    const screen = await renderHome(nextIsland());
-    await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+    const state = serverState(nextIsland());
+    const go = jest.fn();
+    const build = jest.fn();
+    const screen = await render(<FinalIsland state={state} go={go} build={build} navDebug />);
     await emit(fullState([actor(ME, SPAWN)]));
     await tapGround(screen, { x: 42.5, y: 45.5 });
     await act(async () => jest.advanceTimersByTime(30));
@@ -1376,8 +1369,8 @@ describe('이동 동기화 집계·자동 걷기 (GROMO-2250, 개발 전용)', (
     await act(async () => channel().opts.onOpen());
     await act(async () => jest.advanceTimersByTime(500));
     expect(readout()).toContain('재접속 1');
-    await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
-    await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+    await screen.rerender(<FinalIsland state={state} go={go} build={build} navDebug={false} />);
+    await screen.rerender(<FinalIsland state={state} go={go} build={build} navDebug />);
     await act(async () => jest.advanceTimersByTime(100));
     expect(readout()).toContain('RTT 0건');
     expect(readout()).toContain('재접속 0');
@@ -1419,8 +1412,7 @@ describe('이동 동기화 집계·자동 걷기 (GROMO-2250, 개발 전용)', (
   it('background 복귀로 채널 effect 가 다시 돌아 새 채널이 열려도 재접속으로 세고, 첫 FullState 시간은 첫 값을 지킨다', async () => {
     jest.useFakeTimers();
     await withAppState(async (to) => {
-      const screen = await renderHome(nextIsland());
-      await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+      const screen = await renderHome(nextIsland(), { navDebug: true });
       await act(async () => channel().opts.onOpen());
       await act(async () => jest.advanceTimersByTime(96));
       await emit(fullState([actor(ME, SPAWN)]));
@@ -1434,12 +1426,15 @@ describe('이동 동기화 집계·자동 걷기 (GROMO-2250, 개발 전용)', (
   it('채널이 열리고 FullState 까지 받은 뒤 이동 보기를 켜도 다음 열림을 재접속으로 세고, 측정 전 첫 연결은 「—」로 둔다', async () => {
     jest.useFakeTimers();
     await withAppState(async (to) => {
-      const screen = await renderHome(nextIsland());
+      const state = serverState(nextIsland());
+      const go = jest.fn();
+      const build = jest.fn();
+      const screen = await render(<FinalIsland state={state} go={go} build={build} />);
       // 측정 시작 전 — 채널이 열리고 첫 FullState 까지 받았다(집계는 꺼져 있다).
       await act(async () => channel().opts.onOpen());
       await act(async () => jest.advanceTimersByTime(96));
       await emit(fullState([actor(ME, SPAWN)]));
-      await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+      await screen.rerender(<FinalIsland state={state} go={go} build={build} navDebug />);
       await reopenAfterBackground(to);
       const readout = screen.getByTestId('nav-debug-text').props.children as string;
       expect(readout).toContain('재접속 1 · FullState 412ms(첫 —)');
@@ -1452,11 +1447,12 @@ describe('이동 동기화 집계·자동 걷기 (GROMO-2250, 개발 전용)', (
     // 무작위 셀 = (42,45) 셀(index 45·100 + 42), 지터 = 0.45425 × 50ms ≈ 23ms.
     const random = jest.spyOn(Math, 'random').mockReturnValue(0.45425);
     const island = nextIsland();
-    const screen = await renderHome(island);
-    expect(screen.queryByTestId('auto-walk-toggle')).toBeNull();
-    await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+    const state = serverState(island);
+    const go = jest.fn();
+    const build = jest.fn();
+    const screen = await render(<FinalIsland state={state} go={go} build={build} navDebug />);
     await emit(fullState([actor(ME, SPAWN)]));
-    await fireEvent.press(screen.getByTestId('auto-walk-toggle'));
+    await screen.rerender(<FinalIsland state={state} go={go} build={build} navDebug autoWalk />);
     await act(async () => jest.advanceTimersByTime(2100));
     expect(channel().send.mock.calls).toEqual([
       [
@@ -1464,7 +1460,9 @@ describe('이동 동기화 집계·자동 걷기 (GROMO-2250, 개발 전용)', (
         { commandSeq: 1, navRevision: 1, goalX: 42.5, goalY: 45.5 },
       ],
     ]);
-    await fireEvent.press(screen.getByTestId('auto-walk-toggle'));
+    await screen.rerender(
+      <FinalIsland state={state} go={go} build={build} navDebug autoWalk={false} />,
+    );
     // 다른 셀로 바꿔도 꺼져 있으니 더 보내지 않는다.
     random.mockReturnValue(0.4639);
     await act(async () => jest.advanceTimersByTime(6000));
@@ -1474,8 +1472,7 @@ describe('이동 동기화 집계·자동 걷기 (GROMO-2250, 개발 전용)', (
   });
   it('점프 표본은 정지 상태 보정만 — FullState 채택·도착 스냅은 잡지 않는다', async () => {
     jest.useFakeTimers();
-    const screen = await renderHome(nextIsland());
-    await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+    const screen = await renderHome(nextIsland(), { navDebug: true });
     await act(async () => channel().opts.onOpen());
     // FullState 채택 — 옛 격자 스폰과 서버 스폰의 차이(> 0.1 unit)만큼 스냅한다.
     await emit(fullState([actor(ME, SPAWN)]));
@@ -1492,23 +1489,6 @@ describe('이동 동기화 집계·자동 걷기 (GROMO-2250, 개발 전용)', (
     const { jump } = movementStats.summary();
     expect(jump.maxImagePx).toBeCloseTo(Math.hypot(to.x - from.x, to.y - from.y), 6);
     expect(jump.maxScreenPx).toBeCloseTo(jump.maxImagePx * jump.scaleAtMax, 6);
-    await screen.unmount();
-  });
-
-  it('__DEV__=false 면(이동 보기가 있는 QA 빌드) 이동 보기를 켜도 자동 걷기 버튼이 없다', async () => {
-    // CAN_PREVIEW_VILLAGE 는 모듈 로드 때(__DEV__ true) 굳어 이동 보기 버튼이 있다 — QA 빌드
-    // (EXPO_PUBLIC_VILLAGE_PREVIEW=1)와 같은 상태다. 자동 걷기는 렌더 때 __DEV__ 를 읽는다.
-    const savedDev = (globalThis as { __DEV__?: boolean }).__DEV__;
-    const screen = await renderHome(nextIsland());
-    (globalThis as { __DEV__?: boolean }).__DEV__ = false;
-    try {
-      await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
-      expect(screen.getByTestId('nav-debug-text')).toBeTruthy();
-      expect(screen.queryByTestId('auto-walk-toggle')).toBeNull();
-    } finally {
-      if (savedDev === undefined) delete (globalThis as { __DEV__?: boolean }).__DEV__;
-      else (globalThis as { __DEV__?: boolean }).__DEV__ = savedDev;
-    }
     await screen.unmount();
   });
 
@@ -1601,18 +1581,19 @@ describe('웹(이미지 섬)·서버 홈 아님', () => {
   it('컨트롤러가 없는 홈(서버 홈이 없는 목업 섬)도 오버레이는 켜진다 — 250ms no-op 플러시 인터벌은 만들지 않는다(보완9 항목 2)', async () => {
     jest.useFakeTimers();
     const before = controllers.length;
-    const screen = await render(
-      <FinalIsland state={initialState()} go={jest.fn()} build={jest.fn()} />,
-    );
+    const state = initialState();
+    const go = jest.fn();
+    const build = jest.fn();
+    const screen = await render(<FinalIsland state={state} go={go} build={build} />);
     expect(controllers.length).toBe(before);
     // jest.getTimerCount() 의 생 델타는 이 화면의 다른 setTimeout 잡음(버튼 프레스 모션 등)에 가려
     // 기준선 노릇을 못 한다 — setInterval 호출만 집어 센다. WorldMap.tsx
     // 안의 setInterval 은 낮·밤 시계(마운트 때 1회, navDebug 와 무관)와 이 250ms flush 뿐이라, 스파이를
-    // 마운트 뒤에 걸면 토글이 만드는 setInterval 호출 수만 그대로 드러난다.
+    // 마운트 뒤에 걸면 navDebug 를 켤 때 만드는 setInterval 호출 수만 그대로 드러난다.
     const setIntervalSpy = jest.spyOn(global, 'setInterval');
-    await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+    await screen.rerender(<FinalIsland state={state} go={go} build={build} navDebug />);
     // 컨트롤러가 없으면(동기화 off) server 는 null 이다(항목 2 불변) — 오버레이는 켜졌지만 flush 효과는
-    // early-return 경로만 타 250ms 인터벌(setInterval)을 한 번도 만들지 않는다. 토글이 만드는 다른
+    // early-return 경로만 타 250ms 인터벌(setInterval)을 한 번도 만들지 않는다. navDebug 가 만드는 다른
     // setInterval 은 GROMO-2250 집계의 1초 Metro 로그 하나뿐이다.
     expect(screen.getByTestId('tile-terrain').props.navDebug.server).toBeNull();
     expect(setIntervalSpy.mock.calls.map(([, ms]) => ms)).toEqual([1000]);
@@ -1641,7 +1622,7 @@ describe('웹(이미지 섬)·서버 홈 아님', () => {
   // 거기 추가하면 전체 테스트에 새 전역 mock 을 얹어야 한다. 이미 controllers 스파이가 있는 이 파일의
   // __DEV__=false 케이스로 대체한다(보고: 이쪽을 선택). 격리 복사본도 기본 Platform.OS(ios)라 타일 섬이다.
   // 세션은 모듈별 캐시(getSession)라 격리 복사본엔 없다 — 그 복사본의 saveSession 으로 따로 채운다.
-  it('__DEV__=false 릴리스 빌드는 nav-debug-toggle 이 없어 movementSync.subscribe 를 한 번도 안 부른다(음성, 항목 6)', async () => {
+  it('__DEV__=false 릴리스 빌드는 기본 navDebug=false 로 movementSync.subscribe 를 한 번도 안 부른다(음성, 항목 6)', async () => {
     jest.useFakeTimers();
     const before = controllers.length;
     const savedDev = (globalThis as { __DEV__?: boolean }).__DEV__;
@@ -1662,7 +1643,6 @@ describe('웹(이미지 섬)·서버 홈 아님', () => {
       const screen = await render(<Island state={state} go={jest.fn()} build={jest.fn()} />);
       // 걷기 동기화(컨트롤러 생성)는 릴리스에서도 평소처럼 돈다 — 디버그 오버레이만 없다.
       expect(controllers.length).toBeGreaterThan(before);
-      expect(screen.queryByTestId('nav-debug-toggle')).toBeNull();
       for (const ctl of controllers.slice(before)) expect(ctl.subscribe).not.toHaveBeenCalled();
       // 항목 3(보완8) — 디버그 토글 자체가 없으니 깜빡임·readout 시계 타이머도 전혀 안 돈다: 마운트
       // 직후 가라앉는 타이머(세션 복구 재시도 등, 디버그 시계와 무관 — 실측 500ms 안에 가라앉고 다시는

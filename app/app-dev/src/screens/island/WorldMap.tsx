@@ -2,7 +2,6 @@ import { useMemberLooks, memberLooks } from '@/services/memberLooks';
 import { IslandOcean, islandTerrain } from './IslandOcean';
 import { NATIVE, useMapGesture, viewportShift } from './mapGesture';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import Svg, { Defs, Pattern, Rect, Image as SvgImage } from 'react-native-svg';
 import { isDemoMode } from '@/services/demoMode';
 import {
   Animated,
@@ -56,7 +55,6 @@ import grids from '@/constants/world-v2.json';
 import legacyDoorCoords from '@/constants/legacy-doors.json';
 import { MotionContext } from '@/design-system/primitives';
 import { Btn, Txt } from '@/design-system/patterns';
-import { VillageScenery } from './VillageScenery';
 import { ServerBuildCard } from './ServerBuildCard';
 import { Ticking, useWakeAt } from '@/hooks/useNow';
 import {
@@ -76,7 +74,7 @@ import {
   syncMapAssets,
   type TilesetFile,
 } from '@/services/mapAssets';
-import { applyLayout, legacyLayoutOffsets } from '@/utils/island-layout';
+import { legacyLayoutOffsets } from '@/utils/island-layout';
 import { keepLabelInView } from '@/utils/island-camera';
 import {
   loadNav,
@@ -110,14 +108,6 @@ import {
   type MovementController,
 } from '@/services/movementSync';
 import { movementStats, STATS_LOG_MS } from '@/services/movementStats';
-import { villageAssets } from '@/constants/village-assets';
-import {
-  villageScene,
-  villagePath,
-  villageDoors,
-  villageMap,
-  VillageScene,
-} from '@/utils/village-world';
 import { semanticTokens } from '@/design-system/tokens';
 import { componentTokens, primitiveTokens } from '@/design-system/tokens';
 import { CatInfoPopup } from './CatInfoPopup';
@@ -201,13 +191,9 @@ import {
 
 // 타일 섬 지형(GROMO-2230): iOS·Android 는 늘 기존 마을 홈 섬의 바닥을 Skia Atlas 로 그리고 탭·걷기를 v1/nav.json
 // A* 로 한다(GROMO-2476 플래그 제거). 웹은 canvaskit wasm 로딩이 필요해 기존 Image 섬 그대로다.
-// 새 마을 미리보기(layered)는 이와 무관하게 자기 지형 이미지·villagePath 를 그대로 쓴다.
 // 이동 동기화(GROMO-2248)도 따로 끄는 플래그가 없다: 타일 섬 + 서버 홈이면 늘 이동 채널을 열어 서버 확정 경로를
 // 따른다. 서버가 없거나 거절하면 로컬로 걷고, 다른 주민은 고정 자리(residentSpot)에 서 있다.
 const TILE_ISLAND = Platform.OS !== 'web';
-// 타일 섬 = 네이티브 + 기존 마을 홈 섬(새 마을 미리보기·낚시가 아님). 지형(WorldMap)과 걷기(FinalIslandScene)가
-// 같은 판정을 쓰도록 한 곳에 둔다 — 갈라지면 지형은 타일인데 걷기는 landPath 가 된다.
-const isTileIsland = (village: unknown, fishing = false) => TILE_ISLAND && !village && !fishing;
 const BUNDLE_ASSETS: MapAssetSource = { kind: 'bundle' };
 // 하늘 썰매 층 zIndex — 지도 안 어떤 zIndex(소품·고양이 띠 25~55, 공사 그림 발밑 y ≤ 1024, 팻말 2001)보다 크다.
 const SLEIGH_Z = 3000;
@@ -340,13 +326,8 @@ const legacyConstructionPlacements: Readonly<Record<Building, ConstructionPlacem
   shop: { x: 587, y: 779, w: 262, h: 199 },
 };
 
-export function constructionPlacement(
-  building: Building,
-  layeredPreview: boolean,
-): ConstructionPlacement | undefined {
-  return layeredPreview
-    ? villageMap.objects.find((object) => object.building === building)
-    : legacyConstructionPlacements[building];
+export function constructionPlacement(building: Building): ConstructionPlacement {
+  return legacyConstructionPlacements[building];
 }
 
 // label 과 같은 이유로 게터 — 모듈 최상위 상수지만 접근 시점에 t() 를 부른다.
@@ -440,7 +421,6 @@ function StandingResident({
   at,
   s,
   reduce,
-  layered,
   press,
   depthZ,
 }: {
@@ -451,7 +431,6 @@ function StandingResident({
   at: Point;
   s: number;
   reduce: boolean;
-  layered: boolean;
   press?: ResidentPress;
   /** 섬 테마 소품과의 앞뒤(발밑 y). 없으면 기존 zIndex. */
   depthZ?: DepthZ | null;
@@ -467,8 +446,7 @@ function StandingResident({
         top: at.y * s + box.top,
         width: box.hit,
         height: box.hit,
-        // 새 마을 미리보기(layered)만 발 높이로 건물과 앞뒤를 가린다(예전 Wanderer 와 같다). 섬 테마 소품이 있으면 소품과 앞뒤.
-        zIndex: depthZ ? depthZ.actor(at.y) : layered ? Math.round(at.y) : undefined,
+        zIndex: depthZ?.actor(at.y),
       }}
     >
       <View style={{ position: 'absolute', left: -box.left, top: -box.top }}>
@@ -643,8 +621,6 @@ export function WorldMap({
   towerArrivalGeneration = 0,
   shopArrivalActive = false,
   shopArrivalGeneration = 0,
-  village,
-  hiddenVillageBuilding,
   dayNight: dayNightProp,
   mapAssets = BUNDLE_ASSETS,
   onMapAssetsFail,
@@ -679,8 +655,6 @@ export function WorldMap({
   towerArrivalGeneration?: number;
   shopArrivalActive?: boolean;
   shopArrivalGeneration?: number;
-  village?: VillageScene;
-  hiddenVillageBuilding?: Building;
   /** 부모가 같은 낮·밤 판정으로 진입 모션을 조율할 때 넘긴다. 없으면 직접 계산한다. */
   dayNight?: VillageDayNight;
   /** 이 화면의 맵 에셋 스냅샷(GROMO-2233). 지형 이미지·tilemap·nav·layout 이 모두 이 소스를 쓴다. */
@@ -723,16 +697,16 @@ export function WorldMap({
       ) => React.ReactNode | WorldActorLayers);
 }) {
   const L = useAppLayout(),
-    grid: Grid = fishing ? grids.fishing : (village?.grid ?? grids.home),
+    grid: Grid = fishing ? grids.fishing : grids.home,
     island = state.islands.find((item) => item.id === islandId) ?? homeIsland(state);
-  // 타일 섬 지형 캔버스는 기존 마을 홈 섬 + iOS·Android 일 때만. 낚시·새 마을 미리보기는 기존 Image 그대로.
-  const tileTerrain = isTileIsland(village, fishing);
-  const facilityDecorations = !village && !fishing;
+  // 타일 섬 지형 캔버스는 기존 마을 홈 섬 + iOS·Android 일 때만. 낚시는 기존 Image 그대로.
+  const tileTerrain = TILE_ISLAND && !fishing;
+  const facilityDecorations = !fishing;
   const reduceFacilityMotion = useContext(MotionContext) || state.settings.reduceMotion;
   const ownDayNight = useVillageDayNight();
   const dayNight = dayNightProp ?? ownDayNight;
   // 그릴 섬 테마 — 미리보기 값 > 서버 모드면 홈·구경 스냅샷의 themeId(서버 모드 displayIsland 의 theme 은 늘 'default') >
-  // 목업 섬 값. 테마 팩이 없는 ID·디코드 실패·타일 섬이 아닌 곳(낚시·새 마을 미리보기·웹)은 기본 섬.
+  // 목업 섬 값. 테마 팩이 없는 ID·디코드 실패·타일 섬이 아닌 곳(낚시·웹)은 기본 섬.
   const homeFacts = serverHome(state),
     visitFacts = serverVisit(state);
   const islandThemeId =
@@ -812,8 +786,8 @@ export function WorldMap({
     island.buildings.includes('mail') &&
     (showMailboxLetters ?? hasMailboxLetters(state, island.id));
   const [camera, setCamera] = useState({
-    x: fishing ? 512 : village ? 800 : 585,
-    y: fishing ? 770 : village ? 510 : 430,
+    x: fishing ? 512 : 585,
+    y: fishing ? 770 : 430,
     z: 1,
   });
   // 홈 카메라: v2 시안 배경(prep-redesign-assets.py HOME_ZOOM_P 1.8 · HOME_ZOOM_L 1.3)보다 조금 더
@@ -823,7 +797,7 @@ export function WorldMap({
     : L.landscape
       ? (L.height / 1140) * 1.5
       : (((L.height / 874) * 402) / 1536) * 2.8;
-  const maxZoom = fishing || village ? OTHER_MAX_ZOOM : HOME_MAX_ZOOM;
+  const maxZoom = fishing ? OTHER_MAX_ZOOM : HOME_MAX_ZOOM;
   useEffect(() => {
     setCamera((c) => (c.z > maxZoom ? { ...c, z: maxZoom } : c));
   }, [maxZoom]);
@@ -1020,34 +994,13 @@ export function WorldMap({
       testID={fishing ? 'fishing-world' : 'final-island-world'}
       style={{ flex: 1, backgroundColor: '#a9d9d7', overflow: 'hidden' }}
     >
-      {/* 낚시·새 마을 미리보기 바다는 화면에 붙은 무늬라 지도 transform 밖에 둔다. */}
+      {/* 낚시 바다는 화면에 붙은 무늬라 지도 transform 밖에 둔다. */}
       {fishing ? (
         <Image
           source={require('@/assets/reference-v2/sea-tile.jpg')}
           resizeMode="repeat"
           style={StyleSheet.absoluteFill}
         />
-      ) : village ? (
-        <Svg pointerEvents="none" width="100%" height="100%" style={StyleSheet.absoluteFill}>
-          <Defs>
-            <Pattern
-              id="home-ocean"
-              width={320 * scale}
-              height={88 * scale}
-              patternUnits="userSpaceOnUse"
-            >
-              <SvgImage
-                href={villageAssets['terrain.png']}
-                x={-800 * scale}
-                y={-936 * scale}
-                width={1536 * scale}
-                height={1024 * scale}
-                preserveAspectRatio="none"
-              />
-            </Pattern>
-          </Defs>
-          <Rect width="100%" height="100%" fill="url(#home-ocean)" />
-        </Svg>
       ) : null}
       {/* 지도 손가락 변환(GROMO-2373): 끄는 동안 이 컨테이너 하나만 움직이고 쉬는 동안은 항등이다. */}
       <Animated.View
@@ -1058,7 +1011,7 @@ export function WorldMap({
           { width: L.width, height: L.height, transform: gesture.transform },
         ]}
       >
-        {!fishing && !village && (
+        {!fishing && (
           <IslandOcean
             left={left}
             top={top}
@@ -1133,9 +1086,7 @@ export function WorldMap({
               source={
                 fishing
                   ? require('@/assets/reference-v2/fishing-island.png')
-                  : village
-                    ? villageAssets['terrain.png']
-                    : islandTerrain[dayNight]
+                  : islandTerrain[dayNight]
               }
               style={{ width: '100%', height: '100%' }}
               resizeMode="stretch"
@@ -1172,21 +1123,18 @@ export function WorldMap({
               )
             );
           })}
-        {!fishing && !village && (
+        {!fishing && (
           <View pointerEvents="none" style={StyleSheet.absoluteFill}>
             {island.buildings
               .filter((b) => !(b === 'mail' && mailboxLetters))
               // 축음기는 고양이와 앞뒤를 맞추려고 월드 컨테이너에서 그린다(gramSorted).
               .filter((b) => !(b === 'gram' && gramSorted))
-              .filter((b) => !(b === 'hall' && !village && !fishing))
+              .filter((b) => b !== 'hall')
               // 낮 게시판은 VillageBoardIndicator 가 그린다 — 겨울판이 있으면 여기서 정지 그림으로 그린다.
-              .filter(
-                (b) =>
-                  !(b === 'board' && !village && !fishing && dayNight === 'day' && !winterStill(b)),
-              )
-              .filter((b) => !(b === 'tower' && !village && !fishing))
-              .filter((b) => !(b === 'shop' && !village && !fishing))
-              .filter((b) => !(b === 'library' && !village && !fishing))
+              .filter((b) => !(b === 'board' && dayNight === 'day' && !winterStill(b)))
+              .filter((b) => b !== 'tower')
+              .filter((b) => b !== 'shop')
+              .filter((b) => b !== 'library')
               .map((b) => {
                 const hasBulbs = !!lights?.buildings[b];
                 const style = { ...facilityLayerBox(b), ...pressStyle(b) };
@@ -1386,7 +1334,7 @@ export function WorldMap({
             />
           </View>
         )}
-        {!fishing && !village && (
+        {!fishing && (
           <View pointerEvents="none" style={StyleSheet.absoluteFill}>
             {island.buildings
               .filter(
@@ -1424,19 +1372,6 @@ export function WorldMap({
             height: grid.h * scale,
           }}
         >
-          {village && (
-            <VillageScenery
-              scene={village}
-              scale={scale}
-              reduce={state.settings.reduceMotion}
-              mailboxLetters={mailboxLetters}
-              hiddenBuilding={hiddenVillageBuilding}
-              boardStatus={boardStatus}
-              hallMotionActive={hallMotionActive}
-              hallMotionGeneration={hallMotionGeneration}
-              hallThemed={!!island.buildingThemes?.hall && island.buildingThemes.hall !== 'default'}
-            />
-          )}
           {gramSorted && depthZ && (
             // 옮긴 축음기 — 월드 컨테이너 좌표(지도 원점 기준)라 at() 대신 서버 배치·화면 옮김 값을 직접 더한다.
             <View
@@ -1641,7 +1576,6 @@ function FinalIslandScene({
   shopState = 'normal',
   libraryState = 'normal',
   onBuildingEntrySound,
-  layeredPreview = false,
   onServerBuilt,
   homeChat,
   onReturnFromVisit,
@@ -1676,7 +1610,6 @@ function FinalIslandScene({
   libraryState?: LibraryMotionState;
   /** 문 소스 확보 전까지는 선택적 연결 계약으로 두고 소리가 꺼져 있으면 호출하지 않는다. */
   onBuildingEntrySound?: (target: BuildingTransitionTarget, generation: number) => void;
-  layeredPreview?: boolean;
   /** 서버 모드 홈 스냅샷 재조회 — 넘긴 화면(홈)에서만 서버 짓기 카드를 띄운다. */
   onServerBuilt?: () => void;
   /** 홈 왼쪽 아래 최근 채팅 줄(GROMO-2501) — 집중 시작 버튼 왼쪽, 건설 카드가 있으면 그 위에 둔다. */
@@ -1763,31 +1696,16 @@ function FinalIslandScene({
   );
   const sceneBuilding = trackedConstruction?.building;
   const layout = facts?.home?.layout;
-  // villageScene 에 넘기는 것과 같은 완공 목록(공사 중인 건물 포함).
+  // 통행 판정에는 공사 중인 건물도 포함한다.
   const navBuildings =
     sceneBuilding && !i.buildings.includes(sceneBuilding)
       ? [...i.buildings, sceneBuilding]
       : i.buildings;
-  // 서버 모드 homeIsland 는 렌더마다 buildings 배열을 새로 만든다 — 내용 키로 묶지 않으면 scene 이 매번 새로 생겨
-  // [positionKey, scene] 효과의 setPos 가 무한 렌더를 돈다(Maximum update depth exceeded).
-  const buildingsKey = i.buildings.join(',');
-  const scene = useMemo(() => {
-    if (!layeredPreview) return undefined;
-    const built = villageScene(navBuildings);
-    // ponytail: 서버 배치는 그리는 위치만 바꾼다. 통행 셀(grid)·공사 위치는 map.json 기준 그대로 —
-    // 서버 배치는 이 브랜치에 들어왔고(2232), 통행·건설 위치를 layout 으로 옮기는 것은 후속에 villageScene 이 objects 를 받아 다시 계산하게 한다.
-    // 웹(이미지 섬)에서는 서버 배치를 무시해 map.json 그대로 그린다.
-    // 타일 섬(기존 마을)은 여기가 아니라 아래 buildingOffsets(건물별 평행이동)로 layout 을 적용한다.
-    const objects = TILE_ISLAND ? applyLayout(built.objects, layout, mapAssets) : built.objects;
-    return objects === built.objects ? built : { ...built, objects };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- navBuildings(렌더마다 새 배열)는 buildingsKey·sceneBuilding 으로 대신 묶는다
-  }, [layeredPreview, buildingsKey, sceneBuilding, layout, mapAssets]);
-  const grid = scene?.grid ?? grids.home;
+  const grid = grids.home;
   // 타일 섬(기존 마을)은 건물 레이어가 전체 캔버스 이미지라 자르지 않고 서버 배치만큼 통째로 평행이동한다 —
   // 레이어·모션·알림·공사 스프라이트·문(탭 영역·걷기 목표)·이름표가 같은 값을 쓴다. 기본 배치면 전부 0(픽셀 동일).
   // ponytail: 통행 셀은 정적 v1/nav.json 그대로라 옮긴 건물이 막는 칸은 바뀌지 않는다 — 서버가 nav 산출물을 가지면 그걸로 바꾼다.
   const buildingOffsets: BuildingOffsets = useMemo(() => {
-    if (scene) return {};
     const offsets = TILE_ISLAND ? legacyLayoutOffsets(layout) : {};
     return {
       ...offsets,
@@ -1797,64 +1715,29 @@ function FinalIslandScene({
         y: (offsets.gram?.y ?? 0) + TILE_GRAM_OFFSET.y,
       },
     };
-  }, [scene, layout]);
+  }, [layout]);
   // WorldMap 이 부모와 같은 낮·밤 값을 쓰도록 한 번만 계산해 내려준다(미리보기는 부모가 강제).
   const ownDayNight = useVillageDayNight();
   const dayNight = dayNightProp ?? ownDayNight;
-  const fireObject = scene?.objects.find((object) => object.kind === 'fire');
   // 렌더 시점 스프레드 — legacyDoors 의 label 게터가 여기서 그때 언어로 복사된다. useMemo/useCallback/React.memo
   // 로 감싸면 언어를 바꿔도 라벨이 굳으니 메모이즈하지 않는다(GROMO-2239·에픽 리뷰).
-  const doors: Record<string, Door> = scene
-    ? Object.fromEntries(
-        Object.entries(legacyDoors).map(([id, door]) => [
-          id,
-          id === 'raft'
-            ? {
-                ...door,
-                x: villageMap.crossings.dock.arrival[0],
-                y: villageMap.crossings.dock.arrival[1],
-                // 기본 배경 좌표의 뗏목 탭 영역은 마을 장면 좌표와 맞지 않는다.
-                hitbox: undefined,
-              }
-            : id === 'fire' && fireObject
-              ? {
-                  ...door,
-                  x: fireObject.x,
-                  y: fireObject.y + fireObject.h / 2,
-                  hitbox: {
-                    x: fireObject.x - fireObject.w / 2,
-                    y: fireObject.y - fireObject.h,
-                    w: fireObject.w,
-                    h: fireObject.h,
-                  },
-                }
-              : door.building
-                ? { ...door, ...villageDoors[door.building] }
-                : door,
-        ]),
-      )
-    : Object.fromEntries(
-        Object.entries(legacyDoors).map(([id, door]) => {
-          const o = door.building && buildingOffsets[door.building];
-          if (!o) return [id, door];
-          const hitbox = door.hitbox && {
-            ...door.hitbox,
-            x: door.hitbox.x + o.x,
-            y: door.hitbox.y + o.y,
-          };
-          return [id, { ...door, x: door.x + o.x, y: door.y + o.y, hitbox }];
-        }),
-      );
+  const doors: Record<string, Door> = Object.fromEntries(
+    Object.entries(legacyDoors).map(([id, door]) => {
+      const o = door.building && buildingOffsets[door.building];
+      if (!o) return [id, door];
+      const hitbox = door.hitbox && {
+        ...door.hitbox,
+        x: door.hitbox.x + o.x,
+        y: door.hitbox.y + o.y,
+      };
+      return [id, { ...door, x: door.x + o.x, y: door.y + o.y, hitbox }];
+    }),
+  );
   const [pressedFacility, setPressedFacility] = useState<string | null>(null);
   const reduceFacilityMotion = useContext(MotionContext) || state.settings.reduceMotion;
-  const positionKey = i.id + (layeredPreview ? ':layered' : ':original');
-  const initial = () =>
-    nearestLand(
-      grid,
-      homePositions[positionKey] ??
-        (layeredPreview ? legacyDoorCoords.layeredSpawn : legacyDoorCoords.spawn),
-    );
-  const [pos, setPos] = useState(initial),
+  const positionKey = i.id + ':original';
+  const initial = () => nearestLand(grid, homePositions[positionKey] ?? legacyDoorCoords.spawn);
+  const [startPosition] = useState(initial),
     [walking, setWalking] = useState(false),
     [left, setLeft] = useState(false),
     [interactiveMotion, setInteractiveMotion] = useState<
@@ -1912,7 +1795,7 @@ function FinalIslandScene({
       : null;
   const constructionBuilding = activeBuilding ?? completionBuilding ?? undefined;
   const constructionBase = constructionBuilding
-    ? constructionPlacement(constructionBuilding, layeredPreview)
+    ? constructionPlacement(constructionBuilding)
     : undefined;
   const constructionOffset = constructionBuilding && buildingOffsets[constructionBuilding];
   const constructionObject =
@@ -2010,12 +1893,12 @@ function FinalIslandScene({
     };
   }, []);
   // 섬 테마 소품과 앞뒤를 맞출 내 고양이 발밑 y — 구간마다 알리고, 띠를 넘을 때만 고양이 뷰 zIndex 가 바뀐다.
-  const catDepth = useRef(createDepthTrack(pos.y)).current;
+  const catDepth = useRef(createDepthTrack(startPosition.y)).current;
   // 눈길 발자국용 걸음 이벤트 — 한 칸 걸을 때마다 한 번(프레임마다가 아니다).
   const pawFeed = useRef(createFootprintFeed()).current;
-  const xy = useRef(new Animated.ValueXY(pos)).current,
+  const xy = useRef(new Animated.ValueXY(startPosition)).current,
     token = useRef(0),
-    location = useRef(pos),
+    location = useRef(startPosition),
     // 지금 걷는 구간(출발·도착·시작 시각·길이). 멈춰 있으면 null.
     segment = useRef<{ from: Point; to: Point; t0: number; ms: number } | null>(null);
   // 화면에 보이는 고양이 자리(이미지 px, GROMO-2374). xy 는 네이티브 드라이버 값이라 걷는 도중 값을 JS 에서 바로 못
@@ -2027,9 +1910,7 @@ function FinalIslandScene({
     const k = WALK_EASE(Math.min(1, (Date.now() - g.t0) / g.ms));
     return { x: g.from.x + (g.to.x - g.from.x) * k, y: g.from.y + (g.to.y - g.from.y) * k };
   };
-  // 타일 섬 = iOS·Android + 기존 마을(새 마을 미리보기가 아님). 홈 섬 장면이라 낚시는 여기 오지 않는다.
-  const tileNav = isTileIsland(scene);
-  const facilityDecorations = !scene;
+  const tileNav = TILE_ISLAND;
   const [navWalk, setNavWalk] = useState<NavWalk | null>(null);
   // 지도에 그리는 경로선(GROMO-2479) — walkPath 에 들어온 경로 전체(로컬 tilePath·서버 경로 갈아타기 모두).
   // 걷는 동안 지나온 구간도 그대로 두고, 도착·제자리 맞춤(place)·섬 전환 때 지운다.
@@ -2085,7 +1966,6 @@ function FinalIslandScene({
     segment.current = null;
     location.current = p;
     catDepth.set(p.y);
-    setPos(p);
     homePositions[positionKey] = p;
     // 서버 도착·보정으로 선 자리에 맞추면 가던 길은 끝났다 — 경로선도 지운다(GROMO-2479).
     setWalkRoute(null);
@@ -2162,8 +2042,6 @@ function FinalIslandScene({
             location.current = p;
             catDepth.set(p.y);
             // 월드 단위 정본(location)은 Movement 연결(2단계) 때 저장 형식까지 옮긴다. 그때까지 homePositions 는 px.
-            // pos state 는 layered 미리보기의 zIndex 에만 쓴다 — 운영에서는 걸음마다 지도 전체를 다시 그리지 않는다(GROMO-2371).
-            if (layeredPreview) setPos(p);
             homePositions[positionKey] = p;
             next();
           }
@@ -2179,9 +2057,7 @@ function FinalIslandScene({
     setInteractiveMotion(null);
     const path = tileNav
       ? tilePath(activeNav(mapAssets, navBuildings), location.current, target, sizeOf(grid))
-      : scene
-        ? villagePath(scene, location.current, target)
-        : landPath(grid, location.current, nearestLand(grid, target));
+      : landPath(grid, location.current, nearestLand(grid, target));
     if (tileNav && navDebug) setNavWalk({ tap: target, path });
     // 로컬 A* 로 곧장 걷고 같은 목적지를 서버에 보낸다(바닥·문·뗏목이 전부 여기로 온다).
     // path 가 비었으면(도달 불가) 로컬도 걷지 않는다 — intend 를 보내면 서버가 최근접 경로를 내려 걷게 돼
@@ -2498,7 +2374,7 @@ function FinalIslandScene({
   }, [navDebug, tileNav]);
   // 자동 걷기(GROMO-2250, 개발 전용) — 2,000ms + 0~50ms 지터마다 한 걸음. 이동 보기·동기화가 꺼지거나
   // 화면을 떠나면(syncIslandId null) 멈춘다.
-  // __DEV__ 한정 — 이동 보기가 있는 QA 빌드(EXPO_PUBLIC_VILLAGE_PREVIEW)에서도 자동 걷기는 돌지 않는다.
+  // 자동 걷기는 개발 빌드에서만 실행한다.
   const autoWalking = __DEV__ && autoWalk && navDebug && tileNav && !!syncIslandId;
   useEffect(() => {
     if (!autoWalking) return;
@@ -2545,7 +2421,6 @@ function FinalIslandScene({
     catDepth.set(p.y);
     xy.setValue(p);
     segment.current = null;
-    setPos(p);
     setWalking(false);
     stepping.current = false;
     setWalkRoute(null);
@@ -2554,7 +2429,7 @@ function FinalIslandScene({
       xy.stopAnimation();
       walkDone.current = undefined;
     };
-  }, [positionKey, scene]);
+  }, [positionKey]);
   useEffect(() => {
     if (request && !visiting) {
       const d = Object.values(doors).find((d) => d.r === request);
@@ -2645,7 +2520,7 @@ function FinalIslandScene({
       );
     const facilityRects = Object.fromEntries(
       visibleDoors.flatMap(([id, d]) => {
-        const r = facilityDecorations ? TILE_FACILITIES[id] : undefined;
+        const r = TILE_FACILITIES[id];
         const o = d.building ? buildingOffsets[d.building] : undefined;
         return r ? [[id, { ...r, x: r.x + (o?.x ?? 0), y: r.y + (o?.y ?? 0) }]] : [];
       }),
@@ -2708,7 +2583,7 @@ function FinalIslandScene({
             hitbox.h * s + raftPadding * 2,
           );
           const raftTouchBox =
-            id === 'raft' && !scene
+            id === 'raft'
               ? {
                   left: (hitbox.x + hitbox.w / 2) * s - raftTouchWidth / 2,
                   top: (hitbox.y + hitbox.h / 2) * s - raftTouchHeight / 2,
@@ -2826,7 +2701,7 @@ function FinalIslandScene({
                               : undefined
                 }
                 onPress={onPress}
-                onPressIn={() => facilityDecorations && setPressedFacility(id)}
+                onPressIn={() => setPressedFacility(id)}
                 onPressOut={() =>
                   setPressedFacility((current) => (current === id ? null : current))
                 }
@@ -2838,7 +2713,6 @@ function FinalIslandScene({
                   height: hitbox.h * s,
                   minWidth: 44,
                   minHeight: 44,
-                  zIndex: scene ? 2000 : undefined,
                   ...raftTouchBox,
                   ...(touchRect ? facilityTouchBox(touchRect, s) : {}),
                 }}
@@ -2874,7 +2748,6 @@ function FinalIslandScene({
               at={m.spot}
               s={s}
               reduce={state.settings.reduceMotion}
-              layered={!!scene}
               depthZ={depthZ}
             />
           );
@@ -2886,7 +2759,7 @@ function FinalIslandScene({
             pointerEvents="box-none"
             depthZ={depthZ}
             track={catDepth}
-            fallbackZ={scene ? Math.round(pos.y) : 25}
+            fallbackZ={25}
             style={{
               position: 'absolute',
               // 발 기준점 맞춤은 고정 left/top, 걷기는 네이티브 드라이버 transform(GROMO-2374) — 터치 영역도 같이 옮겨진다.
@@ -3042,7 +2915,6 @@ function FinalIslandScene({
     >
       <WorldMap
         state={state}
-        village={scene}
         buildingOffsets={buildingOffsets}
         pressedFacility={pressedFacility}
         mapAssets={mapAssets}
@@ -3061,7 +2933,6 @@ function FinalIslandScene({
         libraryState={visiting ? 'normal' : libraryState}
         showMailboxLetters={mailboxLetters}
         showMailboxMagazine={mailboxMagazine}
-        hiddenVillageBuilding={activeBuilding}
         dayNight={dayNight}
         themePreviewId={themePreviewId}
         visitingMerchant={visiting ? null : visitingMerchant}
@@ -3351,8 +3222,6 @@ function FinalIslandScene({
 }
 const CAT_INFO = componentTokens.catInfoPopup.catSize;
 
-// 개발 빌드 또는 명시적인 QA 빌드에서만 제공하는 로컬 표시 전환이다.
-const CAN_PREVIEW_VILLAGE = __DEV__ || process.env.EXPO_PUBLIC_VILLAGE_PREVIEW === '1';
 // 개발 빌드에서만 — 이동 보기·자동 걷기를 켠 채 시작(GROMO-2250 실기기 측정 자동 시작).
 const MEASURE_AUTOSTART = __DEV__ && process.env.EXPO_PUBLIC_MOVEMENT_MEASURE === '1';
 const sizeOf = (g: { w: number; h: number }) => ({ imageWidth: g.w, imageHeight: g.h });
@@ -3378,7 +3247,6 @@ export function focusButtonInset(L: {
 }
 
 export function FinalIsland(props: React.ComponentProps<typeof FinalIslandScene>) {
-  const L = useAppLayout();
   // 맵 에셋(GROMO-2233): 이전에 받아 둔 새 버전은 이 화면이 뜰 때 한 번만 스냅샷으로 고정해 렌더러·nav·layout 에
   // 내려준다(렌더 중 교체 금지). 백그라운드 동기화는 완료돼도 다음 홈 진입부터 반영된다.
   // 웹(이미지 섬)은 캐시를 읽지 않고 항상 번들이다.
@@ -3396,76 +3264,20 @@ export function FinalIsland(props: React.ComponentProps<typeof FinalIslandScene>
   useEffect(() => {
     if (TILE_ISLAND) void syncMapAssets('home');
   }, []);
-  const [layered, setLayered] = useState(
-    () =>
-      CAN_PREVIEW_VILLAGE &&
-      ((Platform.OS === 'web' &&
-        typeof window !== 'undefined' &&
-        new URLSearchParams(window.location.search).get('village') === 'layered') ||
-        process.env.EXPO_PUBLIC_VILLAGE_PREVIEW === '1'),
-  );
-  // 측정 자동 시작(GROMO-2250, 개발 전용): EXPO_PUBLIC_MOVEMENT_MEASURE=1 이면 이동 보기·자동 걷기를 켠 채로
-  // 시작한다 — 실기기 10분 런을 사람 탭 없이 돌리기 위한 것. 버튼으로 끌 수 있다.
-  const [navDebug, setNavDebug] = useState(MEASURE_AUTOSTART);
-  const [autoWalk, setAutoWalk] = useState(MEASURE_AUTOSTART);
   const demoMotionStates = isDemoMode();
   return (
-    <View style={{ flex: 1 }}>
-      <FinalIslandScene
-        key={layered ? 'layered' : 'original'}
-        {...props}
-        boardStatus={props.boardStatus ?? (demoMotionStates ? 'new-comment' : undefined)}
-        observatoryRankState={
-          props.observatoryRankState ?? (demoMotionStates ? 'rank-updated' : undefined)
-        }
-        shopState={props.shopState ?? (demoMotionStates ? 'purchasable' : undefined)}
-        libraryState={props.libraryState ?? (demoMotionStates ? 'new-reading' : undefined)}
-        layeredPreview={layered}
-        mapAssets={mapAssets}
-        onMapAssetsFail={failMapAssets}
-        navDebug={navDebug}
-        autoWalk={navDebug && autoWalk}
-      />
-      {CAN_PREVIEW_VILLAGE && props.showHud !== false && props.showActions !== false && (
-        <View
-          style={{
-            position: 'absolute',
-            right: semanticTokens.spacing.page,
-            top:
-              Math.max(L.insets.top, semanticTokens.spacing.page) +
-              2 * semanticTokens.size.tapMin +
-              primitiveTokens.space[4],
-            zIndex: 20,
-          }}
-        >
-          <Btn
-            id="village-preview-toggle"
-            kind="sec"
-            title={layered ? '기존 마을 보기' : '새 마을 미리보기'}
-            onPress={() => setLayered((value) => !value)}
-          />
-          {TILE_ISLAND && (
-            <Btn
-              id="nav-debug-toggle"
-              kind="sec"
-              title={navDebug ? '이동 숨기기' : '이동 보기'}
-              onPress={() => {
-                setNavDebug((value) => !value);
-                setAutoWalk(false);
-              }}
-            />
-          )}
-          {/* 자동 걷기는 개발 빌드만 — QA 빌드(EXPO_PUBLIC_VILLAGE_PREVIEW)에는 이동 보기만 있다(GROMO-2250). */}
-          {__DEV__ && TILE_ISLAND && navDebug && (
-            <Btn
-              id="auto-walk-toggle"
-              kind="sec"
-              title={autoWalk ? '자동 멈춤' : '자동 걷기'}
-              onPress={() => setAutoWalk((value) => !value)}
-            />
-          )}
-        </View>
-      )}
-    </View>
+    <FinalIslandScene
+      {...props}
+      boardStatus={props.boardStatus ?? (demoMotionStates ? 'new-comment' : undefined)}
+      observatoryRankState={
+        props.observatoryRankState ?? (demoMotionStates ? 'rank-updated' : undefined)
+      }
+      shopState={props.shopState ?? (demoMotionStates ? 'purchasable' : undefined)}
+      libraryState={props.libraryState ?? (demoMotionStates ? 'new-reading' : undefined)}
+      mapAssets={mapAssets}
+      onMapAssetsFail={failMapAssets}
+      navDebug={__DEV__ && (props.navDebug ?? MEASURE_AUTOSTART)}
+      autoWalk={__DEV__ && (props.autoWalk ?? MEASURE_AUTOSTART)}
+    />
   );
 }

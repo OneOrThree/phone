@@ -1,7 +1,6 @@
 import { t } from '@/i18n';
 import React, { type ReactNode } from 'react';
 import { Image, StyleSheet, View, type ViewStyle } from 'react-native';
-import { villageAssets } from '@/constants/village-assets';
 import { componentTokens, semanticTokens } from '@/design-system/tokens';
 import { VillageNotificationBadge } from './VillageNotificationBadge';
 
@@ -30,7 +29,7 @@ export function VillageBoardIndicator({
       {showBoardImage && (
         <Image
           testID="village-board-still-image"
-          source={villageAssets['notice-board.png']}
+          source={require('@/assets/village-world/notice-board.png')}
           resizeMode="stretch"
           style={styles.frame}
         />
