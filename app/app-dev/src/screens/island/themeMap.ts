@@ -37,10 +37,14 @@ export type DepthZ = { actor: (footY: number) => number; prop: (footY: number) =
  * 소품 발밑 y 를 띠(작은 것부터, 중복 없이)로 나눠 앞뒤를 정한다(GROMO-2371 에서 뺀 위치별 정렬을 띠 단위로 되살림).
  * 소품 k 번째 띠는 BASE + 2k + 1, 걷는 것은 자기보다 위(y 가 작은)에 선 소품 띠 수 b 로 BASE + 2b — 그래서 고양이는
  * 발밑이 트리 발밑보다 위면 트리 뒤, 아래면 앞이다. 걷는 동안 zIndex 는 띠를 넘을 때만 바뀐다.
+ * extraFootYs 는 소품이 아니어도 고양이와 앞뒤를 맞출 그림의 발밑 y(모닥불 위로 옮긴 축음기) — 테마가 없어도 띠가 된다.
  */
-export function makeDepthZ(props: readonly ThemePlacement[]): DepthZ | null {
-  if (!props.length) return null;
-  const bands = [...new Set(props.map((p) => p.y))].sort((a, b) => a - b);
+export function makeDepthZ(
+  props: readonly ThemePlacement[],
+  extraFootYs: readonly number[] = [],
+): DepthZ | null {
+  if (!props.length && !extraFootYs.length) return null;
+  const bands = [...new Set([...props.map((p) => p.y), ...extraFootYs])].sort((a, b) => a - b);
   return {
     actor: (footY) => {
       let b = 0;

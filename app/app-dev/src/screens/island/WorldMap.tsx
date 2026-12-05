@@ -751,9 +751,14 @@ export function WorldMap({
     () => setFailedThemeId(islandThemeId ?? null),
     [islandThemeId],
   );
+  // 축음기는 모닥불 위로 옮겨 그려(TILE_GRAM_OFFSET) 고양이가 그 위쪽(뒤)으로도 지나간다 — 발밑 y 를 앞뒤 띠에 넣고 축음기
+  // 그림을 고양이와 같은 월드 컨테이너에서 그 띠 zIndex 로 그린다. 테마가 없어도 그렇다. 다른 건물은 지금처럼 고양이 아래.
+  const gramSorted = facilityDecorations && island.buildings.includes('gram');
+  const gramFootY =
+    TILE_FACILITIES.gram.y + TILE_FACILITIES.gram.h + (buildingOffsets?.gram?.y ?? 0);
   const depthZ = useMemo(
-    () => (themePack ? makeDepthZ(themePack.home.layout.props) : null),
-    [themePack],
+    () => makeDepthZ(themePack ? themePack.home.layout.props : [], gramSorted ? [gramFootY] : []),
+    [themePack, gramSorted, gramFootY],
   );
   // 겨울 연출 — 앱이 앞에 있고, 지도가 보이고, 모션 줄이기·절전 모드가 아닐 때만 루프가 돈다(멈추면 눈·썰매·발자국
   // 뷰를 뗀다). 저사양 기기는 눈 판 1장·썰매 없음(THEME_EFFECT_TIERS).
@@ -1171,6 +1176,8 @@ export function WorldMap({
           <View pointerEvents="none" style={StyleSheet.absoluteFill}>
             {island.buildings
               .filter((b) => !(b === 'mail' && mailboxLetters))
+              // 축음기는 고양이와 앞뒤를 맞추려고 월드 컨테이너에서 그린다(gramSorted).
+              .filter((b) => !(b === 'gram' && gramSorted))
               .filter((b) => !(b === 'hall' && !village && !fishing))
               // 낮 게시판은 VillageBoardIndicator 가 그린다 — 겨울판이 있으면 여기서 정지 그림으로 그린다.
               .filter(
@@ -1385,6 +1392,7 @@ export function WorldMap({
               .filter(
                 (b) =>
                   (b !== 'mail' || !mailboxLetters) &&
+                  !(b === 'gram' && gramSorted) &&
                   // 모션 프레임이 착색을 맡는 건물은 닫힌 모습의 정적 테마 레이어를 겹쳐 그리지 않는다.
                   !framesDrawTheme(b) &&
                   island.buildingThemes?.[b] &&
@@ -1428,6 +1436,38 @@ export function WorldMap({
               hallMotionGeneration={hallMotionGeneration}
               hallThemed={!!island.buildingThemes?.hall && island.buildingThemes.hall !== 'default'}
             />
+          )}
+          {gramSorted && depthZ && (
+            // 옮긴 축음기 — 월드 컨테이너 좌표(지도 원점 기준)라 at() 대신 서버 배치·화면 옮김 값을 직접 더한다.
+            <View
+              testID="world-sorted-building-gram"
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                left: (TILE_FACILITIES.gram.x + (buildingOffsets?.gram?.x ?? 0)) * scale,
+                top: (TILE_FACILITIES.gram.y + (buildingOffsets?.gram?.y ?? 0)) * scale,
+                width: TILE_FACILITIES.gram.w * scale,
+                height: TILE_FACILITIES.gram.h * scale,
+                zIndex: depthZ.prop(gramFootY),
+                ...pressStyle('gram'),
+              }}
+            >
+              <Image
+                testID="world-static-building-gram"
+                source={winterStill('gram') ?? tileFacilityLayerSource('gram', night)}
+                style={THEME_FILL}
+                resizeMode="stretch"
+              />
+              {buildingLights('gram')}
+              {themed('gram') && (
+                <Image
+                  testID="world-building-theme-gram"
+                  source={tileFacilityLayerSource('gram', night)}
+                  style={[THEME_FILL, { tintColor: '#d7829b', opacity: 0.3 }]}
+                  resizeMode="stretch"
+                />
+              )}
+            </View>
           )}
           {themePack && depthZ && (
             <ThemeProps

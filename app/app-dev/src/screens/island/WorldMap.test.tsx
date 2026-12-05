@@ -1685,7 +1685,14 @@ test.each(['day', 'night'] as const)(
       ]) {
         const layer = screen.getByTestId(testID);
         expect(layer.props.source).toBe(tileFacilityLayerSource(id, night));
-        const style = StyleSheet.flatten(layer.props.style);
+        // 축음기는 고양이와 앞뒤를 맞추려고 월드 컨테이너(지도 원점 left·top)의 상자 안에 꽉 채워 그린다 — 화면 위치는 그 상자로 잰다.
+        const sorted = id === 'gram';
+        const own = StyleSheet.flatten(
+          (sorted ? screen.getByTestId('world-sorted-building-gram') : layer).props.style,
+        );
+        const style = sorted
+          ? { ...own, left: left + own.left, top: top + own.top }
+          : StyleSheet.flatten(layer.props.style);
         for (const [k, v] of Object.entries(box))
           expect([testID, k, style[k as keyof typeof style]]).toEqual([
             testID,

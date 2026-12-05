@@ -8,6 +8,7 @@ import { t } from '@/i18n';
 import { getIslandThemePack } from '@/assets/ota/themes';
 import legacyDoorCoords from '@/constants/legacy-doors.json';
 import { makeDepthZ, DEPTH_BASE_Z, themeBuildingFrames } from './themeMap';
+import { TILE_FACILITIES, TILE_GRAM_OFFSET } from './tileFacilities';
 import { MERCHANT_RESUME_MS, MERCHANT_TALK_MS } from './VisitingMerchant';
 
 jest.mock('@/utils/layout', () => ({
@@ -163,6 +164,11 @@ it('모르는 테마·아틀라스 디코드 실패면 기본 지도로 돌아�
 describe('앞뒤 정렬', () => {
   const depth = makeDepthZ(pack.home.layout.props)!;
   const tree = pack.home.layout.props.find((p) => p.kind === 'xmas-tree')!;
+  // 모닥불 위로 옮긴 축음기의 발밑 y — 축음기가 있는 섬은 이 띠도 같은 표에 들어간다.
+  const gramFootY = TILE_FACILITIES.gram.y + TILE_FACILITIES.gram.h + TILE_GRAM_OFFSET.y;
+  const scale = (((874 / 874) * 402) / 1536) * 2.8;
+  const catFootY = (screen: { getByTestId: (id: string) => { props: any } }) =>
+    flat(screen.getByTestId('home-cat-container').props.style).transform[1].translateY / scale;
 
   it('발밑이 트리보다 위면 트리 뒤, 아래면 트리 앞이고, 띠 안에서는 zIndex 가 같다', () => {
     expect(depth.actor(tree.y - 1)).toBeLessThan(depth.prop(tree.y));
@@ -180,21 +186,35 @@ describe('앞뒤 정렬', () => {
     const screen = await render(
       <FinalIsland state={state} dayNight="day" go={jest.fn()} build={jest.fn()} />,
     );
+    // 축음기가 있는 섬이라 소품 띠에 축음기 띠도 더한 표다.
+    const table = makeDepthZ(pack.home.layout.props, [gramFootY])!;
     const treeView = screen.getAllByTestId('theme-prop-xmas-tree', HIDDEN)[0];
-    expect(flat(treeView.props.style).zIndex).toBe(depth.prop(tree.y));
+    expect(flat(treeView.props.style).zIndex).toBe(table.prop(tree.y));
     // 내 고양이 발밑 y = translateY ÷ 지도 배율(스폰 자리를 땅으로 보정한 값).
     const cat = flat(screen.getByTestId('home-cat-container').props.style);
-    const scale = (((874 / 874) * 402) / 1536) * 2.8;
-    const footY = cat.transform[1].translateY / scale;
+    const footY = catFootY(screen);
     expect(Math.abs(footY - legacyDoorCoords.spawn.y)).toBeLessThan(16);
-    expect(cat.zIndex).toBe(depth.actor(footY));
+    expect(cat.zIndex).toBe(table.actor(footY));
     // 목업 주민은 고정 자리에 서 있고, 그 자리의 띠로 앞뒤를 정한다.
     const resident = screen.queryAllByTestId(/^standing-resident-/)[0];
     if (resident) expect(flat(resident.props.style).zIndex).toBeGreaterThanOrEqual(DEPTH_BASE_Z);
     await screen.unmount();
   });
 
-  it('테마가 없으면 고양이 zIndex 는 기존 25, 주민은 지정 없음', async () => {
+  it('테마도 축음기도 없으면 고양이 zIndex 는 기존 25, 주민은 지정 없음', async () => {
+    const state = winterState('default');
+    const home = state.islands.find((x) => x.id === state.islandId)!;
+    home.buildings = home.buildings.filter((b) => b !== 'gram');
+    const screen = await render(
+      <FinalIsland state={state} dayNight="day" go={jest.fn()} build={jest.fn()} />,
+    );
+    expect(flat(screen.getByTestId('home-cat-container').props.style).zIndex).toBe(25);
+    const resident = screen.queryAllByTestId(/^standing-resident-/)[0];
+    if (resident) expect(flat(resident.props.style).zIndex).toBeUndefined();
+    await screen.unmount();
+  });
+
+  it('테마가 없어도 옮긴 축음기는 고양이와 발밑 y 로 앞뒤를 맞춘다 — 고양이가 축음기보다 위면 뒤, 아래면 앞', async () => {
     const screen = await render(
       <FinalIsland
         state={winterState('default')}
@@ -203,9 +223,21 @@ describe('앞뒤 정렬', () => {
         build={jest.fn()}
       />,
     );
-    expect(flat(screen.getByTestId('home-cat-container').props.style).zIndex).toBe(25);
-    const resident = screen.queryAllByTestId(/^standing-resident-/)[0];
-    if (resident) expect(flat(resident.props.style).zIndex).toBeUndefined();
+    const table = makeDepthZ([], [gramFootY])!;
+    const gram = flat(screen.getByTestId('world-sorted-building-gram', HIDDEN).props.style);
+    expect(gram.zIndex).toBe(table.prop(gramFootY));
+    // 축음기 그림은 터치를 가로채지 않는다(누르기는 문·팻말이 맡는다).
+    expect(screen.getByTestId('world-sorted-building-gram', HIDDEN).props.pointerEvents).toBe(
+      'none',
+    );
+    // 스폰(발밑 470)은 축음기 발밑(399)보다 아래라 앞이다.
+    const cat = flat(screen.getByTestId('home-cat-container').props.style);
+    expect(catFootY(screen)).toBeGreaterThan(gramFootY);
+    expect(cat.zIndex).toBeGreaterThan(gram.zIndex);
+    // 나팔 위 풀밭(축음기보다 위)에 선 고양이는 뒤다.
+    expect(table.actor(gramFootY - 20)).toBeLessThan(gram.zIndex);
+    // 다른 건물(회관·우체통 등)은 지금처럼 정적 층에 남는다.
+    expect(screen.queryByTestId('world-sorted-building-mail', HIDDEN)).toBeNull();
     await screen.unmount();
   });
 
