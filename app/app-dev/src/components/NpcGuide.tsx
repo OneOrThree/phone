@@ -51,12 +51,7 @@ export function GuideBox({
     <View style={[styles.box, style]} accessibilityViewIsModal={accessibilityViewIsModal}>
       <View style={styles.dialogue}>
         {portrait !== undefined ? (
-          <Image
-            source={portrait}
-            accessible={false}
-            resizeMode="contain"
-            style={styles.mongdol}
-          />
+          <Image source={portrait} accessible={false} resizeMode="contain" style={styles.mongdol} />
         ) : character === null ? null : character === 'pelican' ? (
           <Image
             source={assets['characters/pelican/npc/idle.png']}
