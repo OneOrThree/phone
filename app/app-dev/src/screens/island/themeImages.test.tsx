@@ -84,11 +84,12 @@ it('겨울 홈 지도(밤·소품·빛·반짝임·눈·썰매·상인)의 테�
   // 썰매는 4초 뒤 날아온다.
   await act(async () => jest.advanceTimersByTime(4500));
   const images = themeImages(screen.toJSON());
-  // 소품·빛·반짝임·눈 판·썰매·상인·겨울 건물이 다 들어왔는지(검사가 빈 목록으로 통과하지 않게).
+  // 소품·빛·전구(lights/ — 트리·건물 교대 점등 층, ab143820f 부터 밤 트리 반짝임을 맡는다)·눈 판·썰매·상인·겨울 건물이
+  // 다 들어왔는지(검사가 빈 목록으로 통과하지 않게).
   for (const part of [
     'props/',
     'baked/glow-',
-    'baked/twinkle-',
+    'lights/',
     'baked/snow-',
     'effects/sleigh/',
     'npc/',
