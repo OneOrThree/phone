@@ -10,7 +10,7 @@ import {
   ISLAND_THEME_PACKS,
   getIslandThemePack,
   type IslandThemePack,
-  type NightBulbPatch,
+  type BulbPatchArt,
 } from './index';
 
 const APP = path.join(__dirname, '../../../..');
@@ -83,13 +83,14 @@ describe.each(ISLAND_THEME_PACKS.map((p) => [p.id, p] as const))('%s', (_id, pac
   it('소품 그림은 그리는 크기의 scale 배이고, 빛·전구 자리가 맞다', () => {
     for (const [kind, art] of Object.entries(pack.props)) {
       const want = { w: art.w * pack.scale, h: art.h * pack.scale };
-      for (const image of [art.day, art.glow?.image].filter(Boolean))
-        expect([kind, pngSize(image)]).toEqual([kind, want]);
-      const night = pngSize(art.night);
-      const density = pack.nightLights?.props[kind] ? night.w / art.w : pack.scale;
-      expect(density).toBeGreaterThanOrEqual(pack.scale);
-      expect(Number.isInteger(density)).toBe(true);
-      expect(night).toEqual({ w: art.w * density, h: art.h * density });
+      if (art.glow) expect(pngSize(art.glow.image)).toEqual(want);
+      for (const time of ['day', 'night'] as const) {
+        const size = pngSize(art[time]);
+        const density = pack.lights?.[time]?.props[kind] ? size.w / art.w : pack.scale;
+        expect(density).toBeGreaterThanOrEqual(pack.scale);
+        expect(Number.isInteger(density)).toBe(true);
+        expect(size).toEqual({ w: art.w * density, h: art.h * density });
+      }
       if (art.glow) expect(art.glow.opacity).toBeGreaterThan(0);
       for (const [x, y] of [
         ...(art.bulbs?.bulbs ?? []),
@@ -129,45 +130,44 @@ describe.each(ISLAND_THEME_PACKS.map((p) => [p.id, p] as const))('%s', (_id, pac
       expect(art!.day.length).toBe(art!.night.length);
       expect(art!.day.length).toBeGreaterThanOrEqual(1);
       expect(art!.day.length).toBeLessThanOrEqual(art!.frameCount);
-      for (const image of art!.night) {
+      for (const image of [...art!.day, ...art!.night]) {
         const { w, h } = pngSize(image);
         const density = w / rect.w;
         expect(Number.isInteger(density)).toBe(true);
         expect(density).toBeGreaterThanOrEqual(1);
         expect(h).toBe(rect.h * density);
       }
-      for (const image of art!.day)
-        expect([id, pngSize(image)]).toEqual([id, { w: rect.w, h: rect.h }]);
     }
   });
 
-  it('둘째 박자 전구 조각은 시설 원점에 맞고 밤 기본 그림과 픽셀 밀도가 같다', () => {
-    const check = (
-      patch: NightBulbPatch | undefined,
-      night: number,
-      box: { w: number; h: number },
-    ) => {
-      if (!patch) return;
-      const scale = pngSize(night).w / box.w;
-      expect(pngSize(patch.image)).toEqual({
-        w: Math.round(patch.w * scale),
-        h: Math.round(patch.h * scale),
-      });
-      expect(patch.x).toBeGreaterThanOrEqual(0);
-      expect(patch.y).toBeGreaterThanOrEqual(0);
-      expect(patch.x + patch.w).toBeLessThanOrEqual(box.w);
-      expect(patch.y + patch.h).toBeLessThanOrEqual(box.h);
-    };
-    for (const [id, art] of Object.entries(pack.buildings)) {
-      check(
-        pack.nightLights?.buildings[id as keyof typeof pack.buildings],
-        art!.night[0],
-        TILE_FACILITIES[id],
-      );
-    }
-    for (const [id, art] of Object.entries(pack.props))
-      check(pack.nightLights?.props[id], art.night, art);
-  });
+  it.each(['day', 'night'] as const)(
+    '%s 전구 조각은 해당 원화의 좌표와 픽셀 밀도에 맞다',
+    (time) => {
+      const check = (patch: BulbPatchArt, base: number, box: { w: number; h: number }) => {
+        const scale = pngSize(base).w / box.w;
+        expect(pngSize(patch.image)).toEqual({
+          w: Math.round(patch.w * scale),
+          h: Math.round(patch.h * scale),
+        });
+        expect(patch.x).toBeGreaterThanOrEqual(0);
+        expect(patch.y).toBeGreaterThanOrEqual(0);
+        expect(patch.x + patch.w).toBeLessThanOrEqual(box.w);
+        expect(patch.y + patch.h).toBeLessThanOrEqual(box.h);
+      };
+      const layout = pack.lights?.[time];
+      if (!layout) return;
+      for (const [id, patch] of Object.entries(layout.buildings)) {
+        const art = pack.buildings[id as keyof typeof pack.buildings];
+        expect(art).toBeDefined();
+        check(patch!, art![time][0], TILE_FACILITIES[id]);
+      }
+      for (const [id, patch] of Object.entries(layout.props)) {
+        const art = pack.props[id];
+        expect(art).toBeDefined();
+        check(patch!, art[time], art);
+      }
+    },
+  );
 
   it('방문 상인 그림 수·크기와 전구 자리가 맞다', () => {
     const m = pack.merchant;

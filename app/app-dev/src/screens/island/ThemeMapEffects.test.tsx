@@ -145,15 +145,19 @@ it('썰매는 지도 안의 모든 것 위 — 팻말·이름표가 든 지도 �
   await screen.unmount();
 });
 
-it('밤 트리·처마는 전구 조각만 쓰고, 가로등은 밤 빛을 유지한다', async () => {
+it('낮과 밤 모두 트리·처마는 해당 시간대 전구만 쓰고, 가로등은 밤 빛을 유지한다', async () => {
   const screen = await render(island());
   const glows = screen.getAllByTestId('theme-glow', HIDDEN);
   expect(glows.some((g) => String(g.props.source.testUri).includes('glow-xmas-tree'))).toBe(false);
   expect(glows.some((g) => String(g.props.source.testUri).includes('glow-lamp-post'))).toBe(true);
   expect(screen.queryByTestId('theme-twinkle-0', HIDDEN)).toBeNull();
   await screen.rerender(island({ dayNight: 'day' }));
+  const patches = screen.getAllByTestId('theme-bulb-patch', HIDDEN);
+  expect(patches).toHaveLength(3);
+  expect(patches.every((p) => String(p.props.source.testUri).includes('/lights/day/'))).toBe(true);
+  expect(screen.queryByTestId('theme-twinkle-0', HIDDEN)).toBeNull();
+  await screen.rerender(island({ dayNight: 'day', state: winterState(true) }));
   expect(screen.queryByTestId('theme-bulb-patch', HIDDEN)).toBeNull();
-  expect(screen.getByTestId('theme-twinkle-0', HIDDEN)).toBeTruthy();
   await screen.unmount();
 });
 

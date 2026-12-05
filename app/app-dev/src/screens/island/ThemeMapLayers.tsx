@@ -2,7 +2,7 @@
 // 소품은 터치를 가로채지 않고(pointerEvents none) 스크린리더에도 읽히지 않는 장식이다.
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Image, View } from 'react-native';
-import type { IslandThemePack, NightBulbPatch } from '@/assets/ota/themes';
+import type { IslandThemePack, BulbPatchArt } from '@/assets/ota/themes';
 import { THEME_FILL, type DepthTrack, type DepthZ } from './themeMap';
 import { TREE_LIGHT, TwinkleLights } from './ThemeMapEffects';
 
@@ -12,7 +12,7 @@ export function BulbPatch({
   phase,
   scale,
 }: {
-  patch: NightBulbPatch;
+  patch: BulbPatchArt;
   phase: Animated.Value;
   scale: number;
 }) {
@@ -60,7 +60,7 @@ export function ThemeProps({
     const art = pack.props[p.kind];
     if (!art) return null;
     // 밤 빛은 미리 구운 알파 빛(검정 바탕 → 알파)을 소품 상자에 그대로 얹는다 — 고양이가 앞에 서면 같이 가려진다.
-    const patch = night ? pack.nightLights?.props[p.kind] : undefined;
+    const patch = pack.lights?.[night ? 'night' : 'day']?.props[p.kind];
     const glow = !patch && night && p.glow && art.glow ? baked?.propGlow[p.kind] : undefined;
     return (
       <View

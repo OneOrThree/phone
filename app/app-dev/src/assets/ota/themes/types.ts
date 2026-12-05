@@ -155,7 +155,7 @@ export type ThemeBakedEffects = {
   snow: { image: ThemeAsset; size: number; speed: number }[];
 };
 
-export type NightBulbPatch = {
+export type BulbPatchArt = {
   image: ThemeAsset;
   /** 시설·소품 왼쪽 위 기준 지도 px. */
   x: number;
@@ -164,12 +164,14 @@ export type NightBulbPatch = {
   h: number;
 };
 
+export type ThemeBulbLayout = {
+  buildings: Partial<Record<Building, BulbPatchArt>>;
+  props: Partial<Record<string, BulbPatchArt>>;
+};
+
 export type IslandThemePack = {
-  /** 밤 기본 그림에 첫 박자가 들어 있다. 두 번째 박자에만 전구 자리에 겹치는 그림. */
-  nightLights?: {
-    buildings: Partial<Record<Building, NightBulbPatch>>;
-    props: Partial<Record<string, NightBulbPatch>>;
-  };
+  /** 각 시간대의 기본 그림에 첫 박자가 들어 있다. 두 번째 박자에 전구 조각을 겹친다. */
+  lights?: Partial<Record<'day' | 'night', ThemeBulbLayout>>;
   /** 서버 islandThemeId 와 같은 문자열. 'default' 는 팩이 아니다(기본 섬). */
   id: string;
   /** 테마 이름·한 줄 설명 i18n 키(「섬 꾸미기」 목록·장터 화면). */

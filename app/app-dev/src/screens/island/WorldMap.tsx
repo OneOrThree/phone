@@ -967,11 +967,10 @@ export function WorldMap({
   const framesDrawTheme = (b: Building) =>
     b === 'hall' || b === 'tower' || b === 'shop' || b === 'library';
   const night = dayNight === 'night';
-  const bulbPhase = useBulbPhase(
-    !!themePack?.nightLights && night && effectsRunning && effectTier.twinkle,
-  );
+  const lights = themePack?.lights?.[dayNight];
+  const bulbPhase = useBulbPhase(!!lights && effectsRunning && effectTier.twinkle);
   const buildingLights = (b: Building) => {
-    const patch = themePack?.nightLights?.buildings[b];
+    const patch = lights?.buildings[b];
     return patch && bulbPhase ? <BulbPatch patch={patch} phase={bulbPhase} scale={scale} /> : null;
   };
   // 건물 하나에 딸린 것(레이어·모션·알림)의 화면 원점 — 서버 배치 평행이동을 카메라 투영 전에 더한다.
@@ -1182,21 +1181,21 @@ export function WorldMap({
               .filter((b) => !(b === 'shop' && !village && !fishing))
               .filter((b) => !(b === 'library' && !village && !fishing))
               .map((b) => {
-                const lights = buildingLights(b);
+                const hasBulbs = !!lights?.buildings[b];
                 const style = { ...facilityLayerBox(b), ...pressStyle(b) };
                 const image = (
                   <Image
                     key={b}
                     testID={`world-static-building-${b}`}
                     source={winterStill(b) ?? tileFacilityLayerSource(b, night)}
-                    style={lights ? THEME_FILL : style}
+                    style={hasBulbs ? THEME_FILL : style}
                     resizeMode="stretch"
                   />
                 );
-                return lights ? (
+                return hasBulbs ? (
                   <View key={b} style={style}>
                     {image}
-                    {lights}
+                    {buildingLights(b)}
                   </View>
                 ) : (
                   image
