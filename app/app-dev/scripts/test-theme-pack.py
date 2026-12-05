@@ -23,6 +23,8 @@ OCEAN = ASSETS / "backgrounds/island/ocean"
 VISIBLE = 32  # 이 알파 이상을 "보이는 픽셀"로 본다
 # 앱 타일 섬은 우체통을 placement.json 자리보다 24px 위에 그린다(tileFacilities.ts TILE_MAILBOX_Y_OFFSET).
 MAIL_Y_OFFSET = -24
+# 축음기는 모닥불 위로 옮겨 그린다(tileFacilities.ts TILE_GRAM_OFFSET). 옛 자리와 새 자리 둘 다 소품이 가리면 안 된다.
+GRAM_OFFSET = (99, -81)
 # placement.json id -> (앱 건물 id = 테마 buildings/<id>/, 기본 레이어 backgrounds/island/layers/day/<파일>)
 PLACEMENT_IDS = {
     "town-hall": ("hall", "hall.png"),
@@ -65,13 +67,14 @@ def building_mask(pack):
         x, y, w, h = asset["rect"]
         frames = sorted((pack / "buildings" / bid).glob("*.png"))
         crops = [alpha(f) for f in frames] or [alpha(ASSETS / "backgrounds/island/layers/day" / layer)[y : y + h, x : x + w]]
-        for dy in (0, MAIL_Y_OFFSET) if bid == "mail" else (0,):
+        shifts = {"mail": [(0, 0), (0, MAIL_Y_OFFSET)], "gram": [(0, 0), GRAM_OFFSET]}.get(bid, [(0, 0)])
+        for dx, dy in shifts:
             for a in crops:
                 density, extra = divmod(a.shape[0], h)
                 assert density >= 1 and extra == 0 and a.shape[1] == w * density, (bid, a.shape)
                 if density > 1:
                     a = np.asarray(Image.fromarray(a).resize((w, h), Image.Resampling.LANCZOS))
-                mask[y + dy : y + dy + h, x : x + w] |= a >= VISIBLE
+                mask[y + dy : y + dy + h, x + dx : x + dx + w] |= a >= VISIBLE
     return mask
 
 

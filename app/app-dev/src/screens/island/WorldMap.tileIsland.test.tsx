@@ -9,6 +9,7 @@ import { buildingNames } from '@/services/model';
 import placement from '@/assets/backgrounds/island/placement.json';
 import type { IslandLayout } from '@/services/api/home';
 import legacyDoorCoords from '@/constants/legacy-doors.json';
+import { TILE_GRAM_OFFSET } from './tileFacilities';
 
 // jest.mock 팩토리는 mock 접두 변수만 참조할 수 있다.
 const mockLayoutHeight = 874;
@@ -398,8 +399,10 @@ it.each(allBuildings)('옮긴 %s 문을 탭하면 걷기 목표가 옮겨진 문
   await fireEvent.press(screen.getByLabelText(buildingNames[b]));
   const door = legacyDoorCoords.doors[b];
   const tap = screen.getByTestId('tile-terrain').props.navDebug.walk.tap;
-  expect(tap.x).toBeCloseTo(door.x + DELTA.x * CELL_PX.x, 6);
-  expect(tap.y).toBeCloseTo(door.y + DELTA.y * CELL_PX.y + (b === 'mail' ? -24 : 0), 6);
+  // 우체통은 24px 위, 축음기는 모닥불 위로 옮겨 그린다(tileFacilities.ts) — 문(걷기 목표)도 같이 옮겨진다.
+  const extra = b === 'mail' ? { x: 0, y: -24 } : b === 'gram' ? TILE_GRAM_OFFSET : { x: 0, y: 0 };
+  expect(tap.x).toBeCloseTo(door.x + DELTA.x * CELL_PX.x + extra.x, 6);
+  expect(tap.y).toBeCloseTo(door.y + DELTA.y * CELL_PX.y + extra.y, 6);
   await screen.unmount();
 });
 

@@ -15,6 +15,13 @@ export const TILE_FACILITIES: Record<string, FacilityRect> = {
   raft: { x: 207, y: 822, w: 169, h: 103 },
 };
 export const TILE_MAILBOX_Y_OFFSET = -24;
+/**
+ * 축음기를 모닥불 위(북쪽) 덤불 자리로 옮긴다(오스카 2026-12-05 「우체통이랑 겹칠 일 없게」) — 발밑이 placement.json 자리
+ * (366.5, 480)에서 (465.5, 399)로. 상자는 원래 못 걷는 덤불 칸을 덮고, 팻말은 덤불과 모닥불 사이 풀밭에 선다.
+ * placement.json 은 서버 기본 배치 템플릿(IslandLayoutTemplate gram 셀 23,46)의 기준이라 그대로 두고 우체통처럼 화면에서만
+ * 옮긴다. nav.json 도 그대로라 옛 자리 칸은 여전히 못 걷는다(서버 이동 엔진과 같은 파일이라 바꾸지 않음).
+ */
+export const TILE_GRAM_OFFSET = { x: 99, y: -81 };
 export const TILE_MAILBOX_PELICAN_RECT: FacilityRect = { x: 250, y: 456, w: 140, h: 140 };
 const tokens = componentTokens.tileFacility;
 
