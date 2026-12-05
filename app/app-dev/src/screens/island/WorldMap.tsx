@@ -200,6 +200,18 @@ const TILE_ISLAND = Platform.OS !== 'web';
 const BUNDLE_ASSETS: MapAssetSource = { kind: 'bundle' };
 // 하늘 썰매 층 zIndex — 지도 안 어떤 zIndex(소품·고양이 띠 25~55, 공사 그림 발밑 y ≤ 1024, 팻말 2001)보다 크다.
 const SLEIGH_Z = 3000;
+/**
+ * 이 세션에서 내 섬 홈이 마지막으로 보였을 때 그려져 있던 섬 테마(섬 ID → 테마 ID, 미리보기 값은 넣지 않는다). 홈이 언마운트돼도
+ * 남아, 회관에서 테마를 켜고 홈으로 돌아오면(홈이 새로 뜨거나 가려졌다 드러날 때) 이 값과 달라졌을 때 바닥 전환을 한 번 재생한다.
+ * 앱을 새로 켠 첫 진입·구경 온 섬은 기억이 없어 재생하지 않는다.
+ */
+const shownIslandThemes = new Map<string, string>();
+/** 테스트·로그아웃용 — 기억을 지운다. */
+export function forgetShownIslandThemes() {
+  shownIslandThemes.clear();
+}
+/** 홈으로 돌아온 뒤 화면 전환(App 의 라우트 페이드 160ms)이 끝나고 재생하도록 기다리는 시간. */
+export const THEME_RETURN_REPLAY_DELAY_MS = 200;
 // 방문 상인 시작점(지도 px) — 시안과 같이 홈 첫 화면 안. 여기서 가장 가까운 본섬 걷는 칸에 선다.
 const MERCHANT_START = { x: 640, y: 640 };
 // 최소 배율은 손가락으로 끄는 동안 바다를 미리 깔 범위도 정한다.
@@ -739,21 +751,53 @@ export function WorldMap({
   // 렌더)·미리보기 드나들 때·섬을 바꿀 때·모션 줄이기·절전·저사양·백그라운드·가려짐이면 바로 바꾼다.
   const canAnimateTheme =
     tileTerrain && appActive && !effectsPaused && !stillMotion && effectTier.transition;
-  const [themeView, setThemeView] = useState(() => ({
-    islandId: island.id,
-    shown: displayedThemeId,
-    previewing,
-    ground: displayedThemeId,
-    objects: displayedThemeId,
-    plan: null as ThemeTransitionPlan | null,
-    // 바닥 전환이 아틀라스를 바꿀 때마다 지형 캔버스를 새로 띄운다(옛 아틀라스를 놓고 새 것만 쥔다).
-    groundKey: 0,
-    planKey: 0,
-  }));
-  if (
-    themeView.islandId !== island.id ||
-    themeView.shown !== displayedThemeId ||
-    themeView.previewing !== previewing
+  // 내 섬 홈(구경이 아님)만 기억·돌아옴 재생을 한다.
+  const ownHome = state.serverIslands
+    ? homeFacts?.home.island.id === island.id
+    : island.id === state.islandId && !state.visitingIslandId;
+  const visibleHome = !effectsPaused;
+  // 돌아왔을 때 기억한 테마가 지금과 다르고 전환할 수 있으면 그 테마에서 시작해 잠시 뒤 재생한다.
+  const returnFrom = () => {
+    const remembered = ownHome ? shownIslandThemes.get(island.id) : undefined;
+    return remembered !== undefined &&
+      remembered !== displayedThemeId &&
+      !previewing &&
+      canAnimateTheme &&
+      planThemeTransition(remembered, displayedThemeId, dayNight === 'night', islandTerrain)
+      ? remembered
+      : null;
+  };
+  const [themeView, setThemeView] = useState(() => {
+    const from = returnFrom();
+    const start = from ?? displayedThemeId;
+    return {
+      islandId: island.id,
+      shown: start,
+      previewing,
+      ground: start,
+      objects: start,
+      plan: null as ThemeTransitionPlan | null,
+      // 바닥 전환이 아틀라스를 바꿀 때마다 지형 캔버스를 새로 띄운다(옛 아틀라스를 놓고 새 것만 쥔다).
+      groundKey: 0,
+      planKey: 0,
+      // 돌아온 직후 화면 전환이 끝나기를 기다리는 중(기억한 테마를 그린 채).
+      hold: from !== null,
+      visible: visibleHome,
+    };
+  });
+  if (themeView.visible !== visibleHome) {
+    // 가려졌던 홈이 다시 드러남 — 가려진 동안 바뀌었으면(기억과 다르면) 기억한 테마로 되돌려 놓고 잠시 뒤 재생한다.
+    const from = visibleHome && !themeView.plan ? returnFrom() : null;
+    setThemeView(
+      from
+        ? { ...themeView, visible: true, shown: from, ground: from, objects: from, hold: true }
+        : { ...themeView, visible: visibleHome },
+    );
+  } else if (
+    !themeView.hold &&
+    (themeView.islandId !== island.id ||
+      themeView.shown !== displayedThemeId ||
+      themeView.previewing !== previewing)
   ) {
     const plan =
       themeView.islandId === island.id &&
@@ -818,6 +862,28 @@ export function WorldMap({
     propsOpacity.setValue(1);
     setThemeView((v) => ({ ...v, ground: v.shown, objects: v.shown, plan: null }));
   }, [propsOpacity]);
+  // 돌아온 직후 기다림이 끝나면 위 판정이 기억한 테마 → 지금 테마 전환을 시작한다.
+  useEffect(() => {
+    if (!themeView.hold) return;
+    const timer = setTimeout(
+      () => setThemeView((v) => ({ ...v, hold: false })),
+      THEME_RETURN_REPLAY_DELAY_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [themeView.hold]);
+  // 보이는 내 섬 홈이 다 그려진 테마를 기억한다(미리보기·전환 중·기다리는 중·가려짐은 넣지 않는다).
+  useEffect(() => {
+    if (ownHome && visibleHome && !previewing && !themeView.plan && !themeView.hold)
+      shownIslandThemes.set(island.id, themeView.objects);
+  }, [
+    ownHome,
+    visibleHome,
+    previewing,
+    themeView.plan,
+    themeView.hold,
+    themeView.objects,
+    island.id,
+  ]);
   // 축음기는 모닥불 위로 옮겨 그려(TILE_GRAM_OFFSET) 고양이가 그 위쪽(뒤)으로도 지나간다 — 발밑 y 를 앞뒤 띠에 넣고 축음기
   // 그림을 고양이와 같은 월드 컨테이너에서 그 띠 zIndex 로 그린다. 테마가 없어도 그렇다. 다른 건물은 지금처럼 고양이 아래.
   const gramSorted = facilityDecorations && island.buildings.includes('gram');

@@ -48,6 +48,9 @@ jest.mock('expo-device', () => ({
 }));
 
 const { FinalIsland } = require('./WorldMap') as typeof import('./WorldMap');
+const { forgetShownIslandThemes } = require('./WorldMap') as typeof import('./WorldMap');
+// 홈이 마지막으로 그린 테마 기억(모듈 수준)은 테스트마다 비운다 — 앞 테스트의 섬이 「돌아온 홈」으로 재생되지 않게.
+beforeEach(() => forgetShownIslandThemes());
 const pack = getIslandThemePack('christmas')!;
 const STEP = pack.transition!.stepMs;
 const HIDDEN = { includeHiddenElements: true } as const;
@@ -240,4 +243,96 @@ it('다른 섬으로 바뀌면(섬 ID 가 다름) 재생하지 않는다', async
   expect(cover(screen)).toBeNull();
   expect(terrain(screen).themeAtlas).toBe(pack.home.atlas);
   await screen.unmount();
+});
+
+describe('홈으로 돌아왔을 때(회관에서 켜고 돌아옴)', () => {
+  const { THEME_RETURN_REPLAY_DELAY_MS } = require('./WorldMap') as typeof import('./WorldMap');
+
+  it('홈이 언마운트된 사이 테마가 바뀌었으면 돌아온 뒤 잠시 기다렸다가 기억한 테마 → 지금 테마로 재생한다', async () => {
+    const first = await render(island(stateWith('default')));
+    await first.unmount();
+    // 회관에서 켬(홈은 언마운트돼 있다) → 홈으로 돌아옴
+    const back = await render(island(stateWith('christmas')));
+    // 화면 전환이 끝나기 전에는 기억한 기본 섬을 그린 채 기다린다.
+    expect(cover(back)).toBeNull();
+    expect(terrain(back).themeAtlas).toBeNull();
+    expect(props(back)).toHaveLength(0);
+    await advance(THEME_RETURN_REPLAY_DELAY_MS);
+    expect(cover(back)).not.toBeNull();
+    expect(frames(back)).toEqual(pack.transition!.stages.map((s) => s.day));
+    await advance(TRANSITION_PRELOAD_MS + STEP * 2);
+    await act(async () => terrain(back).onImageReady());
+    await advance(STEP);
+    expect(cover(back)).toBeNull();
+    expect(terrain(back).themeAtlas).toBe(pack.home.atlas);
+    await back.unmount();
+    // 다 보였으니 다음에 돌아와도 같은 테마면 재생하지 않는다.
+    const again = await render(island(stateWith('christmas')));
+    await advance(THEME_RETURN_REPLAY_DELAY_MS + 50);
+    expect(cover(again)).toBeNull();
+    await again.unmount();
+  });
+
+  it('끄고 돌아와도 거꾸로 재생한다', async () => {
+    const first = await render(island(stateWith('christmas')));
+    await first.unmount();
+    const back = await render(island(stateWith('default')));
+    expect(terrain(back).themeAtlas).toBe(pack.home.atlas);
+    await advance(THEME_RETURN_REPLAY_DELAY_MS);
+    expect(frames(back)).toEqual(pack.transition!.stages.map((s) => s.day).reverse());
+    await back.unmount();
+  });
+
+  it('앱을 새로 켠 첫 진입(기억 없음)·구경 온 섬·모션 줄이기에서는 재생하지 않는다', async () => {
+    const fresh = await render(island(stateWith('christmas')));
+    await advance(THEME_RETURN_REPLAY_DELAY_MS + 50);
+    expect(cover(fresh)).toBeNull();
+    await fresh.unmount();
+
+    forgetShownIslandThemes();
+    const home = await render(island(stateWith('default')));
+    await home.unmount();
+    const reduced = await render(island(stateWith('christmas', true)));
+    await advance(THEME_RETURN_REPLAY_DELAY_MS + 50);
+    expect(cover(reduced)).toBeNull();
+    expect(terrain(reduced).themeAtlas).toBe(pack.home.atlas);
+    await reduced.unmount();
+
+    // 구경: 다른 섬은 기억하지도 재생하지도 않는다.
+    forgetShownIslandThemes();
+    const state = stateWith('default');
+    const other = state.islands.find((x) => x.id !== state.islandId)!;
+    const { WorldMap } = require('./WorldMap') as typeof import('./WorldMap');
+    const visit = await render(<WorldMap state={state} islandId={other.id} dayNight="day" />);
+    await visit.unmount();
+    other.theme = 'christmas';
+    const revisit = await render(<WorldMap state={state} islandId={other.id} dayNight="day" />);
+    await advance(THEME_RETURN_REPLAY_DELAY_MS + 50);
+    expect(cover(revisit)).toBeNull();
+    await revisit.unmount();
+  });
+
+  it('미리보기 값은 기억하지 않는다 — 미리보기만 보고 돌아오면 재생하지 않는다', async () => {
+    const state = stateWith('default');
+    const first = await render(island(state, { themePreviewId: 'christmas' }));
+    await first.unmount();
+    const back = await render(island(stateWith('default')));
+    await advance(THEME_RETURN_REPLAY_DELAY_MS + 50);
+    expect(cover(back)).toBeNull();
+    await back.unmount();
+  });
+
+  it('홈이 가려졌다(showActions=false) 드러날 때도, 가려진 사이 바뀌었으면 재생한다', async () => {
+    const screen = await render(island(stateWith('default')));
+    // 시트·안내가 홈을 덮음 → 그 사이 회관 등에서 켬
+    await screen.rerender(island(stateWith('default'), { showActions: false }));
+    await screen.rerender(island(stateWith('christmas'), { showActions: false }));
+    expect(cover(screen)).toBeNull();
+    // 다시 드러남 → 기억한 기본 섬으로 되돌려 놓고 잠시 뒤 재생
+    await screen.rerender(island(stateWith('christmas')));
+    expect(terrain(screen).themeAtlas).toBeNull();
+    await advance(THEME_RETURN_REPLAY_DELAY_MS);
+    expect(cover(screen)).not.toBeNull();
+    await screen.unmount();
+  });
 });

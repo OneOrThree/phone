@@ -45,6 +45,9 @@ jest.mock('./IslandOcean', () => {
 });
 
 const { FinalIsland } = require('./WorldMap') as typeof import('./WorldMap');
+const { forgetShownIslandThemes } = require('./WorldMap') as typeof import('./WorldMap');
+// 홈이 마지막으로 그린 테마 기억(모듈 수준)은 테스트마다 비운다 — 앞 테스트의 섬이 「돌아온 홈」으로 재생되지 않게.
+beforeEach(() => forgetShownIslandThemes());
 const pack = getIslandThemePack('christmas')!;
 // 소품·말풍선은 스크린리더에서 숨긴 장식이라 숨은 요소까지 찾는다.
 const HIDDEN = { includeHiddenElements: true } as const;
