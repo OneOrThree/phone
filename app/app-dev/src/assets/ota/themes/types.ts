@@ -49,7 +49,7 @@ export type ThemeLayout = { props: ThemePlacement[] };
 
 /**
  * 건물 겨울판. 원본(`village-world/motion/<id>/frame-N.png`·`night-frame-N.png`, 게시판·축음기·우체통은
- * `village-world/facility/<id>-{day,night}.png`)과 **같은 캔버스·같은 1x 크기**라 원본을 그리던 자리
+ * `village-world/facility/<id>-{day,night}.png`)과 **같은 비율·같은 발밑 좌표**라 원본을 그리던 자리
  * (`backgrounds/island/placement.json` rect = `TILE_FACILITIES`)에 그대로 바꿔 끼운다.
  */
 export type ThemeBuildingArt = {
@@ -155,7 +155,21 @@ export type ThemeBakedEffects = {
   snow: { image: ThemeAsset; size: number; speed: number }[];
 };
 
+export type NightBulbPatch = {
+  image: ThemeAsset;
+  /** 시설·소품 왼쪽 위 기준 지도 px. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+};
+
 export type IslandThemePack = {
+  /** 밤 기본 그림에 첫 박자가 들어 있다. 두 번째 박자에만 전구 자리에 겹치는 그림. */
+  nightLights?: {
+    buildings: Partial<Record<Building, NightBulbPatch>>;
+    props: Partial<Record<string, NightBulbPatch>>;
+  };
   /** 서버 islandThemeId 와 같은 문자열. 'default' 는 팩이 아니다(기본 섬). */
   id: string;
   /** 테마 이름·한 줄 설명 i18n 키(「섬 꾸미기」 목록·장터 화면). */

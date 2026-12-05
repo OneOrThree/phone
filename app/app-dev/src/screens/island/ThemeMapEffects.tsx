@@ -1,7 +1,7 @@
 // 홈 섬 테마 겨울 연출(단위 L) — 눈 판·하늘 썰매·눈길 발자국·전구 반짝임.
 // 배터리 원칙: 프레임마다 JS 가 깨지 않고 다시 그리지 않는다. 그림은 미리 구운 RN 이미지(baked/, scripts/build-theme-effects.py)
-// 이고 움직임은 전부 네이티브 드라이버 transform·opacity 다. JS 는 썰매 한 번 나는 데 두 번(출발·도착), 발자국은 걸음마다
-// 한 번, 그 밖엔 깨지 않는다. 앱이 백그라운드·지도가 가려짐·모션 줄이기·절전 모드면 루프를 멈추고 움직이는 효과 뷰를
+// 이고 움직임은 네이티브 transform·opacity 다. JS 는 밤 전구의 850ms 박자, 썰매의 출발·도착, 발자국을 찍을 때
+// 값을 갱신한다. 앱이 백그라운드·지도가 가려짐·모션 줄이기·절전 모드면 루프를 멈추고 움직이는 효과 뷰를
 // 떼어 낸다.
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, AppState, Easing, Image, Platform, StyleSheet, View } from 'react-native';
@@ -45,6 +45,24 @@ export function useAppActive() {
     return () => sub.remove();
   }, []);
   return active;
+}
+
+/** 밤 지도 하나당 850ms 타이머 하나. 두 박자 사이에는 값 갱신이 없고, 전환할 때 네이티브 opacity만 바꾼다. */
+export function useBulbPhase(running: boolean) {
+  const [phase] = useState(() => new Animated.Value(0, { useNativeDriver: Platform.OS !== 'web' }));
+  useEffect(() => {
+    if (!running) return;
+    let second = false;
+    const timer = setInterval(() => {
+      second = !second;
+      phase.setValue(second ? 1 : 0);
+    }, 850);
+    return () => {
+      clearInterval(timer);
+      phase.setValue(0);
+    };
+  }, [phase, running]);
+  return running ? phase : null;
 }
 
 type BatteryModule = typeof import('expo-battery');

@@ -67,7 +67,10 @@ def building_mask(pack):
         crops = [alpha(f) for f in frames] or [alpha(ASSETS / "backgrounds/island/layers/day" / layer)[y : y + h, x : x + w]]
         for dy in (0, MAIL_Y_OFFSET) if bid == "mail" else (0,):
             for a in crops:
-                assert a.shape == (h, w), (bid, a.shape)
+                density, extra = divmod(a.shape[0], h)
+                assert density >= 1 and extra == 0 and a.shape[1] == w * density, (bid, a.shape)
+                if density > 1:
+                    a = np.asarray(Image.fromarray(a).resize((w, h), Image.Resampling.LANCZOS))
                 mask[y + dy : y + dy + h, x : x + w] |= a >= VISIBLE
     return mask
 

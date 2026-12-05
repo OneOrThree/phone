@@ -10,7 +10,7 @@ import {
   FootprintLayer,
   themeEffectTier,
   THEME_EFFECT_TIERS,
-  TREE_LIGHT,
+  useBulbPhase,
 } from './ThemeMapEffects';
 
 jest.mock('@/utils/layout', () => ({
@@ -97,9 +97,8 @@ it('겨울 섬이면 눈 판(겹 3장)·밤 빛·전구 반짝임 루프를 그�
   expect(snow.props.pointerEvents).toBe('none');
   expect(snow.children).toHaveLength(pack.baked!.snow.length);
   expect(screen.queryAllByTestId('theme-glow', HIDDEN).length).toBeGreaterThan(0);
-  // 반짝임은 네이티브 루프 값(Animated 노드)으로 opacity 를 받는다.
-  const twinkle = screen.getByTestId('theme-twinkle-0', HIDDEN);
-  expect(typeof StyleSheet.flatten(twinkle.props.style).opacity).toBe('number');
+  // 완공한 회관·게시판과 트리만 같은 전구 박자를 받는다.
+  expect(screen.getAllByTestId('theme-bulb-patch', HIDDEN)).toHaveLength(3);
   expect(screen.queryByTestId('theme-sleigh')).toBeNull();
   await act(async () => jest.advanceTimersByTime(4000));
   expect(screen.getByTestId('theme-sleigh')).toBeTruthy();
@@ -146,19 +145,36 @@ it('썰매는 지도 안의 모든 것 위 — 팻말·이름표가 든 지도 �
   await screen.unmount();
 });
 
-it('트리 빛 세기는 TREE_LIGHT 한 곳에서 — 밤 트리 빛은 manifest 0.45 × baseGlowScale, 가로등은 그대로', async () => {
+it('밤 트리·처마는 전구 조각만 쓰고, 가로등은 밤 빛을 유지한다', async () => {
   const screen = await render(island());
   const glows = screen.getAllByTestId('theme-glow', HIDDEN);
-  const opacityOf = (part: string) =>
-    glows
-      .filter((g) => String(g.props.source.testUri).includes(part))
-      .map((g) => StyleSheet.flatten(g.props.style).opacity);
-  expect(opacityOf('glow-xmas-tree')).toEqual([0.45 * TREE_LIGHT.baseGlowScale]);
-  expect(new Set(opacityOf('glow-lamp-post'))).toEqual(new Set([1]));
-  // 시안(밤 전구 최대 1, 반짝임 최대 1)보다 밝지 않다.
-  expect(TREE_LIGHT.bulbs.night.min + TREE_LIGHT.bulbs.night.range).toBeLessThanOrEqual(1);
-  expect(TREE_LIGHT.sparkleMax).toBeLessThanOrEqual(1);
-  expect(TREE_LIGHT.baseGlowScale).toBeLessThanOrEqual(1);
+  expect(glows.some((g) => String(g.props.source.testUri).includes('glow-xmas-tree'))).toBe(false);
+  expect(glows.some((g) => String(g.props.source.testUri).includes('glow-lamp-post'))).toBe(true);
+  expect(screen.queryByTestId('theme-twinkle-0', HIDDEN)).toBeNull();
+  await screen.rerender(island({ dayNight: 'day' }));
+  expect(screen.queryByTestId('theme-bulb-patch', HIDDEN)).toBeNull();
+  expect(screen.getByTestId('theme-twinkle-0', HIDDEN)).toBeTruthy();
+  await screen.unmount();
+});
+
+it('홀짝 전환은 850ms마다 공용 값 하나만 바꾸고 React를 다시 렌더하지 않는다', async () => {
+  let renders = 0;
+  let clock: Animated.Value | null = null;
+  function Probe({ running }: { running: boolean }) {
+    renders++;
+    clock = useBulbPhase(running);
+    return null;
+  }
+  const screen = await render(<Probe running />);
+  const writes = jest.spyOn(clock!, 'setValue');
+  const initial = renders;
+  await act(async () => jest.advanceTimersByTime(1700));
+  expect(writes.mock.calls).toEqual([[1], [0]]);
+  expect(renders).toBe(initial);
+  await screen.rerender(<Probe running={false} />);
+  writes.mockClear();
+  await act(async () => jest.advanceTimersByTime(2550));
+  expect(writes).not.toHaveBeenCalled();
   await screen.unmount();
 });
 
@@ -167,10 +183,7 @@ it('모션 줄이기면 눈·썰매를 그리지 않고 반짝임은 고정 밝�
   expect(screen.queryByTestId('theme-snow', HIDDEN)).toBeNull();
   await act(async () => jest.advanceTimersByTime(5000));
   expect(screen.queryByTestId('theme-sleigh')).toBeNull();
-  const twinkle = screen.getByTestId('theme-twinkle-0', HIDDEN);
-  expect(StyleSheet.flatten(twinkle.props.style).opacity).toBeCloseTo(
-    TREE_LIGHT.bulbs.night.min + TREE_LIGHT.bulbs.night.range * 0.6,
-  );
+  expect(screen.queryByTestId('theme-bulb-patch', HIDDEN)).toBeNull();
   await screen.unmount();
 });
 
@@ -195,10 +208,7 @@ it('절전 모드(저전력·배터리 세이버)면 눈을 떼고 반짝임을 
   const screen = await render(island());
   await act(async () => {});
   expect(screen.queryByTestId('theme-snow', HIDDEN)).toBeNull();
-  const twinkle = screen.getByTestId('theme-twinkle-0', HIDDEN);
-  expect(StyleSheet.flatten(twinkle.props.style).opacity).toBeCloseTo(
-    TREE_LIGHT.bulbs.night.min + TREE_LIGHT.bulbs.night.range * 0.6,
-  );
+  expect(screen.queryByTestId('theme-bulb-patch', HIDDEN)).toBeNull();
   await act(async () => mockBattery.listeners.forEach((l) => l({ lowPowerMode: false })));
   expect(screen.getByTestId('theme-snow', HIDDEN)).toBeTruthy();
   await act(async () => mockBattery.listeners.forEach((l) => l({ lowPowerMode: true })));

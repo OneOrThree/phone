@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import type { Bulb, IslandThemePack, ThemeAsset, ThemePropArt } from '../types';
 import baked from './baked';
+import { nightLights } from './lights';
 import layoutFocus from './layout.focus.json';
 import layoutHome from './layout.home.json';
 import manifest from './manifest.json';
@@ -104,7 +105,8 @@ const pack: IslandThemePack = {
       require('./props/marshmallow-stick/night.png'),
     ),
   },
-  // 프레임 n = buildings/<id>/{day,night}-<n>.png(원래 건물 그림과 같은 캔버스·1x). 상점 3번은 원본처럼 0번과 같은 그림이다.
+  // 프레임 n = buildings/<id>/{day,night}-<n>.png(원래 건물과 같은 지도 좌표). 상점 3번은 원본처럼 0번과 같은 그림이다.
+  nightLights,
   buildings: {
     hall: {
       ...manifest.buildings.hall,

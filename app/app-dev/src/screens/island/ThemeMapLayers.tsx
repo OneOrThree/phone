@@ -1,10 +1,39 @@
 // 홈 섬 테마의 지도 위 RN 층 — 소품(발밑 y 로 고양이와 앞뒤를 맞춘다)과, 걷는 것의 zIndex 를 띠가 바뀔 때만 고치는 래퍼.
 // 소품은 터치를 가로채지 않고(pointerEvents none) 스크린리더에도 읽히지 않는 장식이다.
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Image, StyleSheet, View } from 'react-native';
-import type { IslandThemePack } from '@/assets/ota/themes';
+import { Animated, Image, View } from 'react-native';
+import type { IslandThemePack, NightBulbPatch } from '@/assets/ota/themes';
 import { THEME_FILL, type DepthTrack, type DepthZ } from './themeMap';
 import { TREE_LIGHT, TwinkleLights } from './ThemeMapEffects';
+
+/** 시설·트리가 이미 차지하는 층 안에서 전구 부분만 합성한다. */
+export function BulbPatch({
+  patch,
+  phase,
+  scale,
+}: {
+  patch: NightBulbPatch;
+  phase: Animated.Value;
+  scale: number;
+}) {
+  return (
+    <Animated.Image
+      testID="theme-bulb-patch"
+      accessible={false}
+      source={patch.image}
+      resizeMode="stretch"
+      fadeDuration={0}
+      style={{
+        position: 'absolute',
+        left: patch.x * scale,
+        top: patch.y * scale,
+        width: patch.w * scale,
+        height: patch.h * scale,
+        opacity: phase,
+      }}
+    />
+  );
+}
 
 /** 배치표의 소품을 그린다. 부모는 고양이와 같은 월드 컨테이너(지도 원점·배율)여야 zIndex 로 앞뒤가 섞인다. */
 export function ThemeProps({
@@ -14,6 +43,7 @@ export function ThemeProps({
   depthZ,
   running,
   twinkle,
+  bulbPhase,
 }: {
   pack: IslandThemePack;
   scale: number;
@@ -23,13 +53,15 @@ export function ThemeProps({
   running: boolean;
   /** 기기 단계가 반짝임을 허락하는지. */
   twinkle: boolean;
+  bulbPhase: Animated.Value | null;
 }) {
   const baked = pack.baked;
   return pack.home.layout.props.map((p, i) => {
     const art = pack.props[p.kind];
     if (!art) return null;
     // 밤 빛은 미리 구운 알파 빛(검정 바탕 → 알파)을 소품 상자에 그대로 얹는다 — 고양이가 앞에 서면 같이 가려진다.
-    const glow = night && p.glow && art.glow ? baked?.propGlow[p.kind] : undefined;
+    const patch = night ? pack.nightLights?.props[p.kind] : undefined;
+    const glow = !patch && night && p.glow && art.glow ? baked?.propGlow[p.kind] : undefined;
     return (
       <View
         key={`${p.kind}-${i}`}
@@ -69,7 +101,8 @@ export function ThemeProps({
             ]}
           />
         )}
-        {twinkle && baked?.twinkle && baked.twinkle.kind === p.kind && (
+        {patch && bulbPhase && <BulbPatch patch={patch} phase={bulbPhase} scale={s} />}
+        {!patch && twinkle && baked?.twinkle && baked.twinkle.kind === p.kind && (
           <TwinkleLights twinkle={baked.twinkle} night={night} running={running} />
         )}
       </View>

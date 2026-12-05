@@ -32,6 +32,7 @@ export function VillageHallMotion({
   night = false,
   themed = false,
   frameSources,
+  children,
   generation = 0,
   style,
   testID = 'village-hall-motion',
@@ -43,6 +44,7 @@ export function VillageHallMotion({
   night?: boolean;
   themed?: boolean;
   /** 섬 테마 겨울판처럼 다른 그림으로 같은 움직임을 돌릴 때(같은 캔버스·같은 프레임 수). 없으면 기본 그림. */
+  children?: React.ReactNode;
   frameSources?: { day: readonly ImageSourcePropType[]; night: readonly ImageSourcePropType[] };
   generation?: number;
   style?: ViewStyle;
@@ -75,6 +77,7 @@ export function VillageHallMotion({
           />
         ),
       )}
+      {children}
       {themed && (
         <VillageThemeTint
           sources={night ? (frameSources?.night ?? nightFrames) : (frameSources?.day ?? frames)}
