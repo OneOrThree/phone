@@ -19,8 +19,8 @@ const MAP_W = 1536;
  * 단계별 값은 이 표 한 곳에서 고친다.
  */
 export const THEME_EFFECT_TIERS = {
-  full: { snowLayers: 3, sleigh: true, footprints: true, twinkle: true },
-  low: { snowLayers: 1, sleigh: false, footprints: true, twinkle: true },
+  full: { snowLayers: 3, sleigh: true, footprints: true, twinkle: true, transition: true },
+  low: { snowLayers: 1, sleigh: false, footprints: true, twinkle: true, transition: false },
 } as const;
 export type ThemeEffectTier = keyof typeof THEME_EFFECT_TIERS;
 const LOW_MEMORY_BYTES = 3 * 1024 ** 3;

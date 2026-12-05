@@ -62,6 +62,7 @@
       }
     }
   },
+  "transition": { "stepMs": 500 },
   "effects": {
     "snowFlakeSize": 24,
     "footprintSize": 14,

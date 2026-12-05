@@ -280,6 +280,20 @@ const pack: IslandThemePack = {
   card: require('./hall/card.jpg'),
   // 빛·반짝임·눈 판(scripts/build-theme-effects.py 생성물).
   baked,
+  // 눈이 쌓여 가는 중간 단계 섬(코덱스, 기본 섬 → 1단계 → 2단계 → 겨울). PNG 를 WebP(품질 90, 알파 무손실)로만 바꿨다.
+  transition: {
+    stepMs: manifest.transition.stepMs,
+    stages: [
+      {
+        day: require('./transition/stage1-day.webp'),
+        night: require('./transition/stage1-night.webp'),
+      },
+      {
+        day: require('./transition/stage2-day.webp'),
+        night: require('./transition/stage2-night.webp'),
+      },
+    ],
+  },
 };
 
 export default pack;

@@ -8,6 +8,7 @@ import type {
   ThemePlacement,
 } from '@/assets/ota/themes';
 import { tilePath, type NavGrid } from '@/utils/nav-path';
+import { getIslandThemePack } from '@/assets/ota/themes';
 import { imageToWorld, worldToCell, worldToImage, cellCenterToWorld } from '@/utils/worldCoords';
 
 type Point = { x: number; y: number };
@@ -152,4 +153,61 @@ export function pickMerchantPath(nav: NavGrid, from: Point, random: () => number
     if (path.length > 2) return path;
   }
   return null;
+}
+
+/**
+ * 섬 테마 바닥 전환 계획 — 이 섬 홈을 보는 동안 테마 값이 바뀔 때 섬 바닥을 단계별로 바꾼다(팩 transition).
+ * 덮개(cover)는 지형 캔버스 바로 위에 섬 그림 frames 를 아래부터 차례로 0.5초씩 선형으로 겹친다.
+ * - startOpaque: 첫 그림이 지금 바닥과 같아 처음부터 덮는다(기본 섬 → 단계 없는 테마).
+ * - 첫 그림이 다 덮으면(onCovered) 지형 아틀라스를 새 테마로 바꾼다 — 덮개 밑이라 안 보이고, 두 아틀라스를 같이 안 쥔다.
+ * - endMatchesTarget: 마지막 그림이 새 바닥과 같아 새 아틀라스가 뜨면 그냥 걷는다. 아니면 덮개 전체를 흐려 새 바닥을 드러낸다.
+ * - objectsAt: 건물·소품을 바꾸는 때. 테마로 갈 땐 마지막 단계 시작(눈이 거의 다 쌓였을 때, 소품은 그 단계 동안 나타남),
+ *   기본 섬으로 갈 땐 첫 단계 끝(소품은 첫 단계 동안 사라짐).
+ * 기본 섬 ↔ 테마만 단계가 있다. 테마 → 다른 테마는 양쪽 다 덮개로 쓸 온전한 바닥 그림이 없어 null(바로 바꾼다).
+ */
+export type ThemeTransitionPlan = {
+  from: string;
+  to: string;
+  frames: readonly ThemeAsset[];
+  startOpaque: boolean;
+  endMatchesTarget: boolean;
+  objectsAt: 'covered' | 'final';
+  propsFade: 'in' | 'out';
+  stepMs: number;
+};
+export function planThemeTransition(
+  from: string | null | undefined,
+  to: string | null | undefined,
+  night: boolean,
+  defaultGround: { day: ThemeAsset; night: ThemeAsset },
+): ThemeTransitionPlan | null {
+  const a = getIslandThemePack(from),
+    b = getIslandThemePack(to);
+  if (!a === !b) return null;
+  const pack = (b ?? a)!;
+  if (!pack.transition) return null;
+  const time = night ? 'night' : 'day';
+  const forward = !!b;
+  const stages = pack.transition.stages.map((stage) => stage[time]);
+  const base = {
+    from: from ?? 'default',
+    to: to ?? 'default',
+    objectsAt: forward ? ('final' as const) : ('covered' as const),
+    propsFade: forward ? ('in' as const) : ('out' as const),
+    stepMs: pack.transition.stepMs,
+  };
+  if (stages.length)
+    return {
+      ...base,
+      frames: forward ? stages : [...stages].reverse(),
+      startOpaque: false,
+      endMatchesTarget: false,
+    };
+  // 단계가 없으면 기본 섬 그림 한 장으로 크로스페이드 한 번.
+  return {
+    ...base,
+    frames: [defaultGround[time]],
+    startOpaque: forward,
+    endMatchesTarget: !forward,
+  };
 }

@@ -1,6 +1,6 @@
 import { DestinationMarker } from './DestinationMarker';
 import { CoastalAtlas } from './CoastalAtlas';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { TileTerrainFacilities } from './TileTerrainFacilities';
 import {
@@ -238,6 +238,7 @@ export function TileTerrainCanvas({
   showFacilityOutlines = false,
   themeAtlas = null,
   onThemeAtlasFail,
+  onImageReady,
 }: {
   width: number;
   height: number;
@@ -266,6 +267,8 @@ export function TileTerrainCanvas({
    */
   themeAtlas?: { day: number; night: number } | null;
   onThemeAtlasFail?: () => void;
+  /** 지형 그림이 디코드돼 그릴 수 있게 됐을 때(그림이 바뀔 때마다) — 바닥 전환이 새 아틀라스를 기다린다. */
+  onImageReady?: () => void;
 }) {
   // Metro 는 `@2x` 를 배율 접미사로 읽어 파일명 그대로는 못 찾는다 — 기본 이름으로 부르면 tileset@2x.png(밤 tileset-night@2x.png) 변형을 고른다.
   // 스냅샷이 cache 면 파일 URI(GROMO-2233). 소스는 마운트 때 고정되고, 디코드 실패 때만 부모가 번들로 바꾼다.
@@ -301,6 +304,11 @@ export function TileTerrainCanvas({
   });
   // 실기기 게이트(디코드 해상도 4096×2048 단언)용 — 개발 빌드에서만 한 번 찍는다.
   const decoded = image ? `${image.width()}x${image.height()}` : null;
+  const readyRef = useRef(onImageReady);
+  readyRef.current = onImageReady;
+  useEffect(() => {
+    if (image) readyRef.current?.();
+  }, [image]);
   useEffect(() => {
     if (__DEV__ && decoded) console.log(`[TileTerrainCanvas] 디코드 ${decoded} (${assets.kind})`);
   }, [decoded, assets.kind]);

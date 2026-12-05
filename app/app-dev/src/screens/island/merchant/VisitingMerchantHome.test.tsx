@@ -156,8 +156,9 @@ test('안 가진 테마: 대화창 → 장터 → 받기 = claim → 외양 새�
   expect(claim.mock.invocationCallOrder[0]).toBeLessThan(read.mock.invocationCallOrder[0]);
   expect(read.mock.invocationCallOrder[0]).toBeLessThan(patch.mock.invocationCallOrder[0]);
   expect(retryHome).toHaveBeenCalledTimes(1);
-  // 지도가 새 테마를 받기 전까지 받은 테마를 대신 그리고, 상인은 owned 로 바뀐다
-  expect(lastMap?.themePreviewId).toBe(pack.id);
+  // 지도가 새 테마를 받기 전까지 받은 테마를 섬 테마로 본다(미리보기가 아니라 바닥 전환을 재생한다), 상인은 owned 로 바뀐다
+  expect(lastMap?.themeAppliedId).toBe(pack.id);
+  expect(lastMap?.themePreviewId).toBeUndefined();
   expect(lastMap?.visitingMerchant?.mode).toBe('owned');
   expect(lastMap?.visitingMerchant?.talking).toBe(true);
   expect(screen.queryByTestId('merchant-shop')).toBeNull();
@@ -213,6 +214,7 @@ test('받기 실패: 오류 알림만 띄우고 장터에 그대로 남는다', 
   await waitFor(() => expect(notify).toHaveBeenCalledTimes(1));
   expect(screen.getByTestId('merchant-shop')).toBeTruthy();
   expect(lastMap?.themePreviewId).toBeUndefined();
+  expect(lastMap?.themeAppliedId).toBeUndefined();
   expect(retryHome).not.toHaveBeenCalled();
 });
 

@@ -26,6 +26,7 @@ themes/
     effects/                    눈송이·발자국·썰매·반짝임
     hall/card.jpg               「섬 꾸미기」 목록·카드용 그림
     baked/                      미리 구운 연출 재료(생성물 — 빛 알파 정리·전구 묶음·눈 판, index.ts 포함)
+    transition/stage<n>-{day,night}.webp  켜고 끌 때 바닥 전환 중간 단계 섬(1536×1024, 알파 = 기본 홈 섬, 기본 섬 → 테마 순서)
 ```
 
 작업 원본(큰 그림·아틀라스 입력)은 앱 번들 밖 `scripts/source-art/themes/<id>/` 에 둔다.

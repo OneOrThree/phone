@@ -15,6 +15,8 @@ import { MerchantShop } from './MerchantShop';
 /** 부모가 FinalIsland 에 그대로 펼쳐 넘기는 값. 미리보기 동안만 HUD·조작을 끈다. */
 export type MerchantMapProps = {
   themePreviewId?: string;
+  /** 방금 받은 테마 — 홈 스냅샷이 새 값을 실어 올 때까지 섬 테마로 본다(미리보기와 달리 지도가 바닥 전환을 재생한다). */
+  themeAppliedId?: string;
   dayNight?: VillageDayNight;
   visitingMerchant: {
     themeId: string;
@@ -155,7 +157,7 @@ export function VisitingMerchantHome({
     ...(previewing && merchantId
       ? { themePreviewId: merchantId, dayNight: phase.time, showHud: false, showActions: false }
       : applied
-        ? { themePreviewId: applied }
+        ? { themeAppliedId: applied }
         : {}),
   };
   const modal = phase.kind === 'shop';

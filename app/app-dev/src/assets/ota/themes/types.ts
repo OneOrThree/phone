@@ -169,6 +169,17 @@ export type ThemeBulbLayout = {
   props: Partial<Record<string, BulbPatchArt>>;
 };
 
+/**
+ * 이 섬 홈을 보는 동안 섬 테마 값이 바뀔 때(받기·회관 적용·다른 주민이 바꿈) 섬 바닥이 단계별로 바뀌는 전환.
+ * stages = 기본 섬 → 이 테마 순서의 중간 단계 섬 그림(1536×1024, 알파 = 기본 홈 섬 `backgrounds/island/ocean/home-*.png`,
+ * 낮·밤). 테마 → 기본 섬은 같은 단계를 거꾸로 지난다. 0개면 기본 섬 그림과 크로스페이드 한 번.
+ * stepMs = 한 단계의 선형 크로스페이드 길이(단계 사이 멈춤 없음).
+ */
+export type ThemeTransition = {
+  stepMs: number;
+  stages: { day: ThemeAsset; night: ThemeAsset }[];
+};
+
 export type IslandThemePack = {
   /** 각 시간대의 기본 그림에 첫 박자가 들어 있다. 두 번째 박자에 전구 조각을 겹친다. */
   lights?: Partial<Record<'day' | 'night', ThemeBulbLayout>>;
@@ -199,4 +210,6 @@ export type IslandThemePack = {
   baked: ThemeBakedEffects | null;
   /** 회관 「섬 꾸미기」 목록·카드용 섬 그림(640×400 JPEG). */
   card: ThemeAsset;
+  /** 켜고 끌 때 섬 바닥 전환. null 이면 전환 없이 바로 바꾼다. */
+  transition: ThemeTransition | null;
 };

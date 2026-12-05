@@ -24,6 +24,13 @@ const pngSize = (asset: unknown) => {
   const buf = fs.readFileSync(fileOf(asset));
   return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
 };
+// PNG·WebP(VP8X — 알파가 있는 WebP 는 늘 이 머리다) 머리의 너비·높이.
+const imageSize = (asset: unknown) => {
+  const buf = fs.readFileSync(fileOf(asset));
+  if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 12, 16) === 'VP8X')
+    return { w: 1 + buf.readUIntLE(24, 3), h: 1 + buf.readUIntLE(27, 3) };
+  return pngSize(asset);
+};
 // 팩 안의 그림(require 결과) 전부 — { testUri } 객체를 모은다.
 const assetsOf = (node: unknown): unknown[] => {
   if (!node || typeof node !== 'object') return [];
@@ -63,7 +70,7 @@ describe.each(ISLAND_THEME_PACKS.map((p) => [p.id, p] as const))('%s', (_id, pac
       fs.readdirSync(d, { withFileTypes: true }).forEach((e) => {
         const p = path.join(d, e.name);
         if (e.isDirectory()) walk(p);
-        else if (/\.(png|jpe?g)$/.test(e.name)) onDisk.push(p);
+        else if (/\.(png|jpe?g|webp)$/.test(e.name)) onDisk.push(p);
       });
     walk(dir);
     // 웹 빌드는 아틀라스를 빼므로(home.atlas = null) 디스크 쪽만 남는 것은 그 두 장뿐이어야 한다.
@@ -121,6 +128,14 @@ describe.each(ISLAND_THEME_PACKS.map((p) => [p.id, p] as const))('%s', (_id, pac
 
   it('집중섬 땅은 1536×1024 다', () => {
     if (pack.focus) expect(pngSize(pack.focus.ground)).toEqual({ w: 1536, h: 1024 });
+  });
+
+  it('전환 단계 섬 그림은 1536×1024 이고 단계 길이가 양수다', () => {
+    if (!pack.transition) return;
+    expect(pack.transition.stepMs).toBeGreaterThan(0);
+    for (const stage of pack.transition.stages)
+      for (const image of [stage.day, stage.night])
+        expect(imageSize(image)).toEqual({ w: 1536, h: 1024 });
   });
 
   it('건물 겨울판은 원래 건물 자리(placement.json rect)와 같은 크기이고 프레임 수가 맞다', () => {

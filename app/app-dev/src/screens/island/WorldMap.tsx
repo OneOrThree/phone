@@ -167,9 +167,12 @@ import {
   regionAt,
   themeBuilding,
   themeBuildingFrames,
+  planThemeTransition,
   type DepthZ,
+  type ThemeTransitionPlan,
 } from './themeMap';
 import { BulbPatch, ThemeProps, YSortedAnimatedView } from './ThemeMapLayers';
+import { ThemeTransitionCover } from './ThemeTransitionCover';
 import {
   createFootprintFeed,
   FootprintLayer,
@@ -630,6 +633,7 @@ export function WorldMap({
   buildingOffsets,
   pressedFacility,
   themePreviewId,
+  themeAppliedId,
   visitingMerchant,
   effectsPaused = false,
   footprints = null,
@@ -674,6 +678,11 @@ export function WorldMap({
   pressedFacility?: string | null;
   /** 미리보기 동안 서버 값 대신 그릴 섬 테마 ID('default' 포함). undefined 면 섬의 현재 테마. */
   themePreviewId?: string;
+  /**
+   * 방금 받거나 켠 섬 테마 — 서버 홈 스냅샷이 새 값을 실어 올 때까지 섬 테마로 본다(미리보기와 달리 바닥 전환을 재생한다).
+   * undefined 면 서버·목업 값.
+   */
+  themeAppliedId?: string;
   /** 시즌 방문 상인. null/undefined 면 그리지 않는다(구경 온 사람·시즌 밖은 부모가 null 로 준다). */
   visitingMerchant?: {
     themeId: string;
@@ -705,26 +714,110 @@ export function WorldMap({
   const reduceFacilityMotion = useContext(MotionContext) || state.settings.reduceMotion;
   const ownDayNight = useVillageDayNight();
   const dayNight = dayNightProp ?? ownDayNight;
-  // 그릴 섬 테마 — 미리보기 값 > 서버 모드면 홈·구경 스냅샷의 themeId(서버 모드 displayIsland 의 theme 은 늘 'default') >
-  // 목업 섬 값. 테마 팩이 없는 ID·디코드 실패·타일 섬이 아닌 곳(낚시·웹)은 기본 섬.
+  // 겨울 연출 — 앱이 앞에 있고, 지도가 보이고, 모션 줄이기·절전 모드가 아닐 때만 루프가 돈다(멈추면 눈·썰매·발자국
+  // 뷰를 뗀다). 저사양 기기는 눈 판 1장·썰매 없음(THEME_EFFECT_TIERS).
+  const appActive = useAppActive();
+  const lowPower = useLowPowerMode();
+  const effectTier = useMemo(() => THEME_EFFECT_TIERS[themeEffectTier()], []);
+  // 상인 걷기·말풍선 흐려짐도 같은 조건으로 세운다(모션 줄이기처럼 서 있기만).
+  const stillMotion = reduceFacilityMotion || lowPower;
+  // 섬 테마 — 정해진 값(committed) = 방금 받거나 켠 값(themeAppliedId) > 서버 모드면 홈·구경 스냅샷의 themeId(서버 모드
+  // displayIsland 의 theme 은 늘 'default') > 목업 섬 값. 보이는 값(displayed) = 미리보기 > 정해진 값.
   const homeFacts = serverHome(state),
     visitFacts = serverVisit(state);
-  const islandThemeId =
-    themePreviewId ??
-    (state.serverIslands
-      ? homeFacts?.home.island.id === island.id
-        ? homeFacts.home.island.themeId
-        : visitFacts?.island.id === island.id
-          ? visitFacts.island.themeId
-          : null
-      : island.theme);
+  const baseThemeId = state.serverIslands
+    ? homeFacts?.home.island.id === island.id
+      ? homeFacts.home.island.themeId
+      : visitFacts?.island.id === island.id
+        ? visitFacts.island.themeId
+        : null
+    : island.theme;
+  const displayedThemeId = themePreviewId ?? themeAppliedId ?? baseThemeId ?? 'default';
+  const previewing = themePreviewId !== undefined;
+  // 실제로 그리는 테마 — 바닥(ground, 지형 아틀라스)과 건물·소품(objects). 평소엔 보이는 값과 같고, 바닥 전환(plan) 동안은
+  // 덮개 밑에서 단계에 맞춰 따라간다. 이 섬 홈을 보는 동안 정해진 값이 바뀔 때만 전환한다 — 섬에 들어올 때·앱을 켤 때(첫
+  // 렌더)·미리보기 드나들 때·섬을 바꿀 때·모션 줄이기·절전·저사양·백그라운드·가려짐이면 바로 바꾼다.
+  const canAnimateTheme =
+    tileTerrain && appActive && !effectsPaused && !stillMotion && effectTier.transition;
+  const [themeView, setThemeView] = useState(() => ({
+    islandId: island.id,
+    shown: displayedThemeId,
+    previewing,
+    ground: displayedThemeId,
+    objects: displayedThemeId,
+    plan: null as ThemeTransitionPlan | null,
+    // 바닥 전환이 아틀라스를 바꿀 때마다 지형 캔버스를 새로 띄운다(옛 아틀라스를 놓고 새 것만 쥔다).
+    groundKey: 0,
+    planKey: 0,
+  }));
+  if (
+    themeView.islandId !== island.id ||
+    themeView.shown !== displayedThemeId ||
+    themeView.previewing !== previewing
+  ) {
+    const plan =
+      themeView.islandId === island.id &&
+      !previewing &&
+      !themeView.previewing &&
+      !themeView.plan &&
+      canAnimateTheme
+        ? planThemeTransition(
+            themeView.shown,
+            displayedThemeId,
+            dayNight === 'night',
+            islandTerrain,
+          )
+        : null;
+    setThemeView(
+      plan
+        ? { ...themeView, shown: displayedThemeId, plan, planKey: themeView.planKey + 1 }
+        : {
+            ...themeView,
+            islandId: island.id,
+            shown: displayedThemeId,
+            previewing,
+            ground: displayedThemeId,
+            objects: displayedThemeId,
+            plan: null,
+          },
+    );
+  }
+  const themePlan = themeView.plan;
   const [failedThemeId, setFailedThemeId] = useState<string | null>(null);
-  const themePack =
-    tileTerrain && islandThemeId !== failedThemeId ? getIslandThemePack(islandThemeId) : null;
-  const onThemeAtlasFail = useCallback(
-    () => setFailedThemeId(islandThemeId ?? null),
-    [islandThemeId],
+  const packFor = (id: string) =>
+    tileTerrain && id !== failedThemeId ? getIslandThemePack(id) : null;
+  // 지형 아틀라스는 groundPack, 건물·소품·연출은 themePack.
+  const groundPack = packFor(themeView.ground);
+  const themePack = packFor(themeView.objects);
+  const groundThemeId = themeView.ground;
+  const onThemeAtlasFail = useCallback(() => setFailedThemeId(groundThemeId), [groundThemeId]);
+  // 새 아틀라스가 떴는지 — 지형 캔버스가 groundKey 로 새로 뜬 뒤 첫 그림.
+  const [readyGroundKey, setReadyGroundKey] = useState(-1);
+  const groundKey = themeView.groundKey;
+  const onTerrainReady = useCallback(() => setReadyGroundKey(groundKey), [groundKey]);
+  const propsOpacity = useRef(new Animated.Value(1)).current;
+  const onTransitionCovered = useCallback(
+    () =>
+      setThemeView((v) =>
+        v.plan
+          ? {
+              ...v,
+              ground: v.shown,
+              groundKey: v.groundKey + 1,
+              objects: v.plan.objectsAt === 'covered' ? v.shown : v.objects,
+            }
+          : v,
+      ),
+    [],
   );
+  const onTransitionFinal = useCallback(
+    () => setThemeView((v) => (v.plan ? { ...v, objects: v.shown } : v)),
+    [],
+  );
+  const onTransitionDone = useCallback(() => {
+    propsOpacity.setValue(1);
+    setThemeView((v) => ({ ...v, ground: v.shown, objects: v.shown, plan: null }));
+  }, [propsOpacity]);
   // 축음기는 모닥불 위로 옮겨 그려(TILE_GRAM_OFFSET) 고양이가 그 위쪽(뒤)으로도 지나간다 — 발밑 y 를 앞뒤 띠에 넣고 축음기
   // 그림을 고양이와 같은 월드 컨테이너에서 그 띠 zIndex 로 그린다. 테마가 없어도 그렇다. 다른 건물은 지금처럼 고양이 아래.
   const gramSorted = facilityDecorations && island.buildings.includes('gram');
@@ -734,14 +827,14 @@ export function WorldMap({
     () => makeDepthZ(themePack ? themePack.home.layout.props : [], gramSorted ? [gramFootY] : []),
     [themePack, gramSorted, gramFootY],
   );
-  // 겨울 연출 — 앱이 앞에 있고, 지도가 보이고, 모션 줄이기·절전 모드가 아닐 때만 루프가 돈다(멈추면 눈·썰매·발자국
-  // 뷰를 뗀다). 저사양 기기는 눈 판 1장·썰매 없음(THEME_EFFECT_TIERS).
-  const appActive = useAppActive();
-  const lowPower = useLowPowerMode();
-  const effectTier = useMemo(() => THEME_EFFECT_TIERS[themeEffectTier()], []);
-  // 상인 걷기·말풍선 흐려짐도 같은 조건으로 세운다(모션 줄이기처럼 서 있기만).
-  const stillMotion = reduceFacilityMotion || lowPower;
   const effectsRunning = !!themePack && appActive && !effectsPaused && !stillMotion;
+  // 눈 판은 바닥 전환 동안에도 계속 — 어느 한쪽이 눈 오는 테마면 내린다.
+  const snowPack = themePlan
+    ? ([getIslandThemePack(themePlan.to), getIslandThemePack(themePlan.from)].find(
+        (p) => !!p?.baked?.snow.length,
+      ) ?? null)
+    : themePack;
+  const snowRunning = !!snowPack && appActive && !effectsPaused && !stillMotion;
   // 겨울판이 있는 건물은 그 그림으로 원래 움직임을 돈다(프레임이 덜 왔으면 0번 정지 — themeBuildingFrames).
   const winterFrames = useMemo(() => {
     const out: Partial<Record<Building, { day: readonly number[]; night: readonly number[] }>> = {};
@@ -991,6 +1084,8 @@ export function WorldMap({
         })
       }
       {...pan.panHandlers}
+      // 바닥 전환 동안은 지도 누르기·끌기·집기를 막는다(1.5초).
+      pointerEvents={themePlan ? 'none' : undefined}
       testID={fishing ? 'fishing-world' : 'final-island-world'}
       style={{ flex: 1, backgroundColor: '#a9d9d7', overflow: 'hidden' }}
     >
@@ -1022,6 +1117,7 @@ export function WorldMap({
         )}
         {tileTerrain && (
           <TileTerrainCanvas
+            key={groundKey}
             width={L.width}
             height={L.height}
             camera={camera}
@@ -1034,8 +1130,25 @@ export function WorldMap({
             reduceMotion={reduceFacilityMotion}
             pressedFacility={pressedFacility}
             showFacilityOutlines
-            themeAtlas={themePack?.home.atlas ?? null}
+            themeAtlas={groundPack?.home.atlas ?? null}
             onThemeAtlasFail={onThemeAtlasFail}
+            onImageReady={onTerrainReady}
+          />
+        )}
+        {themePlan && (
+          // 바닥 전환 덮개 — 지형 캔버스 바로 위, 건물·소품·고양이 아래. 전환 동안 지도는 움직이지 않는다(아래 pointerEvents).
+          <ThemeTransitionCover
+            key={themeView.planKey}
+            plan={themePlan}
+            left={left}
+            top={top}
+            width={grid.w * scale}
+            height={grid.h * scale}
+            targetReady={themeView.ground === themeView.shown && readyGroundKey === groundKey}
+            propsOpacity={propsOpacity}
+            onCovered={onTransitionCovered}
+            onFinal={onTransitionFinal}
+            onDone={onTransitionDone}
           />
         )}
         {effectsRunning && effectTier.footprints && footprints && themePack?.effects.footprints && (
@@ -1413,6 +1526,7 @@ export function WorldMap({
               running={effectsRunning}
               twinkle={effectTier.twinkle}
               bulbPhase={bulbPhase}
+              opacity={themePlan ? propsOpacity : undefined}
             />
           )}
           {merchantArt && merchantNav && merchantRuntime.current && visitingMerchant && (
@@ -1462,10 +1576,10 @@ export function WorldMap({
           {actorLayers.overlay}
         </View>
       </Animated.View>
-      {effectsRunning && !!themePack?.baked?.snow.length && (
+      {snowRunning && !!snowPack?.baked?.snow.length && (
         // 눈 판은 화면에 붙은 층 — 지도 손가락 변환 밖이라 끌고 집어도 다시 그리지 않는다. 팻말·이름표 층(지도 변환 안)보다 위.
         <SnowLayers
-          snow={themePack.baked.snow}
+          snow={snowPack.baked.snow}
           layers={effectTier.snowLayers}
           base={base}
           width={L.width}
@@ -1586,6 +1700,7 @@ function FinalIslandScene({
   navDebug = false,
   autoWalk = false,
   themePreviewId,
+  themeAppliedId,
   dayNight: dayNightProp,
   visitingMerchant,
 }: {
@@ -1637,6 +1752,8 @@ function FinalIslandScene({
   autoWalk?: boolean;
   /** 미리보기 동안 서버 값 대신 그릴 섬 테마 ID('default' 포함). undefined 면 섬의 현재 테마. */
   themePreviewId?: string;
+  /** 방금 받거나 켠 섬 테마(서버 홈 재조회 전까지). 미리보기와 달리 바닥 전환을 재생한다. */
+  themeAppliedId?: string;
   /** 미리보기 동안 낮·밤 강제. undefined 면 기기 시각(useVillageDayNight). */
   dayNight?: VillageDayNight;
   /** 시즌 방문 상인. null/undefined 면 그리지 않는다(구경 중에는 부모 값과 무관하게 그리지 않는다). */
@@ -2935,6 +3052,7 @@ function FinalIslandScene({
         showMailboxMagazine={mailboxMagazine}
         dayNight={dayNight}
         themePreviewId={themePreviewId}
+        themeAppliedId={themeAppliedId}
         visitingMerchant={visiting ? null : visitingMerchant}
         // 시트·안내 뒤에 깔린 홈(showActions=false)은 연출을 멈춘다. 테마 미리보기는 보여야 하니 그대로 돈다.
         effectsPaused={!showActions && themePreviewId === undefined}

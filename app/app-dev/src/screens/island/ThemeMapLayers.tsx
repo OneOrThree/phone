@@ -44,11 +44,14 @@ export function ThemeProps({
   running,
   twinkle,
   bulbPhase,
+  opacity,
 }: {
   pack: IslandThemePack;
   scale: number;
   night: boolean;
   depthZ: DepthZ;
+  /** 바닥 전환 동안만 — 소품이 그 단계에 맞춰 나타나거나 사라지는 네이티브 드라이버 opacity. 평소엔 없다. */
+  opacity?: Animated.Value;
   /** 반짝임 루프를 돌릴지(앱이 앞·지도가 보임·모션 줄이기 아님). 멈추면 고정 박자로 서 있다. */
   running: boolean;
   /** 기기 단계가 반짝임을 허락하는지. */
@@ -62,8 +65,9 @@ export function ThemeProps({
     // 밤 빛은 미리 구운 알파 빛(검정 바탕 → 알파)을 소품 상자에 그대로 얹는다 — 고양이가 앞에 서면 같이 가려진다.
     const patch = pack.lights?.[night ? 'night' : 'day']?.props[p.kind];
     const glow = !patch && night && p.glow && art.glow ? baked?.propGlow[p.kind] : undefined;
+    const Box = opacity ? Animated.View : View;
     return (
-      <View
+      <Box
         key={`${p.kind}-${i}`}
         testID={`theme-prop-${p.kind}`}
         pointerEvents="none"
@@ -76,6 +80,7 @@ export function ThemeProps({
           width: p.w * s,
           height: p.h * s,
           zIndex: depthZ.prop(p.y),
+          ...(opacity && { opacity }),
         }}
       >
         <Image
@@ -105,7 +110,7 @@ export function ThemeProps({
         {!patch && twinkle && baked?.twinkle && baked.twinkle.kind === p.kind && (
           <TwinkleLights twinkle={baked.twinkle} night={night} running={running} />
         )}
-      </View>
+      </Box>
     );
   });
 }

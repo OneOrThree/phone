@@ -91,6 +91,16 @@ class ThemePackTest(unittest.TestCase):
                     self.assertEqual(got.shape, want.shape)
                     self.assertEqual(int((got != want).sum()), 0, "해안선(알파)이 기본 지도와 다르다")
 
+    def test_transition_stages_coastline_matches_home(self):
+        """전환 중간 단계 섬은 기본 홈 섬과 해안선(알파)이 픽셀 하나까지 같다 — 덮개로 얹어도 바다와 어긋나지 않게."""
+        for pack in packs():
+            for f in sorted((pack / "transition").glob("stage*-*.*")):
+                time = f.stem.split("-")[1]
+                with self.subTest(pack=pack.name, file=f.name):
+                    got, want = alpha(f), alpha(OCEAN / f"home-{time}.png")
+                    self.assertEqual(got.shape, want.shape)
+                    self.assertEqual(int((got != want).sum()), 0, "해안선(알파)이 기본 홈 섬과 다르다")
+
     def test_focus_coastline_matches_original(self):
         for pack in packs():
             if not (pack / "focus/day.png").exists():
