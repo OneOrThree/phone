@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
@@ -58,6 +59,18 @@ public class InternalAppearanceController {
             @RequestHeader("Idempotency-Key") UUID idempotencyKey,
             @RequestBody AppearancePatchRequest body) {
         return appearance.patchMine(userId, idempotencyKey, body.fields(), body.values());
+    }
+
+    /**
+     * 시즌 섬 테마 무료 받기 (V18) — 요청자 개인 보유로 지급하고 갱신된 개인 인벤토리를 돌려준다. 이미 가졌으면
+     * 지급 없이 성공한다. 같은 키의 재생은 receipt 를 돌려준다.
+     */
+    @PostMapping("/internal/users/{userId}/island-themes/{themeId}/claim")
+    public AppearanceCommandView<PersonalInventoryView> claimIslandTheme(
+            @PathVariable UUID userId,
+            @PathVariable String themeId,
+            @RequestHeader("Idempotency-Key") UUID idempotencyKey) {
+        return appearance.claimIslandTheme(userId, themeId, idempotencyKey);
     }
 
     /** 공동 인벤토리 — 활성 주민 전용. 공동 소유 상품 목록과 현재 공동 외양을 돌려준다. */

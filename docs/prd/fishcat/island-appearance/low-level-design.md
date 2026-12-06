@@ -166,7 +166,7 @@ A03은 GROMO-1909에서 **모든 선체 공통**으로 확정됐다 — 선체�
 |event|aggregateVersion|payload|audience|
 |---|---|---|---|
 |member.appearance.updated|user전체appearanceversion|userId,appearance:{clothes,decor,hull,position},version|표시권한이있는각섬주민|
-|island.appearance.updated|섬appearanceversion|islandThemeId,buildingThemes,version|해당섬주민|
+|island.appearance.updated|섬appearanceversion|islandThemeId,islandThemeAppliedBy,buildingThemes,version|해당섬주민|
 
 1754의 schemaVersion=1을 포함한 7필드 봉투를 사용하며 payload.version=aggregateVersion이다. 두 외양 사건의 outbox 저장·즉시 발행·재전달에도 최초 schemaVersion과 완성된 봉투를 보존한다. 개인외양은개인자산잔액/보유목록과달리주민에게
 보이는전체착용상태만전달한다.공동외양은PATCH본문의부분맵이아니라반영된전체맵이다.
@@ -182,6 +182,18 @@ Data의 두 외양 PATCH 내부 응답은 `{data:<공개 전체 외양 DTO>,even
 서버원자성은Postgrescommit까지다.서로다른디바이스의TCP전달순서까지원자라고하지않는다.앱은같은aggregate의
 더높은version만전체상태에적용한다.개인외양과섬외양의version을서로비교하지않는다.소켓재연결/앱foreground는
 GET inventory 또는해당화면snapshot을읽고버전기준을다시설치한다.
+
+## 3.1 개인 보유 섬 테마 (시즌 받기, Data V18)
+
+섬 테마는 섬 공동 보유(`owner_type=island`, 상점 구매) 말고 **산 사람 개인 보유**(`owner_type=user`)로도 둔다. 첫 테마는 크리스마스 섬(`christmas`)이다. 결제는 없고 시즌 동안 「받기」로 무료 지급한다. 상점 목록·상세·구매에는 나오지 않는다(개인 상품인데 꾸미기 카탈로그 그림이 없어 상점이 걸러 낸다).
+
+- `GET /me/inventory` 에 두 필드를 더한다. `islandThemes: string[]` 은 개인 보유 섬 테마, `seasonalIslandThemes: {themeId, claimUntil}[]` 은 지금 받을 수 있는 테마다(보유 여부와 무관하게 시즌 중이면 싣는다, 비면 받기 길이 없다).
+- `POST /me/island-themes/{themeId}/claim` — `Idempotency-Key` 필수, 본문 없음. 응답은 갱신된 `GET /me/inventory` 와 같은 모양이다. 이미 가졌으면 지급 없이 200(새 키여도 멱등). 없는 테마·섬 테마가 아닌 상품은 404 `PRODUCT_NOT_FOUND`, 섬 테마지만 지금 받을 수 없으면(시즌 밖·시즌 행 없음·섬 공동 테마) Data `THEME_NOT_CLAIMABLE` → 공개 409 `STATE_CONFLICT`(field `themeId`). 새로 지급하면 `inventory.updated`(개인) 를 낸다.
+- 시즌 종료 시각의 정본은 `seasonal_island_themes.claim_until` 한 값이다(환경변수 없음). V18 의 christmas 는 2027-01-06 00:00 KST. 시즌이 끝나도 받은 테마는 남는다.
+- `PATCH /islands/{islandId}/appearance` 의 `islandThemeId` — `default` 는 주민 누구나, 그 외는 섬 공동 보유 또는 **요청자 개인 보유**여야 한다(미보유 403). 개인 보유로 켜면 섬 외양에 `applied_by = 요청자` 를 남기고, `default`·섬 공동 테마로 바꾸면 null 이다. 같은 테마라도 켠 사람이 바뀌면 변경이다(version +1). `islandThemeId` 를 내지 않은 PATCH 는 남이 켠 개인 테마를 **켠 사람** 보유로 재검증하고 그대로 둔다.
+- 공개 `IslandAppearanceView`(PATCH 응답·공동 인벤토리 `appearance`·409 `current`)와 `island.appearance.updated` payload 에 `islandThemeAppliedBy: string|null`(사용자 ID)을 싣는다.
+- 켠 사람이 그 섬을 떠나면(스스로 나가기·강퇴·계정 탈퇴·운영 정리) 멤버십 회수 지점(`IslandMembershipTransitions`)이 같은 TX 에서 그 섬만 `default` 로 되돌리고 version 을 올려 `island.appearance.updated` 를 낸다. 그 사람이 다른 섬에 켠 테마는 그 섬에 남아 있으면 그대로다. 떠나는 경로와 공동 PATCH 는 모두 `islands` 행을 먼저 배타로 잡아 직렬화된다.
+- 섬 요약·상세의 `themeId`(홈·구경·현재 섬 화면의 `island.themeId`)는 지금 켜진 `islandThemeId` 다(외양 행이 없으면 `default`). 구경 온 사람도 같은 값을 받는다.
 
 ## 4. 검증 계획
 

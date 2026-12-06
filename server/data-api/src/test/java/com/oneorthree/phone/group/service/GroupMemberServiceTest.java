@@ -319,7 +319,7 @@ class GroupMemberServiceTest {
         assertThat(targetMember.getLeftAt()).isEqualTo(KICKED_AT);
         verify(groupMemberRepository, never()).delete(any());
         // 강퇴된 본인에게 알림 사건 1건 (GROMO-2315) — 시각은 이탈 시각과 같다.
-        verify(membershipTransitions).recordMembershipRevoked(targetMember);
+        verify(membershipTransitions).recordMembershipRevoked(targetMember, TARGET_ID);
         verify(events).publishEvent(new IslandKickedEvent(TARGET_ID, GROUP_ID, group.getName(), KICKED_AT));
         // 요청자·대상 모두 공유 락 로드여야 한다 (GROMO-1227) — 락 없는 findById 면 대상의 계정
         // 탈퇴와 직렬화되지 않아, kick() 의 full-row UPDATE 가 탈퇴의 leave 를 되덮는다(lost update).

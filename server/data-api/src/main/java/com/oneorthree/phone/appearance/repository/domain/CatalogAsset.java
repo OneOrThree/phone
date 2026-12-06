@@ -62,6 +62,13 @@ public class CatalogAsset {
     private Instant createdAt;
 
     /**
+     * 개인 보유 섬 테마인가(V18) — 산 사람이 속한 어느 섬에나 켜는 테마다. 상점에서 팔지 않고 시즌 받기로만 지급한다.
+     */
+    public boolean isPersonalIslandTheme() {
+        return KIND_ISLAND_THEME.equals(kind) && OWNER_USER.equals(ownerType);
+    }
+
+    /**
      * 불변 자산 정의 한 행 — 카탈로그 등록(운영 데이터 투입)의 유일한 생성 경로다. 조합 규칙(kind↔ownerType,
      * building_theme↔targetBuilding)은 DB CHECK 가 상주 감시한다.
      */

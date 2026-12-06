@@ -1,5 +1,6 @@
 package com.oneorthree.phone.internal.service;
 
+import com.oneorthree.phone.appearance.service.AppearanceService;
 import com.oneorthree.phone.construction.service.IslandFacilityQueryService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.oneorthree.phone.common.support.BannedWords;
@@ -108,6 +109,8 @@ public class IslandMembershipService {
     private final BannedWords bannedWords;
     private final IslandArrivalRepository arrivals;
     private final IslandPromotionRepository promotions;
+    /** 섬 요약·상세의 지금 켜진 섬 테마(V18) — 구경 온 사람도 같은 테마로 섬을 그린다. */
+    private final AppearanceService appearances;
     /** 도착 시각을 찍는 시계 (GROMO-2260) — 테스트가 {@code @MockitoBean Clock} 으로 고정한다. */
     private final Clock clock;
     private final OnboardingIslandService onboardingIslands;
@@ -347,14 +350,15 @@ public class IslandMembershipService {
             return IslandViewResponse.ofVisitor(IslandSummaries.of(
                     island, kicked, memberCount, membershipStatus,
                     latest == null ? null : latest.getId(),
-                    arrivals.existsByUserIdAndIslandId(viewerUserId, islandId)),
+                    arrivals.existsByUserIdAndIslandId(viewerUserId, islandId),
+                    appearances.islandThemeOf(islandId)),
                     facilityQueries.completedBuildings(islandId));
         }
         return IslandViewResponse.ofMember(new IslandDetailView(
                 island.getId(), island.getName(), IslandSummaries.introOf(island),
                 IslandSummaries.visibilityOf(island),
                 island.isApprovalRequired(), memberCount, island.getMaxMembers(),
-                IslandSummaries.STATUS_ACTIVE, null, null,
+                IslandSummaries.STATUS_ACTIVE, null, appearances.islandThemeOf(islandId),
                 roleOf(membership.get()), island.getVersion() == null ? 0L : island.getVersion(),
                 IslandSummaries.greetingOf(island), island.getGreeting() == null),
                 facilityQueries.completedBuildings(islandId));
@@ -382,12 +386,13 @@ public class IslandMembershipService {
         Map<UUID, Integer> counts = memberCountsOf(ids);
         Map<UUID, JoinRequestRef> latest = latestRequests(userId, ids);
         Set<UUID> arrived = arrivedAmong(userId, ids);
+        Map<UUID, String> themes = appearances.islandThemesOf(ids);
         List<IslandSummaryView> items = islands.stream()
                 // 활성 소속 섬이라 강퇴 이력이 없다.
                 .map(island -> IslandSummaries.of(island, false, counts.getOrDefault(island.getId(), 0),
                         IslandSummaries.STATUS_ACTIVE,
                         latest.containsKey(island.getId()) ? latest.get(island.getId()).getRequestId() : null,
-                        arrived.contains(island.getId())))
+                        arrived.contains(island.getId()), themes.get(island.getId())))
                 .toList();
         UUID current = liveCurrentIsland(userId);
         // 「현재 섬이 있으면 상실 사유는 없다」 — V84 의 CHECK 와 같은 불변이라 사유를 읽지도 않는다.
@@ -524,6 +529,7 @@ public class IslandMembershipService {
         Set<UUID> arrived = arrivedAmong(userId, orderedIds);
         // 강퇴된 섬도 후보다(GROMO-2315) — 그 섬은 이 사람에게 승인제로 보인다. 섬마다 묻지 않고 한 번에 읽는다.
         Set<UUID> kicked = new HashSet<>(groupMemberRepository.findKickedGroupIdsByUserId(userId));
+        Map<UUID, String> themes = appearances.islandThemesOf(orderedIds);
         List<IslandSummaryView> items = new ArrayList<>(orderedIds.size());
         for (UUID id : orderedIds) {
             Group island = byId.get(id);
@@ -531,7 +537,7 @@ public class IslandMembershipService {
                 JoinRequestRef ref = latest.get(id);
                 items.add(IslandSummaries.of(island, kicked.contains(id), counts.getOrDefault(id, 0),
                         IslandSummaries.statusOf(mine.contains(id), ref),
-                        ref == null ? null : ref.getRequestId(), arrived.contains(id)));
+                        ref == null ? null : ref.getRequestId(), arrived.contains(id), themes.get(id)));
             }
         }
         return items;

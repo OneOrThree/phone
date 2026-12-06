@@ -44,7 +44,8 @@ class VisitScreenContractTest extends ScreenContractTestBase {
 
     @Test
     void ownPendingRequestIsReadAfterThePublicSummary() throws Exception {
-        DATA.on(DATA_ISLAND, request -> ok(visitor(REQUEST)));
+        // 구경 온 사람도 지금 켜진 섬 테마를 받는다(Data V18) — 루돌프는 앱이 숨기지만 겨울 섬은 보인다.
+        DATA.on(DATA_ISLAND, request -> ok(visitor(REQUEST).replace("\"themeId\":null", "\"themeId\":\"xmas\"")));
         DATA.on(DATA_MEMBERS, request -> ok(MEMBERS));
         DATA.on(DATA_FOCUS_TODAY, request -> ok(FOCUS_TODAY));
         DATA.on(DATA_REQUEST, request -> ok(requestView(ISLAND)));
@@ -52,6 +53,7 @@ class VisitScreenContractTest extends ScreenContractTestBase {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.data.island.id").value(ISLAND.toString()))
+                .andExpect(jsonPath("$.data.island.themeId").value("xmas"))
                 .andExpect(jsonPath("$.data.members.items[0].name").value("방장"))
                 .andExpect(jsonPath("$.data.members.items[0].role").value("host"))
                 .andExpect(jsonPath("$.data.members.items[0].appearance.clothes").value("scarf"))
@@ -99,7 +101,7 @@ class VisitScreenContractTest extends ScreenContractTestBase {
     void residentStillGetsOnlyThePublicSummaryProjection() throws Exception {
         String detail = "{\"id\":\"" + ISLAND + "\",\"name\":\"모래섬\",\"intro\":\"\",\"visibility\":\"public\","
                 + "\"approvalRequired\":false,\"memberCount\":1,\"maxMembers\":15,\"membershipStatus\":\"active\","
-                + "\"growthStage\":null,\"themeId\":null,\"role\":\"host\",\"version\":3,"
+                + "\"growthStage\":null,\"themeId\":\"xmas\",\"role\":\"host\",\"version\":3,"
                 + "\"greeting\":\"함께 집중해요 🐟\",\"greetingIsDefault\":false}";
         DATA.on(DATA_ISLAND, request -> ok("{\"scope\":\"member\",\"visitor\":null,\"member\":" + detail + "}"));
         DATA.on(DATA_MEMBERS, request -> ok(MEMBERS));
@@ -112,6 +114,8 @@ class VisitScreenContractTest extends ScreenContractTestBase {
                 // 인사말은 방문자에게도 보이는 공개 필드라 요약으로 좁혀도 따라간다(GROMO-2262).
                 .andExpect(jsonPath("$.data.island.greeting").value("함께 집중해요 🐟"))
                 .andExpect(jsonPath("$.data.island.greetingIsDefault").value(false))
+                // 섬 테마도 공개 요약 필드라 주민 상세를 요약으로 좁혀도 따라간다(Data V18).
+                .andExpect(jsonPath("$.data.island.themeId").value("xmas"))
                 .andExpect(jsonPath("$.data.joinRequestAvailability").value("none"));
         assertThat(DATA.hits(DATA_REQUEST)).isZero();
     }
