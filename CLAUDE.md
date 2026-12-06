@@ -59,11 +59,11 @@ Write commit messages, PR text, code comments and docs in Korean. Keep code iden
 
 The canon is [docs/conventions/git-pr-conventions.md](docs/conventions/git-pr-conventions.md). When this summary and the canon disagree, the canon wins.
 
-- Create the branch before the first edit: `<area><type>/GROMO-####-<slug>`. `b` = `server/**`, `a` = `app/**`, `doc/` = `docs/**` only, no prefix for cross-cutting work (`.github/`, `.claude/`, `backoffice/`, `smoke/`, `assets-cdn/`). The settings hook pushes a new branch when you create it.
-- Title commits and PRs `[TYPE] GROMO-#### 한 줄 요약`, with TYPE one of `FEAT`, `FIX`, `CHORE`, `REFACTOR`. Write the body with the eight sections of `.github/pull_request_template.md`.
+- Create the branch before the first edit: `<area><type>/<slug>`. A Jira ticket is optional; when one exists you may put its key before the slug (`afix/GROMO-1637-focus-shield`). `b` = `server/**`, `a` = `app/**`, `doc/` = `docs/**` only, no prefix for cross-cutting work (`.github/`, `.claude/`, `backoffice/`, `smoke/`, `assets-cdn/`). The settings hook pushes a new branch when you create it.
+- Title commits and PRs `[TYPE] 한 줄 요약`, with TYPE one of `FEAT`, `FIX`, `CHORE`, `REFACTOR`. When the PR implements a ticket, put its key right after the TYPE (`[FIX] GROMO-1637 …`). Write the body with the sections of `.github/pull_request_template.md`; `## Jira` only when there is a ticket.
 - Get approval for each `git add`, `git commit` and `git push` through the permission prompt.
-- After you open a PR, post one `@claude` review request with 3–5 points for this PR. Never write `@claude` in later replies.
-- Merge only when the four merge conditions hold on the same commit. A person merges unless the owner delegated merging for the batch.
+- Review bots (`@claude`, codex) were removed on 2026-12-07; do not call them on a PR.
+- Merge only when the three merge conditions hold on the same commit. A person merges unless the owner delegated merging for the batch.
 - A same-repository `main` → `release` promotion follows [AGENTS.md](AGENTS.md) 「main → release 운영 승격」.
 
 Hooks in `.claude/settings.json` enforce part of this:
@@ -75,7 +75,7 @@ Hooks in `.claude/settings.json` enforce part of this:
 
 ## Jira
 
-The canon is [docs/conventions/jira-conventions.md](docs/conventions/jira-conventions.md) (classification, field ids) and [docs/conventions/jira-ticket-template.md](docs/conventions/jira-ticket-template.md) (body, creation gate).
+Tickets are optional: branches, commits and PRs do not need one. When you do create a ticket, the canon is [docs/conventions/jira-conventions.md](docs/conventions/jira-conventions.md) (classification, field ids) and [docs/conventions/jira-ticket-template.md](docs/conventions/jira-ticket-template.md) (body, creation gate).
 
 - Give each task exactly one `도메인`. Epics take none.
 - Create tickets with `/jira-assign` (one ticket) or `/jira-sync` (a whole PRD). Search for duplicates first.

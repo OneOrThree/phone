@@ -53,7 +53,6 @@
 | 공통 | [migration-immutable.yml](../../.github/workflows/migration-immutable.yml) | 적용된 마이그레이션 불변 | release 대상이 아닌 모든 PR. 통합 브랜치에 들어간 Flyway 파일의 수정·삭제·개명을 막는다. `db-tools` 잡(DB 전환 도구 검사)이 `server/data-api/docs/db/test-*.py` 4종을 돌린다(`test-backoffice-bridge-integration.py`는 Docker를 쓴다) |
 | 웹 | [metaverse-web-ci.yml](../../.github/workflows/metaverse-web-ci.yml) | Cattus 3D Web CI | 3D 웹과 공유 토큰 변경의 main PR·push 검사. localhost Worker만 실행하며 배포하지 않는다 |
 | 공통 | [agent-harness.yml](../../.github/workflows/agent-harness.yml) | Agent Harness | 모든 PR과 main push(경로 필터 없음). 에이전트 설정·게이트 자체 검사, 하네스 문서의 링크·경로·워크플로 언급, 이 지도에 활성 워크플로가 모두 있는지, 스킬 머리말, 루트 `CLAUDE.md` 12KB 상한, 용어집 금지어, `.claude/skills/*/scripts`의 `test_*.py` |
-| 공통 | [claude-review.yml](../../.github/workflows/claude-review.yml) | Claude PR Review | PR 댓글의 `@claude`. Claude PR 리뷰. 리뷰 줄 댓글 트리거는 잡 조건 때문에 늘 건너뛴다 |
 | 공통 | [smoke-check.yml](../../.github/workflows/smoke-check.yml) | Smoke Checks | `smoke/server/**` 변경 PR(main·release). 스모크 케이스 오프라인 검사 |
 | 공통 | [api-dog-generate.yml](../../.github/workflows/api-dog-generate.yml) | Generate OpenAPI Docs | Data·Business Java·`build.gradle` 변경 PR, main·release·`bfeat/`·`bfix/`·`brefactor/` push, 수동. OpenAPI 생성. push에서만 gh-pages 게시·Apidog 반영·Slack 알림 |
 | 공통 | [api-docs-cleanup.yml](../../.github/workflows/api-docs-cleanup.yml) | Cleanup Feature Docs | 브랜치 삭제. 지운 `bfeat/`·`bfix/`·`brefactor/`·`feat/` 브랜치의 OpenAPI 문서를 gh-pages에서 지운다 |
@@ -115,11 +114,12 @@
 
 ### 2-3 GitHub에 등록됐지만 파일이 없는 워크플로
 
-2026-11-02 GitHub 워크플로 목록 조회 기준이다. main에는 세 파일이 없다.
+2026-11-02 GitHub 워크플로 목록 조회 기준이다(마지막 항목만 2026-12-07). main에는 아래 파일이 없다.
 
 - `codex-review.yml`: PR #80(07-01, 머지 안 됨)에서 등록됐다. Codex 리뷰는 지금 `chatgpt-codex-connector` 앱이 붙인다.
 - `generate-api-docs.yml`: 05-16~05-26 `feat/mvp-core` 브랜치에서 돌았다. 표시 이름이 `api-dog-generate.yml`과 같다.
 - `link-handoff-ci.yml`: PR #736(09-11, 머지 안 됨)에서 등록됐다. `link/` 폴더는 없다.
+- `claude-review.yml`(Claude PR Review): 2026-12-07 리뷰 봇을 없애며 파일을 지웠다.
 
 ## 3. 환경
 
