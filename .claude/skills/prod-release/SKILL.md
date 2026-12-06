@@ -31,8 +31,8 @@ disable-model-invocation: true
 
 ## 2. 승격 PR
 
-1. 같은 저장소의 head `main` → base `release` 로 연다. 제목은 최근 승격 PR 과 같은 형식이다: `[CHORE] 최신 main을 prod-v2 운영 배포 대상으로 승격`(티켓이 있으면 `[CHORE]` 뒤에 키). 라벨은 정본 git-pr-conventions 「메타데이터」 절을 따른다(최근 승격 PR: `workflow`·`release:patch`). `@claude` 리뷰는 요청하지 않는다.
-2. codex 가 AGENTS.md 규칙대로 「운영 승격 변경 요약」 댓글 하나를 단다. 그 댓글의 기준 SHA 가 지금 head 와 같은지 본다.
+1. 같은 저장소의 head `main` → base `release` 로 연다. 제목 형식: `[CHORE] 최신 main을 prod-v2 운영 배포 대상으로 승격`(티켓이 있으면 `[CHORE]` 뒤에 키). 라벨은 정본 git-pr-conventions 「메타데이터」 절을 따른다(최근 승격 PR: `workflow`·`release:patch`). 
+2. AGENTS.md 「main → release 운영 승격」 규칙대로 「운영 승격 변경 요약」 댓글 하나를 직접 단다. 기준 SHA 는 지금 head 다. 리뷰 봇은 없다(2026-12-07 제거).
 3. 사람이 GitHub 에서 **Create a merge commit** 으로 머지한다(CLI 는 `gh pr merge <번호> --merge`). release 보호 때문에 해결 안 된 대화가 하나라도 있으면 머지되지 않는다.
 
 완료 조건: `gh pr view <번호> --json state,mergeCommit` 이 `MERGED` 와 merge 커밋을 보인다.

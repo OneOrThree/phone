@@ -60,10 +60,10 @@ Write commit messages, PR text, code comments and docs in Korean. Keep code iden
 The canon is [docs/conventions/git-pr-conventions.md](docs/conventions/git-pr-conventions.md). When this summary and the canon disagree, the canon wins.
 
 - Create the branch before the first edit: `<area><type>/<slug>`. A Jira ticket is optional; when one exists you may put its key before the slug (`afix/GROMO-1637-focus-shield`). `b` = `server/**`, `a` = `app/**`, `doc/` = `docs/**` only, no prefix for cross-cutting work (`.github/`, `.claude/`, `backoffice/`, `smoke/`, `assets-cdn/`). The settings hook pushes a new branch when you create it.
-- Title commits and PRs `[TYPE] 한 줄 요약`, with TYPE one of `FEAT`, `FIX`, `CHORE`, `REFACTOR`. A ticket key after the TYPE is optional (`[FIX] GROMO-1637 …`). Write the body with the sections of `.github/pull_request_template.md`; `## Jira` only when there is a ticket.
+- Title commits and PRs `[TYPE] 한 줄 요약`, with TYPE one of `FEAT`, `FIX`, `CHORE`, `REFACTOR`. When the PR implements a ticket, put its key right after the TYPE (`[FIX] GROMO-1637 …`). Write the body with the sections of `.github/pull_request_template.md`; `## Jira` only when there is a ticket.
 - Get approval for each `git add`, `git commit` and `git push` through the permission prompt.
-- After you open a PR, post one `@claude` review request with 3–5 points for this PR. Never write `@claude` in later replies.
-- Merge only when the four merge conditions hold on the same commit. A person merges unless the owner delegated merging for the batch.
+- Review bots (`@claude`, codex) were removed on 2026-12-07; do not call them on a PR.
+- Merge only when the three merge conditions hold on the same commit. A person merges unless the owner delegated merging for the batch.
 - A same-repository `main` → `release` promotion follows [AGENTS.md](AGENTS.md) 「main → release 운영 승격」.
 
 Hooks in `.claude/settings.json` enforce part of this:
