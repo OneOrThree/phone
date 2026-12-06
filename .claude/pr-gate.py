@@ -3,7 +3,7 @@
 
 담당자(`@me` 만) · 라벨(제목 TYPE 과 대응, 정확히 1개 — CHORE 만 없음 허용) · `--draft` · `--fill`/`--web`
 (제목·본문을 명시해야 검사가 된다) · `--reviewer` · 제목 형식 · 세션 링크 · 구현 티켓 외의 전체 키를
-PR 이 열리기 전에 막는다. 사용자 확인창은 뜨지 않는다 — 위반 목록이 Claude 에게 돌아가고 고쳐서 다시 연다.
+PR 이 열리기 전에 막는다. 티켓 키는 선택이다 — 제목에 키가 없으면 본문 키 검사도 건너뛴다. 사용자 확인창은 뜨지 않는다 — 위반 목록이 Claude 에게 돌아가고 고쳐서 다시 연다.
 규칙을 지킨 명령은 무출력으로 통과한다. 변수·서브셸(`$VAR`·`$(…)`·백틱)이 든 값은 검사를 건너뛴다(문서가 최후 방어).
 `gh pr create` 인데 따옴표가 안 맞아 파싱이 안 되는 명령과 `$'…'`(ANSI-C 인용)가 든 명령은 게이트가 읽을 수 없으므로 거부한다 — 통과가 아니다.
 `gh pr create` 가 아닌 명령은 `$'…'` 가 있어도 검사 대상이 아니다.
@@ -20,7 +20,8 @@ import re
 import shlex
 import sys
 
-TITLE_RE = re.compile(r"^\[(FEAT|FIX|CHORE|REFACTOR)\] GROMO-(\d+) \S")
+# 티켓 키는 없어도 된다(2026-12-07). 있으면 `[TYPE] GROMO-#### 요약` — 키는 TYPE 바로 뒤 하나만.
+TITLE_RE = re.compile(r"^\[(FEAT|FIX|CHORE|REFACTOR)\] (?:GROMO-(\d+) )?(?!GROMO-\d)\S")
 # 제목 TYPE → 허용 라벨. CHORE 는 내용으로 택1이며 어느 것도 맞지 않으면 없음(빈 라벨) 허용.
 TYPE_LABELS = {
     "FEAT": {"enhancement"},
@@ -200,11 +201,11 @@ def _check_one(args, subst, cwd):
     title_key = None
     titles = _vals(args, "--title", "-t")
     if not titles:
-        reasons.append("`--title` 이 없다 — 대화식 입력은 게이트가 검사할 수 없다. `[TYPE] GROMO-#### 요약` 으로 명시")
+        reasons.append("`--title` 이 없다 — 대화식 입력은 게이트가 검사할 수 없다. `[TYPE] 요약` 으로 명시")
     elif not unknown(titles[0]):
         m = TITLE_RE.match(titles[0])
         if not m:
-            reasons.append("제목 형식: `[FEAT|FIX|CHORE|REFACTOR] GROMO-#### 한 줄 요약` "
+            reasons.append("제목 형식: `[FEAT|FIX|CHORE|REFACTOR] 한 줄 요약` (티켓이 있으면 `[TYPE] GROMO-#### 한 줄 요약`) "
                            f"— 지금 「{titles[0]}」 ([DOC]·[GROMO-####] 대체 표기 금지)")
         else:
             title_type, title_key = m.group(1), m.group(2)
@@ -286,6 +287,11 @@ _OK = ("gh pr create --assignee @me --label workflow "
 _FIXTURES = [
     ("통과", _OK, []),
     ("통과 — CHORE 무라벨", _OK.replace("--label workflow ", ""), []),
+    ("통과 — 티켓 없음", _OK.replace("[CHORE] GROMO-1885 컨벤션 정본화", "[CHORE] 컨벤션 정본화")
+     .replace("## Jira\n- [GROMO-1885](x)\n", ""), []),
+    ("통과 — 티켓 없음 + 본문에 참조 키", _OK.replace("[CHORE] GROMO-1885 컨벤션 정본화", "[CHORE] 컨벤션 정본화")
+     .replace("티켓 455 참고", "GROMO-455 참고"), []),
+    ("키 두 개", _OK.replace("[CHORE] GROMO-1885", "[CHORE] GROMO-1885 GROMO-1886"), ["제목 형식"]),
     ("통과 — FEAT+enhancement", _OK.replace("--label workflow", "--label enhancement").replace("[CHORE]", "[FEAT]"), []),
     ("무관한 명령", "ls -la && gh pr view 12", None),
     ("draft", _OK + " --draft", ["--draft"]),

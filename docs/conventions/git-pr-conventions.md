@@ -7,17 +7,19 @@
 ## 1. 브랜치
 
 ```
-<area><type>/GROMO-####-<kebab-slug>
+<area><type>/<kebab-slug>
 ```
+
+지라 티켓은 없어도 된다(2026-12-07). 티켓이 있으면 슬러그 앞에 키를 붙여도 된다: `afix/GROMO-1637-focus-shield`.
 
 | `<area>` | 범위 | 예 |
 | --- | --- | --- |
-| `b` | `server/**` 전체 — data-api · realtime · business-api · notification | `bfeat/GROMO-1762-chat-auth` |
-| `a` | `app/**` | `afix/GROMO-1637-focus-shield` |
-| (없음) | 횡단 — `.github/` · `.claude/` · `backoffice/` · `smoke/` · `assets-cdn/` · 루트 스크립트 · 여러 영역 동시 | `chore/GROMO-1885-conventions-and-gates` |
-| `doc/` | `docs/**` 만 | `doc/GROMO-1740-readme-overhaul` (신규 PRD 는 `doc/prd-<기능>`, 수정은 `doc/fix-prd-<기능>`) |
+| `b` | `server/**` 전체 — data-api · realtime · business-api · notification | `bfeat/chat-auth` |
+| `a` | `app/**` | `afix/focus-shield` |
+| (없음) | 횡단 — `.github/` · `.claude/` · `backoffice/` · `smoke/` · `assets-cdn/` · 루트 스크립트 · 여러 영역 동시 | `chore/conventions-and-gates` |
+| `doc/` | `docs/**` 만 | `doc/readme-overhaul` (신규 PRD 는 `doc/prd-<기능>`, 수정은 `doc/fix-prd-<기능>`) |
 
-`<type>` ∈ `feat` · `fix` · `refactor` · `chore`. 슬러그는 영문 kebab-case, 티켓 키는 대문자.
+`<type>` ∈ `feat` · `fix` · `refactor` · `chore`. 슬러그는 영문 kebab-case, 티켓 키를 붙이면 대문자.
 
 - **코딩 전에 브랜치를 만든다.** `main` 에서 편집하지 않는다. `main` 은 통합 브랜치, `release` 는 배포 브랜치다.
 - 새 브랜치는 **만드는 즉시 origin 에 push** 한다 (Claude Code 는 `.claude/settings.json` 훅이 자동으로 한다. 안 됐으면 `git push -u origin <branch>`).
@@ -28,20 +30,21 @@
 ## 2. 커밋 · PR 제목
 
 ```
-[TYPE] GROMO-#### 한 줄 요약
+[TYPE] 한 줄 요약
+[TYPE] GROMO-#### 한 줄 요약   ← 티켓이 있을 때
 ```
 
-- `TYPE` ∈ `FEAT` · `FIX` · `CHORE` · `REFACTOR` — **4종 고정**. `[DOC]`, `[GROMO-####]`, `[GROMO-1/GROMO-2]` 같은 대체 표기는 쓰지 않는다. 문서 PR 은 `[CHORE]`.
-- 스쿼시 머지라 **PR 제목이 곧 main 커밋 메시지**다. 잡일도 티켓 키가 필요하다 — 없으면 티켓부터 만든다 (`jira-ticket-template.md`).
+- `TYPE` ∈ `FEAT` · `FIX` · `CHORE` · `REFACTOR` — **4종 고정**. `[DOC]`, `[GROMO-####]`, `[GROMO-1/GROMO-2]` 같은 대체 표기는 쓰지 않는다. 티켓 키는 `[TYPE]` 뒤에 한 칸 띄워 하나만 쓴다. 문서 PR 은 `[CHORE]`.
+- 스쿼시 머지라 **PR 제목이 곧 main 커밋 메시지**다. 티켓은 없어도 된다 — 티켓을 만들려고 작업을 멈추지 않는다.
 - 한국어로 쓴다. 본문은 「무엇」보다 **「왜」**, 특히 판단이 갈렸던 지점.
 
 ## 3. PR 본문
 
-`.github/pull_request_template.md` 의 섹션 8개를 **이름 그대로** 쓴다:
+`.github/pull_request_template.md` 의 섹션을 **이름 그대로** 쓴다:
 
 | 섹션 | 언제 |
 | --- | --- |
-| `## Jira` | 항상 — `- [GROMO-####](https://romance.atlassian.net/browse/GROMO-####)` |
+| `## Jira` | 티켓이 있을 때만 (없으면 삭제) — `- [GROMO-####](https://romance.atlassian.net/browse/GROMO-####)` |
 | `## 변경 유형` | 항상 — FEAT / FIX / CHORE / REFACTOR |
 | `## Summary` | 항상 — 무엇을 왜, 2~3줄 |
 | `## 커밋 목록` | 항상 — `git log origin/main..HEAD --oneline` |
@@ -55,7 +58,7 @@
 
 ## 4. 티켓 참조
 
-Jira 연동은 `GROMO-####` **전체 키**를 보고 PR 이력을 그 티켓에 붙인다. 그래서:
+티켓이 없는 PR 은 이 절을 건너뛴다. Jira 연동은 `GROMO-####` **전체 키**를 보고 PR 이력을 그 티켓에 붙인다. 그래서:
 
 - 이 PR 이 **구현하는 티켓 하나만** 전체 키로 쓴다 (제목 + `## Jira`).
 - 관련·참조 티켓은 **번호만** 쓴다 — 「티켓 455 에서 결정」. 전체 키를 쓰면 그 티켓에 엉뚱한 PR 이 붙는다.
@@ -83,7 +86,7 @@ Jira 연동은 `GROMO-####` **전체 키**를 보고 PR 이력을 그 티켓에 
 한 줄로:
 
 ```bash
-gh pr create --assignee @me --label <라벨> --title "[TYPE] GROMO-#### 요약" --body-file body.md
+gh pr create --assignee @me --label <라벨> --title "[TYPE] 요약" --body-file body.md
 ```
 
 Claude Code 에서는 `.claude/pr-gate.py` 훅이 위 규칙을 어긴 `gh pr create` 를 거부한다 (사유를 돌려주고, 사용자 확인창은 뜨지 않는다). 담당자는 `@me` 그대로만, 라벨은 TYPE 과의 대응까지 검사하며, `--fill`·`--web`·`--body-file -`(제목·본문을 파일로 명시해야 검사가 된다)과 `--reviewer` 도 거부한다. 변수·서브셸이 든 값은 검사를 건너뛰지만, 따옴표가 깨진 명령과 `$'…'` 인용은 읽을 수 없으므로 거부한다.
@@ -126,7 +129,7 @@ Flyway 마이그레이션 번호 순서 = 머지 순서다 (`out-of-order` 꺼�
 - `git add` · `commit` · `push` 는 **행동마다** 사용자 승인. 승인은 **하네스 권한 프롬프트**로 받는다 — 채팅에서 「커밋할까요?」 하고 묻지 않는다. 한 번의 승인은 다음 행동으로 이어지지 않는다.
 - 예외: 새 브랜치의 **초기 push** 는 브랜치 생성의 일부다 (§1).
 - `main` · `release` 에 직접 커밋·push 하지 않는다. force push 는 쓰지 않는다.
-- **서버 티켓은 `app/` 을 건드리지 않는다** (반대도 같다). 착수 전 `git diff --name-only origin/main | cut -d/ -f1 | sort -u` 로 최상위 경로를 확인한다.
+- **서버 작업은 `app/` 을 건드리지 않는다** (반대도 같다). 착수 전 `git diff --name-only origin/main | cut -d/ -f1 | sort -u` 로 최상위 경로를 확인한다.
 - 리뷰 계수는 `gh api --paginate` 로 센다 — 30건 초과가 조용히 잘린다.
 
 ## 관련 문서

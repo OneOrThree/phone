@@ -15,7 +15,7 @@ Steps:
    기존 DB를 V0로 전환·복구하는 요청이면 이 스캐폴드 대신
    `server/data-api/docs/db/README.md`의 검증·백업·명시적 전환 절차를 따른다.
 2. Read the 1–2 most recent migrations and match their exact style: a Korean header
-   comment (`-- GROMO-####: 무엇을 왜 바꾸는지`) followed by plain forward DDL.
+   comment (`-- 무엇을 왜 바꾸는지`, with `GROMO-####: ` in front only when there is a ticket) followed by plain forward DDL.
 3. Guardrails (all required):
    - **Never edit an already-applied/pushed migration** — Flyway checksums every
      file; fix mistakes with a new `V<N+2>` migration instead.

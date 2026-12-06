@@ -100,7 +100,7 @@ smoke/                      ← 레포 phone. 플랫폼별 폴더. GitHub 없이
   - 검사 대상은 실행 시점에 배포된 dev 버전이다. 선행 배포 완료 후 실행 잠금을 얻기 전에 다음 병합의 배포가 완료될 수 있으므로, 특정 커밋만 격리해 검증하는 결과는 아니다. Data·Realtime의 현재 deploy 조건은 main push이며 정상 CI에서 배포를 선택적으로 생략하지 않는다.
   - `report`: TC 누락·FAIL·SKIP·정리 실패·배포 선행 실패는 비정상 exit으로 판정한다. summary와 TSV를 남기고 workflow 상태로 배지를 표시한다.
 - DB 준비와 API 시나리오는 같은 내부 러너에서 수행한다. 토큰은 잡 output/artifact로 전달하지 않는다. 전용 게스트·섬만 준비하며 앱의 게스트 제한·전역 상품 정책은 변경하지 않는다.
-- 브랜치 `chore/GROMO-####-dev-smoke`, PR `[CHORE]` + `workflow` 라벨.
+- 브랜치 `chore/dev-smoke`, PR `[CHORE]` + `workflow` 라벨.
 
 ---
 

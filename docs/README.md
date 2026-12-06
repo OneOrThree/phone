@@ -85,7 +85,7 @@ Git·PR 은 `git-pr-conventions.md`, 지라는 `jira-conventions.md`(분류) + `
 
 - 신규 문서: `doc/prd-<기능이름>` (예: `doc/prd-island-quests`)
 - 기존 문서 수정: `doc/fix-prd-<기능이름>` (예: `doc/fix-prd-island-quests`)
-- PR 제목은 `[CHORE] GROMO-#### 요약`, 라벨 `documentation`
+- PR 제목은 `[CHORE] 요약`(티켓이 있으면 `[CHORE] GROMO-#### 요약`), 라벨 `documentation`
 
 ## 엔지니어링 개선 기록
 
