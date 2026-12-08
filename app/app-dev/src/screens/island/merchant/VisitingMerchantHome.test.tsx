@@ -79,12 +79,31 @@ const serverState = (over: Partial<State> = {}): State => ({
 });
 
 let lastMap: MerchantMapProps | null = null;
+// 홈 스냅샷 재조회(SERVER_HOME)를 흉내 내려고 하네스의 dispatch 를 꺼내 둔다
+let harnessDispatch: ((a: unknown) => void) | null = null;
+const homeFacts = (themeId: string) => ({
+  islandId: ISLAND,
+  completedBuildings: ['hall'],
+  members: [],
+  home: {
+    island: {
+      id: ISLAND,
+      name: '소다 섬',
+      memberCount: 2,
+      maxMembers: 15,
+      role: 'member',
+      themeId,
+    },
+    wallets: { villagePoints: 0 },
+  },
+});
 const retryHome = jest.fn();
 const notify = jest.fn();
 const setSceneGuideOpen = jest.fn();
 
 function Harness({ initial }: { initial: State }) {
   const [state, dispatch] = useReducer(reducer as any, initial) as [State, any];
+  harnessDispatch = dispatch;
   return (
     <MotionContext.Provider value>
       <VisitingMerchantHome
@@ -199,6 +218,38 @@ test('이미 가진 테마: 흔들어 보기 → 미리보기(지도 테마·낮
   // 미리보기가 끝나면 낮·밤·HUD 는 지도 기본값으로 돌아간다
   expect(lastMap?.dayNight).toBeUndefined();
   expect(lastMap?.showHud).toBeUndefined();
+});
+
+test('받기 뒤 다시 읽은 홈이 다른 테마면(그새 남이 되돌림) 임시 테마를 내려놓는다', async () => {
+  (getMyInventory as jest.Mock).mockResolvedValue(inventory([pack.id]));
+  const screen = await render(<Harness initial={serverState()} />);
+  await waitFor(() => expect(screen.getByTestId('map-merchant')).toBeTruthy());
+  await act(async () => fireEvent.press(screen.getByTestId('map-merchant')));
+  await act(async () => fireEvent.press(screen.getByTestId('merchant-dialog-primary')));
+  await act(async () => fireEvent.press(screen.getByTestId('merchant-take')));
+  await waitFor(() => expect(lastMap?.themeAppliedId).toBe(pack.id));
+  expect(lastMap?.visitingMerchant?.mode).toBe('owned');
+
+  // retryHome 이 읽어 온 최신 홈 — 다른 주민이 기본 섬으로 되돌려 둔 상태
+  await act(async () => harnessDispatch!({ type: 'SERVER_HOME', facts: homeFacts('default') }));
+  expect(lastMap?.themeAppliedId).toBeUndefined();
+  expect(lastMap?.visitingMerchant?.mode).toBe('sell');
+});
+
+test('미리보기를 닫으면 홈을 다시 읽는다(미리보기 동안 놓친 테마 변경 복구)', async () => {
+  (getMyInventory as jest.Mock).mockResolvedValue(inventory([pack.id]));
+  const screen = await render(<Harness initial={serverState()} />);
+  await waitFor(() => expect(screen.getByTestId('map-merchant')).toBeTruthy());
+  await act(async () => fireEvent.press(screen.getByTestId('map-merchant')));
+  await act(async () => fireEvent.press(screen.getByTestId('merchant-dialog-primary')));
+  await act(async () => fireEvent.press(screen.getByTestId('merchant-shake')));
+  expect(lastMap?.themePreviewId).toBe(pack.id);
+  expect(retryHome).not.toHaveBeenCalled();
+
+  // 미리보기를 닫으면 장터로 돌아간다
+  await act(async () => fireEvent.press(screen.getByTestId('merchant-preview-close')));
+  expect(screen.getByTestId('merchant-shop')).toBeTruthy();
+  expect(retryHome).toHaveBeenCalledTimes(1);
 });
 
 test('흐름이 열려 있는 동안 운영진 편지를 막고, 닫거나 언마운트하면 푼다', async () => {

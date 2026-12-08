@@ -70,17 +70,23 @@ export function VisitingMerchantHome({
     dispatch: e.dispatch as (a: { type: string; [key: string]: unknown }) => void,
   });
   // 받은 직후 이 섬 테마 — 지도가 읽는 섬 테마가 새 값을 받을 때까지(홈 스냅샷 재조회) 지도에 대신 넘긴다.
-  const [applied, setApplied] = useState<string | null>(null);
+  // facts = 받기 성공 시점의 홈 스냅샷. 그 뒤 새 스냅샷이 오면(받기 뒤 다시 읽은 것) 서버 값이 정본이라 내려놓는다 —
+  // 그 사이 다른 주민이 기본 섬으로 되돌렸으면 테마 문자열이 끝내 같아지지 않으므로 문자열만 보고 기다리지 않는다.
+  const homeFacts = state.serverIslands?.home ?? null;
+  const latestFacts = useRef(homeFacts);
+  latestFacts.current = homeFacts;
+  const [applied, setApplied] = useState<{ themeId: string; facts: unknown } | null>(null);
   // 지금 이 섬 테마 — 서버 모드는 홈 스냅샷의 island.themeId 로 채워진다(displayIsland).
   const islandTheme = homeIsland(state).theme;
   useEffect(() => {
-    if (applied && islandTheme === applied) setApplied(null);
-  }, [applied, islandTheme]);
+    if (applied && (islandTheme === applied.themeId || homeFacts !== applied.facts))
+      setApplied(null);
+  }, [applied, islandTheme, homeFacts]);
   const merchant = visitingMerchantFor({
     // 방금 읽은 내 인벤토리가 있으면 그것, 없으면 저장된 state 값
     seasonal: themes.mine?.seasonalIslandThemes ?? state.seasonalIslandThemes ?? [],
     resident: !!islandId,
-    currentThemeId: applied ?? islandTheme,
+    currentThemeId: applied?.themeId ?? islandTheme,
     now: Date.now(),
   });
   const [phase, setPhase] = useState<Phase>(IDLE);
@@ -132,7 +138,7 @@ export function VisitingMerchantHome({
       if (!owned.includes(themeId)) await themes.claim(themeId);
       await themes.apply(themeId);
       if (!mounted.current) return;
-      setApplied(themeId);
+      setApplied({ themeId, facts: latestFacts.current });
       setPhase({ kind: 'dialog', dialog: 'done' });
       e.retryHome();
     } catch (thrown) {
@@ -161,12 +167,21 @@ export function VisitingMerchantHome({
     [merchantId, mode, open, talking],
   );
   const previewing = phase.kind === 'preview';
+  // 미리보기 동안 지도는 showActions=false 라 섬 실시간 사건(다른 주민의 테마 변경·켠 사람이 나감)을 받지 않는다.
+  // 미리보기를 닫으면 홈 스냅샷을 다시 읽어 놓친 외양을 되찾는다.
+  const retryHomeRef = useRef(e.retryHome);
+  retryHomeRef.current = e.retryHome;
+  const wasPreviewing = useRef(false);
+  useEffect(() => {
+    if (wasPreviewing.current && !previewing) retryHomeRef.current();
+    wasPreviewing.current = previewing;
+  }, [previewing]);
   const map: MerchantMapProps = {
     visitingMerchant,
     ...(previewing && merchantId
       ? { themePreviewId: merchantId, dayNight: phase.time, showHud: false, showActions: false }
       : applied
-        ? { themeAppliedId: applied }
+        ? { themeAppliedId: applied.themeId }
         : {}),
   };
   const modal = phase.kind === 'shop';
