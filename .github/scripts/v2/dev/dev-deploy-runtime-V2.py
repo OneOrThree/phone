@@ -24,7 +24,7 @@ class CommandError(RuntimeError):
         self.returncode = returncode
 
 
-# aws_secret()이 돌려준 값과 생성한 env 값. 실패 메시지에서 가린다.
+# dev_secret()이 돌려준 값과 생성한 env 값. 실패 메시지에서 가린다.
 secret_values = set()
 
 
@@ -66,11 +66,17 @@ def command(args, *, data=None):
     return result.stdout
 
 
-def aws_secret(name):
-    if name not in ('catus/dev/env-v2', 'catus/dev/cicd-v2'):
+# dev 비밀값 두 묶음 — GitHub 환경 dev-v2 의 시크릿(JSON 객체)이다. 워크플로가 환경 변수로 넘긴다.
+# 2026-12-08 AWS Secrets Manager 에서 옮겼다(AWS 를 더 쓰지 않는다).
+DEV_SECRETS = {'env-v2': 'DEV_V2_ENV_JSON', 'cicd-v2': 'DEV_V2_CICD_JSON'}
+
+
+def dev_secret(name):
+    if name not in DEV_SECRETS:
         raise ValueError('허용되지 않은 시크릿')
-    raw = command(['aws', '--region', 'ap-northeast-2', 'secretsmanager', 'get-secret-value',
-                   '--secret-id', name, '--query', 'SecretString', '--output', 'text'])
+    raw = os.environ.get(DEV_SECRETS[name], '')
+    if not raw.strip():
+        raise ValueError(f'{DEV_SECRETS[name]} 환경 변수가 비어 있습니다(GitHub 환경 dev-v2 시크릿)')
     result = json.loads(raw)
     if not isinstance(result, dict): raise ValueError('시크릿이 JSON 객체가 아닙니다')
     for value in result.values():
@@ -173,7 +179,7 @@ def deploy(role, uri, selection):
         selected = {'shared','business'} if selection == 'all' else {selection}
         if not required.issubset(selected):
             raise ValueError('선택한 Redis에 누적 변경이 모두 포함되지 않습니다')
-    config = aws_secret('catus/dev/cicd-v2')
+    config = dev_secret('cicd-v2')
     if config.get('environment') != 'dev-v2' or config.get('project') != 'project-cd783bdb-e03f-4e17-b74' or config.get('zone') != 'asia-northeast3-a':
         raise ValueError('dev V2 설정이 아닙니다')
     host_role = 'redis' if role == 'redis' else 'data'
@@ -211,7 +217,7 @@ def deploy(role, uri, selection):
         variables['KAFKA_HEALTHCHECK_FILE'] = root + '/kafka/healthcheck.sh'
         target = 'kafka'
     else:
-        secret = aws_secret('catus/dev/env-v2')
+        secret = dev_secret('env-v2')
         spec = importlib.util.spec_from_file_location('writer', ROOT/'.github/scripts/write-compose-env.py')
         w = importlib.util.module_from_spec(spec); spec.loader.exec_module(w)
         if role == 'redis':

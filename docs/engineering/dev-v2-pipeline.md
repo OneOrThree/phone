@@ -92,7 +92,7 @@ flowchart LR
 - PR에서는 검사만 하고 이미지와 산출물을 발행하지 않는다.
 - 기준 브랜치는 `main`뿐이다. `release`는 dev V2와 무관하다.
 - 모든 CD는 concurrency 그룹 `catus-dev-v2-deploy`를 공유해 동시에 돌지 않는다.
-- 인증은 GCP WIF와 AWS OIDC다. AWS는 Secrets Manager 조회에 쓴다.
+- 인증은 GCP WIF다. dev 비밀값은 GitHub 환경 `dev-v2` 시크릿 `DEV_V2_ENV_JSON`(서비스 env)·`DEV_V2_CICD_JSON`(VM 대상)에서 읽는다. 2026-12-08 AWS Secrets Manager 에서 옮겼고 AWS 는 더 쓰지 않는다.
 
 ## CI
 
@@ -136,7 +136,7 @@ flowchart LR
 `dev-deploy-runtime-V2.py`의 적용 순서는 다음과 같다.
 
 1. manifest, tar 해시, main 소스와의 일치를 확인한다.
-2. VM ID가 `catus/dev/cicd-v2` 값과 같은지 확인한다.
+2. VM ID가 `DEV_V2_CICD_JSON` 값과 같은지 확인한다.
 3. 실행 중 이미지와 Compose 이미지가 다르면 멈춘다. 이미지 버전 교체는 데이터 호환 계획을 세워 따로 한다.
 4. IAP SSH로 파일을 옮기고 `common/apply.sh`를 실행한다. 데이터 디스크 마운트를 확인한 뒤 호스트 잠금 안에서 `docker compose up --wait`을 돌린다.
 5. 런타임별로 검증한다. Kafka는 토픽 4개를 3파티션·RF=1로 준비한 뒤 검증한다.
