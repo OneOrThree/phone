@@ -230,6 +230,9 @@ test('받기 뒤 다시 읽은 홈이 다른 테마면(그새 남이 되돌림) 
   await waitFor(() => expect(lastMap?.themeAppliedId).toBe(pack.id));
   expect(lastMap?.visitingMerchant?.mode).toBe('owned');
 
+  // 홈 재조회가 아닌 다른 상태 변경(상태는 깊게 복사된다)으로는 내려놓지 않는다
+  await act(async () => harnessDispatch!({ type: 'DEMO_CREDIT', fish: 0 }));
+  expect(lastMap?.themeAppliedId).toBe(pack.id);
   // retryHome 이 읽어 온 최신 홈 — 다른 주민이 기본 섬으로 되돌려 둔 상태
   await act(async () => harnessDispatch!({ type: 'SERVER_HOME', facts: homeFacts('default') }));
   expect(lastMap?.themeAppliedId).toBeUndefined();

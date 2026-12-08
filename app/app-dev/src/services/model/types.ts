@@ -384,6 +384,11 @@ export type State = {
     requestStatus: RequestStatusEntry[];
     // 서버 모드 홈이 직접 그리는 스냅샷(GROMO-2138). 읽을 때는 serverHome() 으로 current 와 대조한다
     home?: HomeWorldFacts | null;
+    /**
+     * SERVER_HOME 을 받을 때마다 1씩 는다. 상태는 액션마다 깊게 복사돼 home 참조로는 새 스냅샷이 왔는지 가를 수 없다 —
+     * 홈 재조회가 실제로 도착했는지는 이 세대로 가른다.
+     */
+    homeSeq?: number;
     playback?: PlaybackState | null;
     /** 착공 POST 응답을 클라이언트가 보관하는 공사 구간. 서버 GET 계약에는 포함하지 않는다. */
     clientConstruction?: {

@@ -70,18 +70,19 @@ export function VisitingMerchantHome({
     dispatch: e.dispatch as (a: { type: string; [key: string]: unknown }) => void,
   });
   // 받은 직후 이 섬 테마 — 지도가 읽는 섬 테마가 새 값을 받을 때까지(홈 스냅샷 재조회) 지도에 대신 넘긴다.
-  // facts = 받기 성공 시점의 홈 스냅샷. 그 뒤 새 스냅샷이 오면(받기 뒤 다시 읽은 것) 서버 값이 정본이라 내려놓는다 —
+  // homeSeq = 받기 성공 시점의 홈 스냅샷 세대. 그 뒤 새 스냅샷이 오면(받기 뒤 다시 읽은 것) 서버 값이 정본이라 내려놓는다 —
   // 그 사이 다른 주민이 기본 섬으로 되돌렸으면 테마 문자열이 끝내 같아지지 않으므로 문자열만 보고 기다리지 않는다.
-  const homeFacts = state.serverIslands?.home ?? null;
-  const latestFacts = useRef(homeFacts);
-  latestFacts.current = homeFacts;
-  const [applied, setApplied] = useState<{ themeId: string; facts: unknown } | null>(null);
+  // 상태는 액션마다 깊게 복사되므로 home 참조가 아니라 SERVER_HOME 때만 느는 세대로 가른다.
+  const homeSeq = state.serverIslands?.homeSeq ?? 0;
+  const latestHomeSeq = useRef(homeSeq);
+  latestHomeSeq.current = homeSeq;
+  const [applied, setApplied] = useState<{ themeId: string; homeSeq: number } | null>(null);
   // 지금 이 섬 테마 — 서버 모드는 홈 스냅샷의 island.themeId 로 채워진다(displayIsland).
   const islandTheme = homeIsland(state).theme;
   useEffect(() => {
-    if (applied && (islandTheme === applied.themeId || homeFacts !== applied.facts))
+    if (applied && (islandTheme === applied.themeId || homeSeq !== applied.homeSeq))
       setApplied(null);
-  }, [applied, islandTheme, homeFacts]);
+  }, [applied, islandTheme, homeSeq]);
   const merchant = visitingMerchantFor({
     // 방금 읽은 내 인벤토리가 있으면 그것, 없으면 저장된 state 값
     seasonal: themes.mine?.seasonalIslandThemes ?? state.seasonalIslandThemes ?? [],
@@ -138,7 +139,7 @@ export function VisitingMerchantHome({
       if (!owned.includes(themeId)) await themes.claim(themeId);
       await themes.apply(themeId);
       if (!mounted.current) return;
-      setApplied({ themeId, facts: latestFacts.current });
+      setApplied({ themeId, homeSeq: latestHomeSeq.current });
       setPhase({ kind: 'dialog', dialog: 'done' });
       e.retryHome();
     } catch (thrown) {

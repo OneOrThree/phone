@@ -437,6 +437,7 @@ export function reducer(state: State, a: Action): State {
       const facts = a.facts as HomeWorldFacts;
       if (facts.islandId !== snap.currentIslandId) return state;
       snap.home = facts;
+      snap.homeSeq = (snap.homeSeq ?? 0) + 1;
       if (
         snap.clientConstruction &&
         (snap.clientConstruction.islandId !== facts.islandId ||

@@ -2366,10 +2366,12 @@ function FinalIslandScene({
   const snapshotTheme = useRef<string>('default');
   snapshotTheme.current = facts?.home.island.themeId || 'default';
   const pendingTheme = useRef<string | null>(null);
+  // 상태는 액션마다 깊게 복사되므로 facts 참조가 아니라 SERVER_HOME 때만 느는 세대로 새 스냅샷을 가른다.
+  const homeSeq = state.serverIslands?.homeSeq ?? 0;
   useEffect(() => {
     // 새 스냅샷이 왔다 — 그 뒤 사건은 다시 스냅샷과 견준다
     pendingTheme.current = null;
-  }, [facts]);
+  }, [homeSeq]);
   const themeChanged = useRef(onIslandThemeChanged);
   themeChanged.current = onIslandThemeChanged;
   const applyIslandAppearance = useCallback((body: unknown, islandId: string) => {
