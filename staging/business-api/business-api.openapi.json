@@ -511,6 +511,36 @@
         }
       }
     },
+    "/me/island-themes/{themeId}/claim": {
+      "post": {
+        "tags": [
+          "appearance-controller"
+        ],
+        "operationId": "claimIslandTheme",
+        "parameters": [
+          {
+            "name": "themeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalInventoryView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/letters": {
       "get": {
         "tags": [
@@ -4083,18 +4113,6 @@
       "JsonNode": {
         "type": "object",
         "properties": {
-          "valueNode": {
-            "type": "boolean"
-          },
-          "container": {
-            "type": "boolean"
-          },
-          "missingNode": {
-            "type": "boolean"
-          },
-          "object": {
-            "type": "boolean"
-          },
           "nodeType": {
             "type": "string",
             "enum": [
@@ -4113,6 +4131,18 @@
             "type": "boolean"
           },
           "integralNumber": {
+            "type": "boolean"
+          },
+          "missingNode": {
+            "type": "boolean"
+          },
+          "valueNode": {
+            "type": "boolean"
+          },
+          "container": {
+            "type": "boolean"
+          },
+          "object": {
             "type": "boolean"
           },
           "pojo": {
@@ -4583,6 +4613,134 @@
           "arrivedBefore",
           "islandId",
           "membershipStatus"
+        ]
+      },
+      "PersonalAppearanceView": {
+        "type": "object",
+        "properties": {
+          "clothes": {
+            "type": "string"
+          },
+          "decor": {
+            "type": "string"
+          },
+          "head": {
+            "type": "string"
+          },
+          "neck": {
+            "type": "string"
+          },
+          "shoes": {
+            "type": "string"
+          },
+          "hull": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "clothes",
+          "decor",
+          "head",
+          "hull",
+          "neck",
+          "position",
+          "shoes",
+          "version"
+        ]
+      },
+      "PersonalInventoryView": {
+        "type": "object",
+        "properties": {
+          "clothes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "decor": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "head": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "neck": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shoes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hulls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "islandThemes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "seasonalIslandThemes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeasonalIslandThemeView"
+            }
+          },
+          "inventoryVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "equipped": {
+            "$ref": "#/components/schemas/PersonalAppearanceView"
+          }
+        },
+        "required": [
+          "clothes",
+          "decor",
+          "equipped",
+          "head",
+          "hulls",
+          "inventoryVersion",
+          "islandThemes",
+          "neck",
+          "seasonalIslandThemes",
+          "shoes"
+        ]
+      },
+      "SeasonalIslandThemeView": {
+        "type": "object",
+        "properties": {
+          "themeId": {
+            "type": "string"
+          },
+          "claimUntil": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "claimUntil",
+          "themeId"
         ]
       },
       "LetterDetailView": {
@@ -5369,46 +5527,6 @@
           }
         }
       },
-      "PersonalAppearanceView": {
-        "type": "object",
-        "properties": {
-          "clothes": {
-            "type": "string"
-          },
-          "decor": {
-            "type": "string"
-          },
-          "head": {
-            "type": "string"
-          },
-          "neck": {
-            "type": "string"
-          },
-          "shoes": {
-            "type": "string"
-          },
-          "hull": {
-            "type": "string"
-          },
-          "position": {
-            "type": "string"
-          },
-          "version": {
-            "type": "integer",
-            "format": "int64"
-          }
-        },
-        "required": [
-          "clothes",
-          "decor",
-          "head",
-          "hull",
-          "neck",
-          "position",
-          "shoes",
-          "version"
-        ]
-      },
       "ManagedIslandView": {
         "type": "object",
         "properties": {
@@ -5534,6 +5652,10 @@
           "islandThemeId": {
             "type": "string"
           },
+          "islandThemeAppliedBy": {
+            "type": "string",
+            "format": "uuid"
+          },
           "buildingThemes": {
             "type": "object",
             "additionalProperties": {
@@ -5547,6 +5669,7 @@
         },
         "required": [
           "buildingThemes",
+          "islandThemeAppliedBy",
           "islandThemeId",
           "version"
         ]
@@ -6120,64 +6243,6 @@
             "type": "string"
           }
         }
-      },
-      "PersonalInventoryView": {
-        "type": "object",
-        "properties": {
-          "clothes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "decor": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "head": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "neck": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "shoes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "hulls": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "inventoryVersion": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "equipped": {
-            "$ref": "#/components/schemas/PersonalAppearanceView"
-          }
-        },
-        "required": [
-          "clothes",
-          "decor",
-          "equipped",
-          "head",
-          "hulls",
-          "inventoryVersion",
-          "neck",
-          "shoes"
-        ]
       },
       "SummaryView": {
         "type": "object",

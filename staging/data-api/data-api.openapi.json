@@ -1480,6 +1480,54 @@
         }
       }
     },
+    "/internal/users/{userId}/island-themes/{themeId}/claim": {
+      "post": {
+        "tags": [
+          "internal-appearance-controller"
+        ],
+        "operationId": "claimIslandTheme",
+        "parameters": [
+          {
+            "name": "userId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "themeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppearanceCommandViewPersonalInventoryView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/internal/users/{userId}/invitations/resolve": {
       "post": {
         "tags": [
@@ -8638,6 +8686,123 @@
           }
         }
       },
+      "AppearanceCommandViewPersonalInventoryView": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/PersonalInventoryView"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": {}
+            }
+          }
+        }
+      },
+      "PersonalAppearanceView": {
+        "type": "object",
+        "properties": {
+          "clothes": {
+            "type": "string"
+          },
+          "decor": {
+            "type": "string"
+          },
+          "head": {
+            "type": "string"
+          },
+          "neck": {
+            "type": "string"
+          },
+          "shoes": {
+            "type": "string"
+          },
+          "hull": {
+            "type": "string"
+          },
+          "position": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "PersonalInventoryView": {
+        "type": "object",
+        "properties": {
+          "clothes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "decor": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "head": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "neck": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shoes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "hulls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "islandThemes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "seasonalIslandThemes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeasonalIslandThemeView"
+            }
+          },
+          "inventoryVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "equipped": {
+            "$ref": "#/components/schemas/PersonalAppearanceView"
+          }
+        }
+      },
+      "SeasonalIslandThemeView": {
+        "type": "object",
+        "properties": {
+          "themeId": {
+            "type": "string"
+          },
+          "claimUntil": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "InvitationResolveCommandRequest": {
         "type": "object",
         "properties": {
@@ -10144,36 +10309,6 @@
           }
         }
       },
-      "PersonalAppearanceView": {
-        "type": "object",
-        "properties": {
-          "clothes": {
-            "type": "string"
-          },
-          "decor": {
-            "type": "string"
-          },
-          "head": {
-            "type": "string"
-          },
-          "neck": {
-            "type": "string"
-          },
-          "shoes": {
-            "type": "string"
-          },
-          "hull": {
-            "type": "string"
-          },
-          "position": {
-            "type": "string"
-          },
-          "version": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
       "IslandManageCommandRequest": {
         "type": "object",
         "properties": {
@@ -10343,6 +10478,10 @@
         "properties": {
           "islandThemeId": {
             "type": "string"
+          },
+          "islandThemeAppliedBy": {
+            "type": "string",
+            "format": "uuid"
           },
           "buildingThemes": {
             "type": "object",
@@ -11044,54 +11183,6 @@
           },
           "nextHandle": {
             "type": "string"
-          }
-        }
-      },
-      "PersonalInventoryView": {
-        "type": "object",
-        "properties": {
-          "clothes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "decor": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "head": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "neck": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "shoes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "hulls": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "inventoryVersion": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "equipped": {
-            "$ref": "#/components/schemas/PersonalAppearanceView"
           }
         }
       },
