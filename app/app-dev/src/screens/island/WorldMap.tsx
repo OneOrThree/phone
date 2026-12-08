@@ -2258,6 +2258,8 @@ function FinalIslandScene({
     }
     return walkPath(path, done);
   };
+  // 테마 미리보기(루돌프 장터 「흔들어 보기」 등) 중에는 건물·뗏목을 눌러도 들어가지 않는다 — 지도 확대·이동만 된다.
+  const facilityLocked = themePreviewId !== undefined;
   // 바닥 탭 → 걷기. 자동 걷기(GROMO-2250)도 이 함수로 걷는다.
   const tapWalk = (p: Point) => {
     if (isBuildingTransitionActive()) return;
@@ -2829,6 +2831,7 @@ function FinalIslandScene({
                 collapsable={false}
                 testID={`building-name-${id}`}
                 accessible={false}
+                disabled={facilityLocked}
                 onPress={onPress}
                 onPressIn={() => setPressedFacility(id)}
                 onPressOut={() =>
@@ -2903,6 +2906,7 @@ function FinalIslandScene({
                               ? t('home.door.membersOnly')
                               : undefined
                 }
+                disabled={facilityLocked}
                 onPress={onPress}
                 onPressIn={() => setPressedFacility(id)}
                 onPressOut={() =>

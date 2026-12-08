@@ -149,6 +149,30 @@ it('미리보기 테마가 섬 테마보다 먼저다 — default 미리보기�
   await screen.unmount();
 });
 
+it('테마 미리보기 중에는 건물·뗏목을 눌러도 들어가지 않는다', async () => {
+  const go = jest.fn();
+  const preview = await render(
+    <FinalIsland
+      state={winterState('default')}
+      themePreviewId="christmas"
+      dayNight="day"
+      go={go}
+      build={jest.fn()}
+    />,
+  );
+  await fireEvent.press(preview.getByTestId('building-name-raft'));
+  await fireEvent.press(preview.getByTestId('building-name-hall'));
+  expect(go).not.toHaveBeenCalled();
+  await preview.unmount();
+  // 미리보기가 아니면 뗏목은 바로 열린다
+  const home = await render(
+    <FinalIsland state={winterState('default')} dayNight="day" go={go} build={jest.fn()} />,
+  );
+  await fireEvent.press(home.getByTestId('building-name-raft'));
+  expect(go).toHaveBeenCalledTimes(1);
+  await home.unmount();
+});
+
 it('모르는 테마·아틀라스 디코드 실패면 기본 지도로 돌아간다', async () => {
   const unknown = await render(
     <FinalIsland
