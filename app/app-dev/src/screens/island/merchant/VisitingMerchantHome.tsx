@@ -52,7 +52,7 @@ export function VisitingMerchantHome({
 }: {
   e: Pick<
     ScreenEnvironment,
-    'state' | 'dispatch' | 'notify' | 'islands' | 'retryHome' | 'backOverride'
+    'state' | 'dispatch' | 'notify' | 'islands' | 'retryHome' | 'backOverride' | 'setSceneGuideOpen'
   >;
   /** 다른 안내(이름 짓기·튜토리얼·집중·화면 전환·잡지 안내)가 떠 있으면 상인을 눌러도 열지 않는다. */
   blocked: boolean;
@@ -147,6 +147,15 @@ export function VisitingMerchantHome({
   const mode = merchant?.mode ?? null;
   // 대화창·장터·미리보기(받기 뒤 완료 대화창 포함)가 열려 있는 동안 지도 위 상인은 서 있는다.
   const talking = phase.kind !== 'idle';
+
+  // 운영진의 편지(GROMO-2615) — 상인 흐름이 열려 있는 동안은 편지가 장터 위에 뜨지 않게 App 에 알린다.
+  // 홈 안내(useScreenState)와 같은 신호다. 닫히거나 언마운트되면(정리 함수) 반드시 false 로 돌린다.
+  const setSceneGuideOpen = e.setSceneGuideOpen;
+  useEffect(() => {
+    if (!talking) return;
+    setSceneGuideOpen?.(true);
+    return () => setSceneGuideOpen?.(false);
+  }, [talking, setSceneGuideOpen]);
   const visitingMerchant = useMemo(
     () => (merchantId && mode ? { themeId: merchantId, mode, onPress: open, talking } : null),
     [merchantId, mode, open, talking],

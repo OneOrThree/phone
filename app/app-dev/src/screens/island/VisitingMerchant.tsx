@@ -255,18 +255,26 @@ export function VisitingMerchant({
     width: size * 0.9,
     height: size * 0.85 + 8 * s,
   };
-  const slopX = Math.max(0, (semanticTokens.size.tapMin - hit.width) / 2),
-    slopY = Math.max(0, (semanticTokens.size.tapMin - hit.height) / 2);
+  // 누르는 자리는 그림 안 hit 를 가운데 두고 최소 44pt 로 넓힌다. 부모 경계 밖 터치는 버려지므로(hitSlop 도 마찬가지)
+  // 지도를 줄여도 이 자리가 잘리지 않게, 부모 상자를 그림과 누르는 자리를 모두 덮는 크기로 키우고 그림은 그 안에 다시 놓는다.
+  const touchW = Math.max(semanticTokens.size.tapMin, hit.width),
+    touchH = Math.max(semanticTokens.size.tapMin, hit.height);
+  const touchX = hit.left + hit.width / 2 - touchW / 2,
+    touchY = hit.top + hit.height / 2 - touchH / 2;
+  const boxX = Math.min(0, touchX),
+    boxY = Math.min(0, touchY);
+  const boxW = Math.max(size, touchX + touchW) - boxX,
+    boxH = Math.max(size, touchY + touchH) - boxY;
   return (
     <Animated.View
       testID="visiting-merchant"
       pointerEvents="box-none"
       style={{
         position: 'absolute',
-        left: -size / 2,
-        top: -size * art.footY,
-        width: size,
-        height: size,
+        left: -size / 2 + boxX,
+        top: -size * art.footY + boxY,
+        width: boxW,
+        height: boxH,
         zIndex: z,
         transform: [
           { translateX: Animated.multiply(rt.xy.x, s) },
@@ -276,7 +284,10 @@ export function VisitingMerchant({
     >
       <View
         pointerEvents="none"
-        style={[StyleSheet.absoluteFill, flip && { transform: [{ scaleX: -1 }] }]}
+        style={[
+          { position: 'absolute', left: -boxX, top: -boxY, width: size, height: size },
+          flip && { transform: [{ scaleX: -1 }] },
+        ]}
       >
         <Image
           testID="visiting-merchant-idle"
@@ -326,8 +337,13 @@ export function VisitingMerchant({
         accessibilityRole="button"
         accessibilityLabel={t(art.nameKey)}
         onPress={press}
-        hitSlop={{ left: slopX, right: slopX, top: slopY, bottom: slopY }}
-        style={{ position: 'absolute', ...hit }}
+        style={{
+          position: 'absolute',
+          left: touchX - boxX,
+          top: touchY - boxY,
+          width: touchW,
+          height: touchH,
+        }}
       />
     </Animated.View>
   );

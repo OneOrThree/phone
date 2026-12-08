@@ -9,7 +9,12 @@ import { getIslandThemePack } from '@/assets/ota/themes';
 import legacyDoorCoords from '@/constants/legacy-doors.json';
 import { makeDepthZ, DEPTH_BASE_Z, themeBuildingFrames } from './themeMap';
 import { TILE_FACILITIES, TILE_GRAM_OFFSET } from './tileFacilities';
-import { MERCHANT_RESUME_MS, MERCHANT_TALK_MS } from './VisitingMerchant';
+import {
+  createMerchantRuntime,
+  MERCHANT_RESUME_MS,
+  MERCHANT_TALK_MS,
+  VisitingMerchant,
+} from './VisitingMerchant';
 
 jest.mock('@/utils/layout', () => ({
   useAppLayout: () => ({
@@ -334,6 +339,31 @@ describe('방문 상인', () => {
       expect(pick).not.toHaveBeenCalled();
       await screen.unmount();
     });
+  });
+
+  it('지도를 줄여도 누르는 자리는 44pt 이상이고 부모 상자 안에 들어 있다', async () => {
+    // 부모 경계 밖 터치는 버려진다 — 누르는 자리가 부모 상자를 넘으면 그만큼 안 눌린다.
+    const screen = await render(
+      <VisitingMerchant
+        art={merchant}
+        runtime={createMerchantRuntime({ x: 400, y: 400 })}
+        nav={{} as never}
+        scale={0.3}
+        night={false}
+        reduceMotion
+        depthZ={null}
+        onPress={jest.fn()}
+      />,
+    );
+    const box = flat(screen.getByTestId('visiting-merchant').props.style);
+    const touch = flat(screen.getByTestId('visiting-merchant-press').props.style);
+    expect(touch.width).toBeGreaterThanOrEqual(44);
+    expect(touch.height).toBeGreaterThanOrEqual(44);
+    expect(touch.left).toBeGreaterThanOrEqual(0);
+    expect(touch.top).toBeGreaterThanOrEqual(0);
+    expect(touch.left + touch.width).toBeLessThanOrEqual(box.width + 1e-6);
+    expect(touch.top + touch.height).toBeLessThanOrEqual(box.height + 1e-6);
+    await screen.unmount();
   });
 
   it('visitingMerchant 가 있으면 걷는 상인과 말풍선을 그리고, 누르면 콜백을 부른다', async () => {

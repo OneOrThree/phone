@@ -81,6 +81,7 @@ const serverState = (over: Partial<State> = {}): State => ({
 let lastMap: MerchantMapProps | null = null;
 const retryHome = jest.fn();
 const notify = jest.fn();
+const setSceneGuideOpen = jest.fn();
 
 function Harness({ initial }: { initial: State }) {
   const [state, dispatch] = useReducer(reducer as any, initial) as [State, any];
@@ -94,6 +95,7 @@ function Harness({ initial }: { initial: State }) {
           islands: {} as any,
           retryHome,
           backOverride: { current: null },
+          setSceneGuideOpen,
         }}
         blocked={false}
         renderHome={({ map }) => {
@@ -197,6 +199,33 @@ test('이미 가진 테마: 흔들어 보기 → 미리보기(지도 테마·낮
   // 미리보기가 끝나면 낮·밤·HUD 는 지도 기본값으로 돌아간다
   expect(lastMap?.dayNight).toBeUndefined();
   expect(lastMap?.showHud).toBeUndefined();
+});
+
+test('흐름이 열려 있는 동안 운영진 편지를 막고, 닫거나 언마운트하면 푼다', async () => {
+  (getMyInventory as jest.Mock).mockResolvedValue(inventory([]));
+  const screen = await render(<Harness initial={serverState()} />);
+  await waitFor(() => expect(screen.getByTestId('map-merchant')).toBeTruthy());
+  expect(setSceneGuideOpen).not.toHaveBeenCalled();
+
+  await act(async () => fireEvent.press(screen.getByTestId('map-merchant')));
+  expect(setSceneGuideOpen).toHaveBeenLastCalledWith(true);
+  // 장터로 넘어가도 계속 막는다(다시 부르지 않는다)
+  await act(async () => fireEvent.press(screen.getByTestId('merchant-dialog-primary')));
+  expect(setSceneGuideOpen).toHaveBeenCalledTimes(1);
+
+  // 흐름이 열린 채 언마운트돼도 푼다
+  await act(async () => screen.unmount());
+  expect(setSceneGuideOpen).toHaveBeenLastCalledWith(false);
+
+  setSceneGuideOpen.mockClear();
+  const again = await render(<Harness initial={serverState()} />);
+  await waitFor(() => expect(again.getByTestId('map-merchant')).toBeTruthy());
+  await act(async () => fireEvent.press(again.getByTestId('map-merchant')));
+  // 대화창 「다음에」로 닫으면 푼다
+  const later = t(pack.merchant!.dialogs.sell.secondaryKey!);
+  await act(async () => fireEvent.press(again.getByText(later)));
+  expect(setSceneGuideOpen.mock.calls).toEqual([[true], [false]]);
+  await again.unmount();
 });
 
 test('받기 실패: 오류 알림만 띄우고 장터에 그대로 남는다', async () => {
