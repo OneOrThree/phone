@@ -11,6 +11,7 @@ import com.oneorthree.business.common.http.Deadline;
 import com.oneorthree.business.upstream.data.DataAppearanceClient;
 import com.oneorthree.business.upstream.data.dto.IslandAppearancePatchResult;
 import com.oneorthree.business.upstream.data.dto.IslandAppearanceState;
+import com.oneorthree.business.upstream.data.dto.IslandThemeClaimResult;
 import com.oneorthree.business.upstream.data.dto.PersonalAppearancePatchResult;
 import com.oneorthree.business.upstream.data.dto.PersonalAppearanceState;
 import com.oneorthree.business.upstream.data.dto.PersonalInventory;
@@ -18,6 +19,7 @@ import com.oneorthree.business.upstream.data.dto.SharedInventory;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -48,7 +50,9 @@ public class AppearanceUseCase {
             Map.entry("PRODUCT_NOT_FOUND", new PublicFailure(ApiErrorCode.PRODUCT_NOT_FOUND, null)),
             Map.entry("INVALID_REQUEST", new PublicFailure(ApiErrorCode.INVALID_REQUEST, null)),
             // 등록됐지만 종류·소유자·대상이 다르거나 null 불가 슬롯의 null·미등록 건물 키.
-            Map.entry("OUT_OF_RANGE", new PublicFailure(ApiErrorCode.OUT_OF_RANGE, null)));
+            Map.entry("OUT_OF_RANGE", new PublicFailure(ApiErrorCode.OUT_OF_RANGE, null)),
+            // 섬 테마 받기(Data V18) — 등록된 섬 테마지만 지금 받을 수 없다(시즌 밖·시즌 아님·섬 공동 테마).
+            Map.entry("THEME_NOT_CLAIMABLE", new PublicFailure(ApiErrorCode.STATE_CONFLICT, "themeId")));
 
     private final DataAppearanceClient data;
 
@@ -105,6 +109,20 @@ public class AppearanceUseCase {
         return PersonalAppearanceView.from(result.data());
     }
 
+    /**
+     * 시즌 섬 테마 무료 받기 (POST /me/island-themes/{themeId}/claim). 응답은 갱신된 개인 인벤토리로 GET /me/inventory 와
+     * 같은 모양이다. 이미 가졌으면 지급 없이 그대로 성공하고, 같은 키는 Data 의 확정 receipt 재생이다.
+     */
+    public PersonalInventoryView claimIslandTheme(AccessTokenClaims claims, String themeId, UUID key,
+            Deadline deadline) {
+        IslandThemeClaimResult result = relay(
+                () -> data.claimIslandTheme(claims.userId(), themeId, key, deadline), claims, null);
+        if (result == null || result.data() == null) {
+            throw new UpstreamContractMismatchException("섬 테마 받기 응답이 계약과 다릅니다");
+        }
+        return PersonalInventoryView.from(result.data());
+    }
+
     /** 공동 인벤토리 (LLD §3 GET /islands/{islandId}/inventory). */
     public SharedInventoryView islandInventory(AccessTokenClaims claims, UUID islandId, Deadline deadline) {
         SharedInventory inventory = relay(
@@ -136,7 +154,10 @@ public class AppearanceUseCase {
         return IslandAppearanceView.from(result.data());
     }
 
-    /** 개인 보유 목록과 착용 상태를 공개 계약으로 조립한다. */
+    /**
+     * 개인 보유 목록과 착용 상태를 공개 계약으로 조립한다. {@code islandThemes} 는 개인 보유 섬 테마,
+     * {@code seasonalIslandThemes} 는 지금 무료로 받을 수 있는 섬 테마다(비면 받기 길이 없다).
+     */
     public record PersonalInventoryView(
             @JsonProperty(required = true) List<String> clothes,
             @JsonProperty(required = true) List<String> decor,
@@ -144,12 +165,24 @@ public class AppearanceUseCase {
             @JsonProperty(required = true) List<String> neck,
             @JsonProperty(required = true) List<String> shoes,
             @JsonProperty(required = true) List<String> hulls,
+            @JsonProperty(required = true) List<String> islandThemes,
+            @JsonProperty(required = true) List<SeasonalIslandThemeView> seasonalIslandThemes,
             @JsonProperty(required = true) long inventoryVersion,
             @JsonProperty(required = true) PersonalAppearanceView equipped) {
         private static PersonalInventoryView from(PersonalInventory source) {
             return new PersonalInventoryView(source.clothes(), source.decor(), source.head(), source.neck(),
-                    source.shoes(), source.hulls(),
+                    source.shoes(), source.hulls(), source.islandThemes(),
+                    source.seasonalIslandThemes().stream().map(SeasonalIslandThemeView::from).toList(),
                     source.inventoryVersion(), PersonalAppearanceView.from(source.equipped()));
+        }
+    }
+
+    /** 시즌 섬 테마 1건 — {@code claimUntil}(ISO-8601) 전까지 받을 수 있다. */
+    public record SeasonalIslandThemeView(
+            @JsonProperty(required = true) String themeId,
+            @JsonProperty(required = true) Instant claimUntil) {
+        private static SeasonalIslandThemeView from(PersonalInventory.SeasonalIslandTheme source) {
+            return new SeasonalIslandThemeView(source.themeId(), source.claimUntil());
         }
     }
 
@@ -191,14 +224,18 @@ public class AppearanceUseCase {
         }
     }
 
-    /** 성공 응답과 409 current가 공유하는 공개 공동 외양. 건물별 테마 맵은 도메인 값이다. */
+    /**
+     * 성공 응답과 409 current가 공유하는 공개 공동 외양. 건물별 테마 맵은 도메인 값이다.
+     * {@code islandThemeAppliedBy} 는 개인 보유 섬 테마를 켠 사용자 ID 이고 default·섬 공동 테마면 null 이다.
+     */
     public record IslandAppearanceView(
             @JsonProperty(required = true) String islandThemeId,
+            @JsonProperty(required = true) UUID islandThemeAppliedBy,
             @JsonProperty(required = true) Map<String, String> buildingThemes,
             @JsonProperty(required = true) long version) {
         private static IslandAppearanceView from(IslandAppearanceState source) {
-            return source == null ? null : new IslandAppearanceView(source.islandThemeId(), source.buildingThemes(),
-                    source.version());
+            return source == null ? null : new IslandAppearanceView(source.islandThemeId(),
+                    source.islandThemeAppliedBy(), source.buildingThemes(), source.version());
         }
     }
 

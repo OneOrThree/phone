@@ -5,6 +5,7 @@ import com.oneorthree.business.common.http.InternalCall;
 import com.oneorthree.business.common.http.InternalHttpClient;
 import com.oneorthree.business.upstream.data.dto.CustomizationCatalogItem;
 import com.oneorthree.business.upstream.data.dto.IslandAppearancePatchResult;
+import com.oneorthree.business.upstream.data.dto.IslandThemeClaimResult;
 import com.oneorthree.business.upstream.data.dto.PersonalAppearancePatchResult;
 import com.oneorthree.business.upstream.data.dto.PersonalInventory;
 import com.oneorthree.business.upstream.data.dto.PlaybackPatchResult;
@@ -28,6 +29,7 @@ public class DataAppearanceClient {
 
     private static final String PATH_MY_INVENTORY = "/internal/users/{userId}/inventory";
     private static final String PATH_MY_APPEARANCE = "/internal/users/{userId}/appearance";
+    private static final String PATH_ISLAND_THEME_CLAIM = "/internal/users/{userId}/island-themes/{themeId}/claim";
     private static final String PATH_CUSTOMIZATION_CATALOG = "/internal/customization/catalog";
     private static final String PATH_ISLAND_INVENTORY = "/internal/islands/{islandId}/inventory";
     private static final String PATH_ISLAND_APPEARANCE = "/internal/islands/{islandId}/appearance";
@@ -93,6 +95,22 @@ public class DataAppearanceClient {
                         .build(),
                 deadline,
                 new ParameterizedTypeReference<PersonalAppearancePatchResult>() { });
+    }
+
+    /**
+     * 시즌 섬 테마 무료 받기 (Data V18). 앱 키를 그대로 전달해 같은 키의 재시도는 Data 의 receipt 재생이다.
+     * {@code themeId} 는 컨트롤러가 상품 ID 형식(영숫자·{@code ._-})으로 거른 값이라 경로 한 칸에 그대로 넣는다.
+     */
+    public IslandThemeClaimResult claimIslandTheme(UUID userId, String themeId, UUID key, Deadline deadline) {
+        String path = userPath(PATH_ISLAND_THEME_CLAIM, userId).replace("{themeId}", themeId);
+        return http.exchange(
+                InternalCall.to(HttpMethod.POST, path)
+                        .onBehalfOf(userId)
+                        .idempotencyKey(key.toString())
+                        .idempotentCommand()
+                        .build(),
+                deadline,
+                new ParameterizedTypeReference<IslandThemeClaimResult>() { });
     }
 
     /** 공동 인벤토리 (GROMO-1783). 활성 주민만 — 비주민 거절은 Data 의 MEMBER_ONLY 다. */

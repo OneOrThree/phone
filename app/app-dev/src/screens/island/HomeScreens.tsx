@@ -11,6 +11,7 @@ import { residentCount, serverHome } from '@/services/model';
 import { captureProductEvent } from '@/services/posthog';
 import { useEffect } from 'react';
 import { View } from 'react-native';
+import { VisitingMerchantHome } from './merchant/VisitingMerchantHome';
 import { H17, Spinner } from './navigation/screenParts';
 import type { ScreenContext } from './navigation/useScreenState';
 
@@ -144,64 +145,80 @@ export function renderHomeScreens(context: ScreenContext) {
       !!state.session ||
       !!state.visitingIslandId ||
       !!e.routeTransitionShielded;
+    // 시즌 방문 상인(루돌프) 흐름이 열려 있으면(active) 채팅 줄·잡지 안내가 비킨다
     const home = (
-      <View style={{ flex: 1 }}>
-        <FinalIsland
-          state={state}
-          go={go}
-          build={build}
-          request={e.walkRequest}
-          notify={notify}
-          dispatch={dispatch}
-          focusTutorial={
-            guideStep === 4
-              ? {
-                  text: t('home.tutorial.focusStart'),
-                  onPress: () =>
-                    setGuideStep(5, { step: 4, revision: state.tutorialRevision ?? 0 }),
-                  onSkip: () => setGuideStep(99),
-                }
-              : undefined
-          }
-          friendRequestCount={
-            server
-              ? friendsScreen?.status === 'ready'
-                ? (friendsScreen.data?.friendRequests.length ?? 0)
-                : 0
-              : undefined
-          }
-          boardStatus={e.boardStatus}
-          libraryState={state.visitingIslandId ? 'normal' : e.buildingIndicators?.libraryState}
-          showMailboxLetters={e.buildingIndicators?.showMailboxLetters}
-          showMailboxMagazine={magazineUnread(e.magazineToday ?? null)}
-          onServerBuilt={e.islands ? e.retryHome : undefined}
-          homeChat={
-            chatBlocked ? undefined : (
-              <HomeChatLog
-                // 섬이 바뀌면 다시 마운트해 3초 기준선과 띄운 줄을 새로 잡는다(GROMO-2678)
-                key={state.serverIslands?.currentIslandId ?? 'local'}
-                lines={chatLines}
-                pending={server && !!e.islandChat?.loading}
-                onOpen={() => go('chat')}
-              />
-            )
-          }
-        />
-        <MagazineHomeLayer
-          today={e.magazineToday ?? null}
-          hasMailbox={island.buildings.includes('mail')}
-          blocked={
-            naming ||
-            guideStep === 4 ||
-            !!state.session ||
-            !!state.visitingIslandId ||
-            !!e.routeTransitionShielded ||
-            !!e.letterOpen
-          }
-          go={go}
-          onPromptChange={setMagazinePrompt}
-        />
-      </View>
+      <VisitingMerchantHome
+        e={e}
+        blocked={
+          naming ||
+          guideStep === 4 ||
+          !!state.session ||
+          !!e.routeTransitionShielded ||
+          magazinePrompt
+        }
+        renderHome={({ map, active }) => (
+          <View style={{ flex: 1 }}>
+            <FinalIsland
+              {...map}
+              state={state}
+              go={go}
+              build={build}
+              request={e.walkRequest}
+              notify={notify}
+              dispatch={dispatch}
+              focusTutorial={
+                guideStep === 4
+                  ? {
+                      text: t('home.tutorial.focusStart'),
+                      onPress: () =>
+                        setGuideStep(5, { step: 4, revision: state.tutorialRevision ?? 0 }),
+                      onSkip: () => setGuideStep(99),
+                    }
+                  : undefined
+              }
+              friendRequestCount={
+                server
+                  ? friendsScreen?.status === 'ready'
+                    ? (friendsScreen.data?.friendRequests.length ?? 0)
+                    : 0
+                  : undefined
+              }
+              boardStatus={e.boardStatus}
+              libraryState={state.visitingIslandId ? 'normal' : e.buildingIndicators?.libraryState}
+              showMailboxLetters={e.buildingIndicators?.showMailboxLetters}
+              showMailboxMagazine={magazineUnread(e.magazineToday ?? null)}
+              onServerBuilt={e.islands ? e.retryHome : undefined}
+              onIslandThemeChanged={e.islands ? e.retryHome : undefined}
+              homeChat={
+                chatBlocked || active ? undefined : (
+                  <HomeChatLog
+                    // 섬이 바뀌면 다시 마운트해 3초 기준선과 띄운 줄을 새로 잡는다(GROMO-2678)
+                    key={state.serverIslands?.currentIslandId ?? 'local'}
+                    lines={chatLines}
+                    pending={server && !!e.islandChat?.loading}
+                    onOpen={() => go('chat')}
+                  />
+                )
+              }
+            />
+            <MagazineHomeLayer
+              today={e.magazineToday ?? null}
+              hasMailbox={island.buildings.includes('mail')}
+              blocked={
+                naming ||
+                guideStep === 4 ||
+                !!state.session ||
+                !!state.visitingIslandId ||
+                !!e.routeTransitionShielded ||
+                !!e.letterOpen ||
+                active
+              }
+              go={go}
+              onPromptChange={setMagazinePrompt}
+            />
+          </View>
+        )}
+      />
     );
     // 이름 짓기 모달은 살아있는 섬 홈 위에 뜬다 — 홈을 Overlay 배경으로 넘겨 스크린리더에서 가리고 터치를 막는다
     if (naming)

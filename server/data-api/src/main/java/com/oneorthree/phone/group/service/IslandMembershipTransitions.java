@@ -1,5 +1,6 @@
 package com.oneorthree.phone.group.service;
 
+import com.oneorthree.phone.common.port.IslandAppearancePort;
 import com.oneorthree.phone.group.repository.domain.GroupMember;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -15,12 +16,19 @@ public class IslandMembershipTransitions {
 
     private final MainIslandService mainIslandService;
     private final UserIslandContextRecovery userIslandContextRecovery;
+    /** 떠난 사람이 켠 개인 섬 테마를 그 섬에서만 default 로 되돌린다 — 외양은 위 도메인이라 포트로 부른다. */
+    private final IslandAppearancePort islandAppearance;
 
-    /** 이탈 마킹과 같은 트랜잭션에서 대표 섬부터 복구한다. */
+    /**
+     * 이탈 마킹과 같은 트랜잭션에서 대표 섬부터 복구한다.
+     *
+     * @param userId 그 멤버십의 사용자 — 호출자가 이미 아는 값을 받는다(멤버십의 User 엔티티를 거치지 않는다)
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public long recordMembershipRevoked(GroupMember member) {
+    public long recordMembershipRevoked(GroupMember member, UUID userId) {
         mainIslandService.onMembershipRevoked(member);
         userIslandContextRecovery.onMembershipRevoked(member);
+        islandAppearance.memberLeft(member.getGroup().getId(), userId);
         return member.advanceMembershipEpoch();
     }
 
@@ -35,6 +43,7 @@ public class IslandMembershipTransitions {
         mainIslandService.onMembershipRevoked(member, userId, false);
         userIslandContextRecovery.onMembershipRevoked(member);
         userIslandContextRecovery.releaseIfNoIslandLeft(userId);
+        islandAppearance.memberLeft(member.getGroup().getId(), userId);
         return member.advanceMembershipEpoch();
     }
 

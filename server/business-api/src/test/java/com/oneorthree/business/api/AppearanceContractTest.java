@@ -17,6 +17,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -39,16 +40,20 @@ class AppearanceContractTest extends UpstreamTestBase {
     private static final String DATA_MY_APP = "PATCH /internal/users/" + USER + "/appearance";
     private static final String DATA_ISLAND_INV = "GET /internal/islands/" + ISLAND + "/inventory";
     private static final String DATA_ISLAND_APP = "PATCH /internal/islands/" + ISLAND + "/appearance";
+    private static final String DATA_THEME_CLAIM = "POST /internal/users/" + USER + "/island-themes/xmas/claim";
 
     private static final String MY_INV_BODY = "{\"clothes\":[\"jacket\"],\"decor\":[],"
-            + "\"head\":[\"duck\"],\"neck\":[],\"shoes\":[],\"hulls\":[\"raft\"],\"inventoryVersion\":3,"
+            + "\"head\":[\"duck\"],\"neck\":[],\"shoes\":[],\"hulls\":[\"raft\"],"
+            + "\"islandThemes\":[\"xmas\"],"
+            + "\"seasonalIslandThemes\":[{\"themeId\":\"xmas\",\"claimUntil\":\"2027-01-05T15:00:00Z\"}],"
+            + "\"inventoryVersion\":3,"
             + "\"equipped\":{\"clothes\":\"jacket\",\"decor\":null,\"head\":\"duck\",\"neck\":null,\"shoes\":null,\"hull\":\"raft\","
             + "\"position\":\"front\",\"version\":2}}";
     private static final String ISLAND_INV_BODY = "{\"audio\":[\"waves\"],\"islandThemes\":[\"pine\"],"
             + "\"buildingThemes\":[{\"buildingId\":\"hall\",\"themeId\":\"hall_theme\"}],"
             + "\"inventoryVersion\":1,"
-            + "\"appearance\":{\"islandThemeId\":\"pine\",\"buildingThemes\":{\"hall\":\"default\"},"
-            + "\"version\":5}}";
+            + "\"appearance\":{\"islandThemeId\":\"pine\",\"islandThemeAppliedBy\":\"" + OTHER + "\","
+            + "\"buildingThemes\":{\"hall\":\"default\"},\"version\":5}}";
     private static final String MY_APP_RESULT = "{\"data\":{\"clothes\":\"jacket\",\"decor\":null,\"head\":\"duck\",\"neck\":null,\"shoes\":null,"
             + "\"hull\":\"raft\",\"position\":\"front\",\"version\":2},"
             + "\"events\":[{\"eventId\":\"e1\",\"type\":\"member.appearance.updated\"}]}";
@@ -154,6 +159,11 @@ class AppearanceContractTest extends UpstreamTestBase {
                 .andExpect(jsonPath("$.data.neck").isEmpty())
                 .andExpect(jsonPath("$.data.shoes").isArray())
                 .andExpect(jsonPath("$.data.shoes").isEmpty())
+                // 개인 보유 섬 테마 두 목록(Data V18)도 옛 Data 면 빈 배열 — 받기 길이 열리지 않는다.
+                .andExpect(jsonPath("$.data.islandThemes").isArray())
+                .andExpect(jsonPath("$.data.islandThemes").isEmpty())
+                .andExpect(jsonPath("$.data.seasonalIslandThemes").isArray())
+                .andExpect(jsonPath("$.data.seasonalIslandThemes").isEmpty())
                 .andExpect(jsonPath("$.data.equipped.head").doesNotExist());
     }
 
@@ -215,6 +225,81 @@ class AppearanceContractTest extends UpstreamTestBase {
         String forwarded = DATA.receivedFor(DATA_ISLAND_APP).get(0).body();
         assertThat(forwarded).contains("\"fields\":[\"islandThemeId\"]");
         assertThat(forwarded).contains("\"expectedVersion\":5");
+    }
+
+    // ---------------------------------------------------------------- 시즌 섬 테마 받기
+
+    @Test
+    @DisplayName("POST /me/island-themes/{themeId}/claim 은 서명 주체·명령 키를 그대로 넘기고 갱신된 인벤토리만 내린다")
+    void claimIslandThemeForwardsKeyAndReturnsInventory() throws Exception {
+        DATA.on(DATA_THEME_CLAIM, request -> ok("{\"data\":" + MY_INV_BODY
+                + ",\"events\":[{\"eventId\":\"e3\",\"type\":\"inventory.updated\"}]}"));
+
+        mockMvc.perform(auth(post("/me/island-themes/xmas/claim")).header("Idempotency-Key", KEY)
+                        .header("X-User-Id", OTHER))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.islandThemes[0]").value("xmas"))
+                .andExpect(jsonPath("$.data.seasonalIslandThemes[0].themeId").value("xmas"))
+                .andExpect(jsonPath("$.data.seasonalIslandThemes[0].claimUntil").value("2027-01-05T15:00:00Z"))
+                .andExpect(jsonPath("$.data.inventoryVersion").value(3))
+                .andExpect(jsonPath("$.data.events").doesNotExist());
+
+        MockUpstream.RecordedRequest forwarded = DATA.receivedFor(DATA_THEME_CLAIM).get(0);
+        assertThat(forwarded.header("X-User-Id")).isEqualTo(USER.toString());
+        assertThat(forwarded.header("Idempotency-Key")).isEqualTo(KEY);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"404,PRODUCT_NOT_FOUND,404,PRODUCT_NOT_FOUND,",
+            "409,THEME_NOT_CLAIMABLE,409,STATE_CONFLICT,themeId",
+            "404,USER_NOT_FOUND,404,USER_NOT_FOUND,",
+            "409,THEME_NOT_CLAIMABLE_STATUS_MISMATCH,400,UPSTREAM_CONTRACT_ERROR,"})
+    @DisplayName("받기 거절 — 없는 테마 404, 지금 받을 수 없는 테마 409 STATE_CONFLICT(field=themeId)")
+    void claimIslandThemeMapsDomainFailures(int upstreamStatus, String code, int publicStatus, String publicCode,
+            String field) throws Exception {
+        DATA.on(DATA_THEME_CLAIM, request -> error(upstreamStatus, code));
+
+        MvcResult result = mockMvc.perform(auth(post("/me/island-themes/xmas/claim")).header("Idempotency-Key", KEY))
+                .andExpect(status().is(publicStatus))
+                .andExpect(jsonPath("$.error.code").value(publicCode))
+                .andExpect(jsonPath("$.error.field").value(field)).andReturn();
+        assertThat(result.getResponse().getContentAsString()).doesNotContain("private detail");
+    }
+
+    @Test
+    @DisplayName("받기는 명령 키·서명 세션을 요구하고, 상품 ID 형식이 아닌 테마는 상류를 부르지 않고 404 다")
+    void claimIslandThemeRequiresKeySessionAndProductIdShape() throws Exception {
+        DATA.on(DATA_THEME_CLAIM, request -> ok("{\"data\":" + MY_INV_BODY + ",\"events\":[]}"));
+
+        mockMvc.perform(auth(post("/me/island-themes/xmas/claim")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("INVALID_IDEMPOTENCY_KEY"));
+        mockMvc.perform(post("/me/island-themes/xmas/claim").header("Idempotency-Key", KEY))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(auth(post("/me/island-themes/bad!id/claim")).header("Idempotency-Key", KEY))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("PRODUCT_NOT_FOUND"))
+                .andExpect(jsonPath("$.error.field").value("themeId"));
+        mockMvc.perform(auth(post("/me/island-themes/" + "x".repeat(81) + "/claim")).header("Idempotency-Key", KEY))
+                .andExpect(status().isNotFound());
+        assertThat(DATA.received()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("공동 외양의 켠 사람(islandThemeAppliedBy)은 인벤토리·PATCH 응답에 그대로 실린다")
+    void islandThemeAppliedByPassesThrough() throws Exception {
+        DATA.on(DATA_ISLAND_INV, request -> ok(ISLAND_INV_BODY));
+        DATA.on(DATA_ISLAND_APP, request -> ok(ISLAND_APP_RESULT.replace("\"islandThemeId\":\"pine\",",
+                "\"islandThemeId\":\"xmas\",\"islandThemeAppliedBy\":\"" + USER + "\",")));
+
+        mockMvc.perform(auth(get("/islands/" + ISLAND + "/inventory")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.appearance.islandThemeAppliedBy").value(OTHER.toString()));
+        mockMvc.perform(write(patch("/islands/" + ISLAND + "/appearance"),
+                        "{\"islandThemeId\":\"xmas\",\"expectedVersion\":5}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.islandThemeId").value("xmas"))
+                .andExpect(jsonPath("$.data.islandThemeAppliedBy").value(USER.toString()));
     }
 
     // ---------------------------------------------------------------- 버전 충돌의 current
@@ -385,14 +470,17 @@ class AppearanceContractTest extends UpstreamTestBase {
                 request = write(patch("/me/appearance"), "{\"decor\":null}");
             }
             case "islandPatch" -> {
-                expected = "{\"islandThemeId\":\"pine\",\"buildingThemes\":{\"hall\":\"default\"},\"version\":6}";
+                // 옛 Data 의 PATCH 결과에는 켠 사람 키가 없다 — 공개 응답은 키를 null 로 싣는다.
+                expected = "{\"islandThemeId\":\"pine\",\"islandThemeAppliedBy\":null,"
+                        + "\"buildingThemes\":{\"hall\":\"default\"},\"version\":6}";
                 DATA.on(DATA_ISLAND_APP, call -> ok(ISLAND_APP_RESULT.replace("\"version\":6}",
                         "\"version\":6,\"appearance_row_id\":8}")));
                 request = write(patch("/islands/" + ISLAND + "/appearance"),
                         "{\"islandThemeId\":\"pine\",\"expectedVersion\":5}");
             }
             default -> {
-                expected = "{\"islandThemeId\":\"pine\",\"buildingThemes\":{\"hall\":\"default\"},\"version\":5}";
+                expected = "{\"islandThemeId\":\"pine\",\"islandThemeAppliedBy\":\"" + OTHER + "\","
+                        + "\"buildingThemes\":{\"hall\":\"default\"},\"version\":5}";
                 DATA.on(DATA_ISLAND_APP, call -> error(409, "VERSION_CONFLICT"));
                 DATA.on(DATA_ISLAND_INV, call -> ok(ISLAND_INV_BODY.replace("\"version\":5}",
                         "\"version\":5,\"appearance_row_id\":8}")));
@@ -414,10 +502,14 @@ class AppearanceContractTest extends UpstreamTestBase {
     @ParameterizedTest
     @CsvSource({"/me/member-appearances,get,,members hiddenUserIds",
             "/me/member-appearances,get,members,userId catColor appearance",
-            "/me/inventory,get,,clothes decor head neck shoes hulls inventoryVersion equipped",
+            "/me/inventory,get,,clothes decor head neck shoes hulls islandThemes seasonalIslandThemes inventoryVersion "
+                    + "equipped",
+            "/me/inventory,get,seasonalIslandThemes,themeId claimUntil",
+            "/me/island-themes/{themeId}/claim,post,,clothes decor head neck shoes hulls islandThemes "
+                    + "seasonalIslandThemes inventoryVersion equipped",
             "/me/inventory,get,equipped,clothes decor head neck shoes hull position version",
             "/islands/{islandId}/inventory,get,,audio islandThemes buildingThemes inventoryVersion appearance",
-            "/islands/{islandId}/inventory,get,appearance,islandThemeId buildingThemes version",
+            "/islands/{islandId}/inventory,get,appearance,islandThemeId islandThemeAppliedBy buildingThemes version",
             "/islands/{islandId}/inventory,get,buildingThemes,buildingId themeId"})
     void publicDocumentationPreservesRequiredFields(String path, String method, String nested, String fields)
             throws Exception {

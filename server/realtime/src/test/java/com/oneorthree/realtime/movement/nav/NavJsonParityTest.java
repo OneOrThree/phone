@@ -40,7 +40,7 @@ class NavJsonParityTest {
     }
 
     @Test
-    @DisplayName("번들 nav.json 은 100×100 · 통행 3,776칸 · 최소 비용 27 · 입구 7곳 · 스폰 (38,45) 로 읽힌다")
+    @DisplayName("번들 nav.json 은 100×100 · 통행 3,805칸 · 최소 비용 27 · 입구 7곳 · 스폰 (38,45) 로 읽힌다")
     void loadsBundledGrid() {
         NavGrid g = NavJsonLoader.loadBundled();
 
@@ -50,10 +50,12 @@ class NavJsonParityTest {
         }
         assertThat(g.cols()).isEqualTo(100);
         assertThat(g.rows()).isEqualTo(100);
-        assertThat(open).isEqualTo(3776);
+        assertThat(open).isEqualTo(3805);
         assertThat(g.minCostTenths()).isEqualTo(27);
         assertThat(g.entrances()).containsOnlyKeys("hall", "library", "shop", "tower", "board", "gram", "mail");
         assertThat(g.entrances()).containsEntry("hall", new Cell(67, 27));
+        // 축음기는 모닥불 위로 옮겨 그린다(앱 legacy-doors.json drawOffsets) — 입구도 새 자리 앞 풀밭 칸이다.
+        assertThat(g.entrances()).containsEntry("gram", new Cell(31, 39));
         assertThat(g.spawns()).containsEntry("character", new Cell(38, 45));
         assertThat(g.walkable(g.index(g.spawns().get("character")))).as("스폰 셀은 통행이어야 한다").isTrue();
         for (Cell c : g.entrances().values()) {

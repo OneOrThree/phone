@@ -35,6 +35,8 @@ export const LibraryMotion = memo(function LibraryMotionView({
   night = false,
   showFrames = true,
   themed = false,
+  frameSources,
+  children,
   style,
   testID = 'library-motion',
 }: {
@@ -48,6 +50,9 @@ export const LibraryMotion = memo(function LibraryMotionView({
   showFrames?: boolean;
   /** 건물 테마가 적용되면 현재 프레임 위에 테마 착색을 덧입힌다. */
   themed?: boolean;
+  /** 섬 테마 겨울판처럼 다른 그림으로 같은 움직임을 돌릴 때(같은 캔버스·같은 프레임 수). 없으면 기본 그림. */
+  children?: React.ReactNode;
+  frameSources?: { day: readonly ImageSourcePropType[]; night: readonly ImageSourcePropType[] };
   style?: ViewStyle;
   testID?: string;
 }) {
@@ -98,20 +103,23 @@ export const LibraryMotion = memo(function LibraryMotionView({
       style={[styles.fill, style]}
     >
       {showFrames &&
-        (night ? nightFrames : frames).map((source, index) => (
-          <MotionFrameImage
-            key={index}
-            elapsed={elapsed}
-            steps={steps}
-            index={index}
-            testID={`library-motion-frame-${index}`}
-            source={source}
-            style={styles.frame}
-          />
-        ))}
+        (night ? (frameSources?.night ?? nightFrames) : (frameSources?.day ?? frames)).map(
+          (source, index) => (
+            <MotionFrameImage
+              key={index}
+              elapsed={elapsed}
+              steps={steps}
+              index={index}
+              testID={`library-motion-frame-${index}`}
+              source={source}
+              style={styles.frame}
+            />
+          ),
+        )}
+      {showFrames && children}
       {showFrames && themed && (
         <VillageThemeTint
-          sources={night ? nightFrames : frames}
+          sources={night ? (frameSources?.night ?? nightFrames) : (frameSources?.day ?? frames)}
           elapsed={elapsed}
           steps={steps}
           testID="library-motion-theme-tint"

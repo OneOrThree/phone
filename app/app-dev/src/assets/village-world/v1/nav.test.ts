@@ -7,7 +7,13 @@ import { cellCenterToWorld, imageToWorld, worldToImage } from '@/utils/worldCoor
 import home from './home.map.json';
 import nav from './nav.json';
 import legacyDoorCoords from '@/constants/legacy-doors.json';
-const { build, center, edgeOpen } = require('../../../../scripts/build-nav-fixture.cjs');
+const {
+  build,
+  center,
+  edgeOpen,
+  TREE_POT_BLOCKED,
+  GRAM_OLD_SITE_OPENED,
+} = require('../../../../scripts/build-nav-fixture.cjs');
 
 // 문 좌표 정본은 WorldMap 과 fixture 스크립트가 같이 읽는 legacy-doors.json.
 const DOORS = legacyDoorCoords.doors;
@@ -33,11 +39,26 @@ describe('v1 nav fixture (기존 마을)', () => {
     expect(nav.traversalCost).toHaveLength(10000);
   });
 
-  it('통행 셀은 셀 중심에서 onLand(grids.home) 와 같다', () => {
+  it('통행 셀은 셀 중심에서 onLand(grids.home) 와 같다(트리 화분 막은 칸·옛 축음기 자리 연 칸만 예외)', () => {
     let n = 0;
     for (let cy = 0; cy < 100; cy++)
       for (let cx = 0; cx < 100; cx++) {
         const p = { x: ((cx + 0.5) * 1536) / 100, y: ((cy + 0.5) * 1024) / 100 };
+        const potBlocked = TREE_POT_BLOCKED.some(([bx, by]: number[]) => bx === cx && by === cy);
+        if (potBlocked) {
+          expect(open(cx, cy)).toBe(false);
+          expect(onLand(grids.home, p)).toBe(true); // 원래 걷던 칸만 막았다
+          continue;
+        }
+        const gramOpened = GRAM_OLD_SITE_OPENED.some(
+          ([bx, by]: number[]) => bx === cx && by === cy,
+        );
+        if (gramOpened) {
+          expect(open(cx, cy)).toBe(true);
+          expect(onLand(grids.home, p)).toBe(false); // 원래 축음기가 막던 칸만 열었다
+          n++;
+          continue;
+        }
         expect(open(cx, cy)).toBe(onLand(grids.home, p));
         if (open(cx, cy)) n++;
       }
@@ -77,8 +98,11 @@ describe('v1 nav fixture (기존 마을)', () => {
     }
   });
 
-  it('입구 셀은 원래 문 px 에서 한 셀 대각 거리 안이다', () => {
-    for (const [id, d] of Object.entries(DOORS).filter(([id]) => id in nav.entrances)) {
+  it('입구 셀은 문 px(화면에서 옮겨 그리는 건물은 옮긴 문) 에서 한 셀 대각 거리 안이다', () => {
+    const offsets = legacyDoorCoords.drawOffsets as Record<string, { x: number; y: number }>;
+    for (const [id, door] of Object.entries(DOORS).filter(([id]) => id in nav.entrances)) {
+      const o = offsets[id] ?? { x: 0, y: 0 };
+      const d = { x: door.x + o.x, y: door.y + o.y };
       const c = worldToImage(cellCenterToWorld((nav.entrances as any)[id]), size);
       expect(Math.hypot(c.x - d.x, c.y - d.y)).toBeLessThan(Math.hypot(15.36, 10.24) * 2);
     }

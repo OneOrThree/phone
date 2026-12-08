@@ -302,6 +302,8 @@ internal:
           # GROMO-2331 꾸미기 카탈로그(이미지 메타) — 사용자 축이 아니라 전역 목록이다.
           - 'GET /internal/customization/catalog'
           - 'PATCH /internal/users/*/appearance'
+          # 시즌 섬 테마 무료 받기(V18) — 개인 보유로 지급한다. `*` 는 세그먼트 하나라 테마 ID 한 칸만 받는다.
+          - 'POST /internal/users/*/island-themes/*/claim'
           - 'GET /internal/islands/*/inventory'
           - 'PATCH /internal/islands/*/appearance'
           # GROMO-1773 섬 퀘스트 5종 — `*` 는 세그먼트 하나다. `/quests/current` 와 `/quests/*/progress` 는

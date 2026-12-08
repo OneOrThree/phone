@@ -29,6 +29,12 @@ public enum AppearanceErrorCode implements ErrorCode {
     /** expectedVersion 이 현재 공동 외양 버전과 다르다. */
     VERSION_CONFLICT(HttpStatus.CONFLICT, "다른 변경이 먼저 반영됐습니다."),
 
+    /**
+     * 섬 테마 받기(V18) — 등록된 섬 테마지만 지금 무료로 받을 수 없다(시즌 밖·시즌 행 없음·섬 공동 테마).
+     * Business 가 공개 STATE_CONFLICT 로 옮긴다. 없는 테마는 PRODUCT_NOT_FOUND 다.
+     */
+    THEME_NOT_CLAIMABLE(HttpStatus.CONFLICT, "지금은 받을 수 없는 테마예요."),
+
     /** 공용 음악(GROMO-1779) — 선택된 곡 없이 재생을 요청했다. 서버가 임의 곡을 고르지 않는다. */
     STATE_CONFLICT(HttpStatus.CONFLICT, "재생할 곡을 먼저 골라 주세요."),
 

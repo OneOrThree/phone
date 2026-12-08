@@ -546,6 +546,24 @@ class ShopServiceIntegrationTest {
     }
 
     @Test
+    @DisplayName("개인 보유 섬 테마(V18)는 발행본에 잘못 들어가도 목록에 없고 상세·구매는 PRODUCT_NOT_FOUND 다 — 시즌 받기로만 준다")
+    void personalIslandThemeIsNeverSold() {
+        Fixture f = island();
+        fund(f.islandId, 100);
+        // 개인 보유 섬 테마는 꾸미기 카탈로그(옷·소품·머리·목·신발만)에 그림 행을 가질 수 없어 «그림 없는 개인 상품»으로 걸린다.
+        String personalTheme = productWithoutArt("island_theme", "user", null);
+        String sharedTheme = product("island_theme", "island", null);
+        publish(entry(personalTheme, 1, 1, null, null, "island", 1), entry(sharedTheme, 1, 50, null, null, "island", 2));
+
+        assertThat(shop.products(f.islandId, f.ownerId, "island", null, null, null, 30).items())
+                .extracting(ShopViews.Item::id).containsExactly(sharedTheme);
+        assertCode(() -> shop.product(f.islandId, f.ownerId, personalTheme), ShopErrorCode.PRODUCT_NOT_FOUND);
+        assertCode(() -> buy(f, f.ownerId, personalTheme, UUID.randomUUID()), ShopErrorCode.PRODUCT_NOT_FOUND);
+        assertThat(islandBalance(f.islandId)).isEqualTo(100);
+        assertThat(count("SELECT COUNT(*) FROM owned_products WHERE product_id = ?", personalTheme)).isZero();
+    }
+
+    @Test
     @DisplayName("이미 산 개인 꾸미기도 그림이 빠지면 상세·새 키 재구매가 STATE_CONFLICT 가 아니라 PRODUCT_NOT_FOUND 다")
     void ownedItemThatLostItsArtIsNotFound() {
         Fixture f = island();

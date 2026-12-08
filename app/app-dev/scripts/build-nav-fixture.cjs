@@ -17,8 +17,43 @@ const GRASS_COST = 27; // 정수 ×10
 // 기존 마을 건물 입구 px·첫 자리 — WorldMap.tsx 와 같은 src/constants/legacy-doors.json 한 곳을 읽는다.
 const legacy = require('../src/constants/legacy-doors.json');
 const BUILDINGS = ['hall', 'library', 'shop', 'tower', 'board', 'gram', 'mail'];
-const DOORS = Object.fromEntries(BUILDINGS.map((b) => [b, legacy.doors[b]]));
+// 화면에서 옮겨 그리는 건물(legacy-doors.json drawOffsets — tileFacilities.ts 가 같은 값을 쓴다)은 입구도 옮긴 문 자리로 잡는다.
+const DOORS = Object.fromEntries(
+  BUILDINGS.map((b) => {
+    const d = legacy.doors[b],
+      o = (legacy.drawOffsets || {})[b];
+    return [b, o ? { x: d.x + o.x, y: d.y + o.y } : d];
+  }),
+);
 const SPAWN = legacy.spawn;
+
+// 크리스마스 트리 화분 바닥이 덮는 칸(1536×1024 그림 기준 발밑 (772,470), 바닥 폭 약 43px·높이 약 17px → 열 48~51, 행 44~45 의 8칸).
+// 그중 원래 걷던 5칸만 막는다(나머지 3칸은 원래 못 걷는 칸). 모든 섬에 똑같이 적용되며 테마 이름은 코드에 두지 않는다.
+const TREE_POT_BLOCKED = [
+  [48, 44],
+  [49, 44],
+  [50, 44],
+  [51, 44],
+  [51, 45],
+];
+
+// 축음기를 모닥불 위로 옮긴 뒤(drawOffsets.gram) 옛 축음기 자리에 남은 보이지 않는 벽을 푼다 — 옛 축음기 자리(아래
+// GRAM_OLD_RECT) 안에서 땅 그림이 풀밭·길인 칸만 연다(왼쪽 큰 나무 수관 (22,37~39), 오른쪽 꽃덤불 (25,42~44)·그루터기
+// (26,45~46)는 그대로 막는다).
+// 원천 격자(world-v2.json)는 그대로 두고 nav 에서만 연다 — 웹(이미지 섬)의 landPath 는 이 칸을 계속 못 걷는다.
+const GRAM_OLD_SITE_OPENED = [
+  ...[23, 24, 25].map((cx) => [cx, 37]),
+  ...[23, 24, 25].map((cx) => [cx, 38]),
+  ...[23, 24, 25].map((cx) => [cx, 39]),
+  ...[22, 23, 24, 25].map((cx) => [cx, 40]),
+  ...[22, 23, 24, 25].map((cx) => [cx, 41]),
+  ...[22, 23, 24].map((cx) => [cx, 42]),
+  ...[22, 23, 24].map((cx) => [cx, 43]),
+  ...[22, 23, 24].map((cx) => [cx, 44]),
+  ...[22, 23, 24, 25].map((cx) => [cx, 45]),
+  ...[22, 23, 24, 25].map((cx) => [cx, 46]),
+];
+const OPENED = new Set(GRAM_OLD_SITE_OPENED.map(([cx, cy]) => cy * N + cx));
 
 const g = JSON.parse(fs.readFileSync(SRC, 'utf8')).home;
 
@@ -30,18 +65,35 @@ function openAtPx(p) {
   );
 }
 const center = (cx, cy) => ({ x: (cx + 0.5) * (g.w / N), y: (cy + 0.5) * (g.h / N) });
+// 옛 축음기 자리 — 그림 상자 (330,391,73,89)에 원천 격자가 위로 더 막아 둔 한 줄(행 37)까지. 원천 격자가 이 자리를 16px
+// 칸으로 막아 둬서, 이 안에서는 원천 칸이 아니라 nav 칸(중심) 기준으로 본다. 그래야 연 칸과 옆 통행 칸 사이의 1px 미만
+// 띠(원천 칸·nav 칸 경계가 어긋난 자리)가 간선을 막지 않는다.
+const GRAM_OLD_RECT = { x: 330, y: 378, w: 73, h: 102 };
+// nav 통행 판정 = 원천 격자(onLand) + 옛 축음기 자리에서 연 칸.
+function walkableAtPx(p) {
+  const cx = Math.floor(p.x / (g.w / N)),
+    cy = Math.floor(p.y / (g.h / N));
+  const inGrid = cx >= 0 && cy >= 0 && cx < N && cy < N;
+  if (inGrid && OPENED.has(cy * N + cx)) return true;
+  const r = GRAM_OLD_RECT;
+  if (inGrid && p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h)
+    return openAtPx(center(cx, cy));
+  return openAtPx(p);
+}
 // 두 중심 사이 선분의 내부 점(t=1/EDGE_SAMPLES … (n-1)/n)이 전부 통행이면 true.
 function edgeOpen(a, b) {
   for (let k = 1; k < EDGE_SAMPLES; k++) {
     const t = k / EDGE_SAMPLES;
-    if (!openAtPx({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })) return false;
+    if (!walkableAtPx({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t })) return false;
   }
   return true;
 }
 
 function build() {
   const walk = [];
-  for (let i = 0; i < N * N; i++) walk.push(openAtPx(center(i % N, Math.floor(i / N))) ? '1' : '0');
+  for (let i = 0; i < N * N; i++)
+    walk.push(walkableAtPx(center(i % N, Math.floor(i / N))) ? '1' : '0');
+  for (const [cx, cy] of TREE_POT_BLOCKED) walk[cy * N + cx] = '0';
   // px 거리로 가장 가까운 통행 셀(동률은 index 작은 쪽).
   const nearest = (p) => {
     let best = -1,
@@ -110,7 +162,16 @@ function build() {
   return { 'home.map.json': fmt(home), 'nav.json': fmt(nav) };
 }
 
-module.exports = { build, openAtPx, center, edgeOpen, DOORS, SPAWN };
+module.exports = {
+  build,
+  openAtPx,
+  center,
+  edgeOpen,
+  DOORS,
+  SPAWN,
+  TREE_POT_BLOCKED,
+  GRAM_OLD_SITE_OPENED,
+};
 
 if (require.main === module) {
   const files = build();

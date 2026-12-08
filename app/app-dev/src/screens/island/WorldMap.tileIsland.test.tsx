@@ -3,12 +3,12 @@ import React from 'react';
 import { within } from '@testing-library/react-native';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { initialState } from '@/services/model';
-import { villageAssets } from '@/constants/village-assets';
 import { assets } from '@/constants/assets';
 import { buildingNames } from '@/services/model';
 import placement from '@/assets/backgrounds/island/placement.json';
 import type { IslandLayout } from '@/services/api/home';
 import legacyDoorCoords from '@/constants/legacy-doors.json';
+import { TILE_GRAM_OFFSET } from './tileFacilities';
 
 // jest.mock 팩토리는 mock 접두 변수만 참조할 수 있다.
 const mockLayoutHeight = 874;
@@ -44,12 +44,6 @@ jest.mock('@/services/model', () => {
     serverHome: (state: unknown) => mockFacts.current ?? actual.serverHome(state),
   };
 });
-// applyLayout 은 호출 여부만 보도록 통과(passthrough) 스파이로 둔다. 타일 섬 평행이동은 실제 구현을 쓴다.
-const mockApplyLayout = jest.fn((objects: unknown, _layout?: unknown) => objects);
-jest.mock('@/utils/island-layout', () => ({
-  ...jest.requireActual('@/utils/island-layout'),
-  applyLayout: (...args: [unknown, unknown]) => mockApplyLayout(...args),
-}));
 
 // iOS·Android 는 늘 타일 섬이다(GROMO-2476 플래그 제거) — jest 기본 Platform.OS(ios)로 그대로 불러온다.
 // 웹(이미지 섬) 경로는 WorldMap.tileIslandOff.test.tsx 가 덮는다.
@@ -84,11 +78,9 @@ const facts = (state: ReturnType<typeof initialState>) => ({
 });
 afterEach(() => {
   mockFacts.current = null;
-  mockApplyLayout.mockClear();
-  delete process.env.EXPO_PUBLIC_VILLAGE_PREVIEW;
 });
 
-it('iOS·Android 면 기존 마을로 시작하고 바닥 Image 대신 Skia 타일 캔버스(낮·밤)를 둔다', async () => {
+it('iOS·Android 면 바닥 Image 대신 Skia 타일 캔버스(낮·밤)를 둔다', async () => {
   // FinalIsland 는 dayNight prop 을 받지 않고 실제 시계로 낮/밤을 읽는다(WorldMap.tsx) — 시계를
   // 밤으로 고정해 시간대와 무관하게 결정적으로 통과시킨다.
   jest.useFakeTimers();
@@ -107,7 +99,6 @@ it('iOS·Android 면 기존 마을로 시작하고 바닥 Image 대신 Skia 타�
     for (const src of [
       assets['backgrounds/island/base/day.png'],
       assets['backgrounds/island/base/night.png'],
-      villageAssets['terrain.png'],
     ])
       expect(nodes.filter((n) => n.props.source === src)).toHaveLength(0);
   } finally {
@@ -144,8 +135,6 @@ it('타일 섬은 서버 home.layout 을 건물 평행이동으로 적용한다 
   const base = await place({ x: 20, y: 56 });
   expect(base).toEqual(none);
   const moved = await place({ x: 30, y: 60 });
-  // 기존 마을은 새 마을 applyLayout 을 타지 않는다.
-  expect(mockApplyLayout).not.toHaveBeenCalled();
   // 10셀(153.6px)·4셀(40.96px) × 카메라 배율 — 레이어와 문 탭 영역이 같은 만큼 움직인다.
   const s = (moved.layer.left - base.layer.left) / 153.6;
   expect(s).toBeGreaterThan(0);
@@ -174,24 +163,11 @@ it('templateVersion 없는 구 템플릿 layout 이면 건물은 기본 위치 �
   expect(await read(true)).toEqual(await read(false));
 });
 
-it('플래그 on + 새 마을 미리보기면 타일 캔버스 없이 자기 지형을 그리고 layout 을 적용한다(양성 쌍)', async () => {
-  process.env.EXPO_PUBLIC_VILLAGE_PREVIEW = '1';
+it('FinalIsland 에 navDebug prop 을 넘기면 캔버스에 navDebug 를 전달한다', async () => {
   const state = initialState();
-  mockFacts.current = facts(state);
   const screen = await render(<FinalIsland state={state} go={jest.fn()} build={jest.fn()} />);
-  expect(screen.queryByTestId('tile-terrain')).toBeNull();
-  expect(
-    collect(screen.toJSON() as Node).some((n) => n.props.source === villageAssets['terrain.png']),
-  ).toBe(true);
-  expect(mockApplyLayout).toHaveBeenCalled();
-});
-
-it('이동 보기 버튼은 플래그 on 에서만 보이고 누르면 캔버스에 navDebug 를 넘긴다', async () => {
-  const screen = await render(
-    <FinalIsland state={initialState()} go={jest.fn()} build={jest.fn()} />,
-  );
   expect(screen.getByTestId('tile-terrain').props.navDebug).toBeNull();
-  await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+  await screen.rerender(<FinalIsland state={state} go={jest.fn()} build={jest.fn()} navDebug />);
   expect(screen.getByTestId('tile-terrain').props.navDebug).toMatchObject({ walk: null });
 });
 
@@ -393,64 +369,54 @@ it('건물을 옮겨도 모닥불·뗏목 렌더 지점은 움직이지 않는�
 it.each(allBuildings)('옮긴 %s 문을 탭하면 걷기 목표가 옮겨진 문 좌표다', async (b) => {
   const state = fullState();
   withLayout(state, b);
-  const screen = await render(<FinalIsland state={state} go={jest.fn()} build={jest.fn()} />);
-  await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+  const screen = await render(
+    <FinalIsland state={state} go={jest.fn()} build={jest.fn()} navDebug />,
+  );
   await fireEvent.press(screen.getByLabelText(buildingNames[b]));
   const door = legacyDoorCoords.doors[b];
   const tap = screen.getByTestId('tile-terrain').props.navDebug.walk.tap;
-  expect(tap.x).toBeCloseTo(door.x + DELTA.x * CELL_PX.x, 6);
-  expect(tap.y).toBeCloseTo(
-    door.y + DELTA.y * CELL_PX.y + (b === 'mail' ? -24 : b === 'gram' ? -32 : 0),
-    6,
-  );
+  // 우체통은 24px 위, 축음기는 모닥불 위로 옮겨 그린다(tileFacilities.ts) — 문(걷기 목표)도 같이 옮겨진다.
+  const extra = b === 'mail' ? { x: 0, y: -24 } : b === 'gram' ? TILE_GRAM_OFFSET : { x: 0, y: 0 };
+  expect(tap.x).toBeCloseTo(door.x + DELTA.x * CELL_PX.x + extra.x, 6);
+  expect(tap.y).toBeCloseTo(door.y + DELTA.y * CELL_PX.y + extra.y, 6);
   await screen.unmount();
 });
 
-// 릴리스 빌드(__DEV__=false)에서는 QA 전환 버튼이 없어야 한다. 플래그는 모듈 로드 시 굳으므로 격리 로드한다.
-// web 이면 그 로드 때만 격리 레지스트리의 Platform.OS 를 'web' 으로 두어 웹 빌드(이미지 섬)를 흉내 낸다 —
-// jest 엔 DOM 이 없어 렌더는 기본 OS 로 되돌린 뒤 한다.
-describe('릴리스 빌드의 디버그 버튼', () => {
+// 미리보기 전환·이동 보기 토글 버튼은 영구 제거되었고 __DEV__ 나 env 로도 다시 열리지 않는다.
+describe('미리보기 및 디버그 토글 영구 제거', () => {
   afterAll(() => jest.dontMock('react'));
-  const renderIsolated = async (env: Record<string, string | undefined>, web = false) => {
-    const keys = ['EXPO_PUBLIC_VILLAGE_PREVIEW'];
-    const saved = keys.map((k) => process.env[k]);
+  const renderIsolated = async (devFlag: boolean, envValue?: string) => {
+    const saved = process.env.EXPO_PUBLIC_VILLAGE_PREVIEW;
     const dev = (globalThis as { __DEV__?: boolean }).__DEV__;
-    (globalThis as { __DEV__?: boolean }).__DEV__ = false;
-    keys.forEach((k) => (env[k] === undefined ? delete process.env[k] : (process.env[k] = env[k])));
+    (globalThis as { __DEV__?: boolean }).__DEV__ = devFlag;
+    if (envValue === undefined) delete process.env.EXPO_PUBLIC_VILLAGE_PREVIEW;
+    else process.env.EXPO_PUBLIC_VILLAGE_PREVIEW = envValue;
     try {
-      // 격리 레지스트리가 React 를 따로 만들면 훅이 깨진다 — 바깥 React 를 그대로 물려준다.
       let Island!: typeof FinalIsland;
       jest.isolateModules(() => {
         jest.doMock('react', () => React);
-        const platform = (require('react-native') as typeof import('react-native')).Platform;
-        const os = platform.OS;
-        if (web) (platform as { OS: string }).OS = 'web';
-        try {
-          Island = (require('./WorldMap') as typeof import('./WorldMap')).FinalIsland;
-        } finally {
-          (platform as { OS: string }).OS = os;
-        }
+        Island = (require('./WorldMap') as typeof import('./WorldMap')).FinalIsland;
       });
       return await render(<Island state={initialState()} go={jest.fn()} build={jest.fn()} />);
     } finally {
       (globalThis as { __DEV__?: boolean }).__DEV__ = dev;
-      keys.forEach((k, n) =>
-        saved[n] === undefined ? delete process.env[k] : (process.env[k] = saved[n]),
-      );
+      if (saved === undefined) delete process.env.EXPO_PUBLIC_VILLAGE_PREVIEW;
+      else process.env.EXPO_PUBLIC_VILLAGE_PREVIEW = saved;
     }
   };
-  it('미리보기 env 없이 __DEV__=false 면 village-preview-toggle·nav-debug-toggle 이 없다', async () => {
-    const screen = await renderIsolated({});
-    expect(screen.queryByTestId('village-preview-toggle')).toBeNull();
-    expect(screen.queryByTestId('nav-debug-toggle')).toBeNull();
-    await screen.unmount();
-  });
-  it('미리보기 env 가 켜져도 웹(이미지 섬)이면 nav-debug-toggle 은 없다', async () => {
-    const screen = await renderIsolated({ EXPO_PUBLIC_VILLAGE_PREVIEW: '1' }, true);
-    expect(screen.getByTestId('village-preview-toggle')).toBeTruthy();
-    expect(screen.queryByTestId('nav-debug-toggle')).toBeNull();
-    await screen.unmount();
-  });
+  it.each([
+    [false, undefined],
+    [true, '1'],
+  ])(
+    '__DEV__=%s, EXPO_PUBLIC_VILLAGE_PREVIEW=%s 여도 타일 캔버스를 유지하고 토글 버튼은 없다',
+    async (devFlag, envValue) => {
+      const screen = await renderIsolated(devFlag, envValue);
+      expect(screen.getByTestId('tile-terrain')).toBeTruthy();
+      expect(screen.queryByTestId('village-preview-toggle')).toBeNull();
+      expect(screen.queryByTestId('nav-debug-toggle')).toBeNull();
+      await screen.unmount();
+    },
+  );
 });
 
 it('타일섬은 축음기를 포함한 완공 건물 7개와 뗏목·모닥불 팻말을 표시한다', async () => {
@@ -505,8 +471,9 @@ it.each([false, true])(
 
 it('우체통 팻말로 진입해도 이동한 문으로 걸어가고 그림 전체에 터치 여백을 둔다', async () => {
   const state = fullState();
-  const screen = await render(<FinalIsland state={state} go={jest.fn()} build={jest.fn()} />);
-  await fireEvent.press(screen.getByTestId('nav-debug-toggle'));
+  const screen = await render(
+    <FinalIsland state={state} go={jest.fn()} build={jest.fn()} navDebug />,
+  );
   await fireEvent.press(screen.getByTestId('building-name-mail'));
   expect(screen.getByTestId('tile-terrain').props.navDebug.walk.tap).toMatchObject({
     x: 320,

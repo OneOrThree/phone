@@ -12,9 +12,9 @@ import java.util.UUID;
  * <p>Data 가 whitelist 로 조립해 준 값을 그대로 공개한다 — Business 가 주민 상세를 받아 필드를 지워
  * 만드는 일은 없다.
  *
- * <p>{@code growthStage}·{@code themeId} 에 {@code required} 를 걸지 <b>않았다</b>. 두 값의 정본을
- * 소유하는 건설·외양 도메인이 아직 없어 Data 가 null 로 내려보내기 때문이다. 건설 도메인이 합류하면
- * 그때 다른 필드와 같이 필수로 올린다 — 지금 필수로 걸면 정상 응답이 502 로 뒤집힌다.
+ * <p>{@code growthStage}·{@code themeId} 에 {@code required} 를 걸지 <b>않았다</b>. {@code growthStage} 는 Data 가
+ * 아직 null 로 내려보낸다. {@code themeId} 는 지금 켜진 섬 테마(공동 외양의 {@code islandThemeId}, 없으면 default)로
+ * 채워지지만(Data V18), 옛 Data 는 null 이라 롤링 배포 동안 필수로 걸지 않는다 — 걸면 정상 응답이 502 로 뒤집힌다.
  *
  * <p>{@code joinRequestId} 는 <b>본인의 최신 가입 요청</b>이다 (GROMO-1760). 본인에게만 의미가 있는
  * 값이고 없으면 null 이다 — 이 요약이 남에게 노출될 때 채워지는 일은 없다.
