@@ -678,6 +678,12 @@ it('island.appearance.updated 로 이 섬 테마가 스냅샷과 달라지면 �
   expect(onIslandThemeChanged).not.toHaveBeenCalled();
   await emit(themeEvent('christmas'));
   expect(onIslandThemeChanged).toHaveBeenCalledTimes(1);
+  // 재조회 응답이 오기 전에 곧바로 기본 섬으로 되돌렸다 — 스냅샷(기본)과 같아도 중간 값을 읽었을 수 있으니 다시 읽는다
+  await emit(themeEvent('default'));
+  expect(onIslandThemeChanged).toHaveBeenCalledTimes(2);
+  // 같은 사건이 또 와도 더 부르지 않는다
+  await emit(themeEvent('default'));
+  expect(onIslandThemeChanged).toHaveBeenCalledTimes(2);
   await screen.unmount();
 });
 

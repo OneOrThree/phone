@@ -2360,14 +2360,23 @@ function FinalIslandScene({
       return next === prev[changed.userId] ? prev : { ...prev, [changed.userId]: next };
     });
   }, []);
-  // 다른 주민(또는 나)이 이 섬 테마를 바꿨다 — 스냅샷과 다를 때만 홈 스냅샷을 다시 읽는다(같은 값이면 부르지 않는다).
+  // 다른 주민(또는 나)이 이 섬 테마를 바꿨다 — 화면이 곧 보일 값과 다를 때만 홈 스냅샷을 다시 읽는다(같은 값이면 부르지 않는다).
+  // 「곧 보일 값」 = 재조회를 부른 뒤 새 스냅샷이 오기 전이면 마지막으로 재조회를 부른 사건의 테마, 아니면 스냅샷 테마.
+  // 재조회 중에 A→B→A 로 되돌아온 사건을 스냅샷(A)과 같다고 버리면, 중간 값 B 를 읽은 응답이 그대로 남기 때문이다.
   const snapshotTheme = useRef<string>('default');
   snapshotTheme.current = facts?.home.island.themeId || 'default';
+  const pendingTheme = useRef<string | null>(null);
+  useEffect(() => {
+    // 새 스냅샷이 왔다 — 그 뒤 사건은 다시 스냅샷과 견준다
+    pendingTheme.current = null;
+  }, [facts]);
   const themeChanged = useRef(onIslandThemeChanged);
   themeChanged.current = onIslandThemeChanged;
   const applyIslandAppearance = useCallback((body: unknown, islandId: string) => {
     const next = islandThemeFromEvent(body, islandId);
-    if (next !== null && next !== snapshotTheme.current) themeChanged.current?.();
+    if (next === null || next === (pendingTheme.current ?? snapshotTheme.current)) return;
+    pendingTheme.current = next;
+    themeChanged.current?.();
   }, []);
   // 이동 채널이 없는 홈(웹·이미지 섬)도 주민 외양은 실시간으로 받는다 — 그 섬 events 토픽만 여는 가벼운 채널.
   // 이동 채널이 열리는 조건(아래 effect)과 겹치지 않아 한 섬에 events 구독은 하나뿐이다.
