@@ -1,0 +1,46 @@
+name: Play 업로드 키 검증
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    name: 테스트 파일 서명과 업로드 인증서 대조
+    if: github.repository == 'OneOrThree/phone' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: play-internal
+    env:
+      ANDROID_UPLOAD_CERT_SHA1: F0:05:CF:92:C2:87:CC:50:54:44:2C:8B:4E:C4:DF:97:64:27:EC:A3
+    steps:
+      # 저장소 체크아웃, 외부 입력, 산출물 전달 없이 러너에서 만든 파일만 서명한다.
+      - name: 업로드 키로 서명하고 지문 확인
+        env:
+          ANDROID_UPLOAD_KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          ANDROID_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export PATH="$JAVA_HOME_17_X64/bin:$PATH"
+          for k in ANDROID_UPLOAD_KEYSTORE_B64 ANDROID_UPLOAD_STORE_PASSWORD ANDROID_UPLOAD_KEY_ALIAS ANDROID_UPLOAD_KEY_PASSWORD; do
+            [ -n "${!k:-}" ] || { echo "::error::play-internal에 $k 설정이 필요합니다"; exit 1; }
+          done
+          dir="$(mktemp -d "$RUNNER_TEMP/play-signing-check.XXXXXX")"
+          trap 'rm -rf "$dir"' EXIT
+          cd "$dir"
+          printf '%s' "$ANDROID_UPLOAD_KEYSTORE_B64" | base64 --decode > upload.keystore
+          unset ANDROID_UPLOAD_KEYSTORE_B64
+          printf '%s\n' 'com.oneorthree.gromo upload key check' > check.txt
+          jar --create --file check.jar check.txt
+          jarsigner -keystore upload.keystore -storepass:env ANDROID_UPLOAD_STORE_PASSWORD \
+            -keypass:env ANDROID_UPLOAD_KEY_PASSWORD check.jar "$ANDROID_UPLOAD_KEY_ALIAS" > /dev/null
+          unset ANDROID_UPLOAD_STORE_PASSWORD ANDROID_UPLOAD_KEY_PASSWORD ANDROID_UPLOAD_KEY_ALIAS
+          jarsigner -J-Duser.language=en -verify check.jar > verify.txt
+          grep -q '^jar verified\.' verify.txt || { echo "::error::테스트 파일 서명 검증 실패"; exit 1; }
+          sha1="$(keytool -J-Duser.language=en -printcert -jarfile check.jar | sed -n 's/^[[:space:]]*SHA1: //p')"
+          [ "$sha1" = "$ANDROID_UPLOAD_CERT_SHA1" ] || { echo "::error::Android CD의 업로드 인증서 지문과 다릅니다"; exit 1; }
+          echo "테스트 파일 서명과 인증서 지문 검증을 통과했습니다. Play 게시를 실행하지 않았습니다." >> "$GITHUB_STEP_SUMMARY"

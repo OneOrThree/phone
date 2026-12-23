@@ -11,6 +11,26 @@ def workflow(name):
 
 
 class WorkflowRefactorTests(unittest.TestCase):
+    def test_play_signing_check_is_manual_and_uses_only_cd_signing_settings(self):
+        check = workflow('play-signing-check')
+        cd = workflow('app-android-cd')
+        self.assertEqual(set(check['on']), {'workflow_dispatch'})
+        self.assertFalse(check['on']['workflow_dispatch'])
+        self.assertEqual(check['permissions'], {})
+        self.assertEqual(set(check['jobs']), {'check'})
+        job = check['jobs']['check']
+        self.assertEqual(job['environment'], 'play-internal')
+        self.assertEqual(job['if'], "github.repository == 'OneOrThree/phone' && github.ref == 'refs/heads/main'")
+        self.assertEqual(job['env']['ANDROID_UPLOAD_CERT_SHA1'], cd['env']['ANDROID_UPLOAD_CERT_SHA1'])
+        self.assertEqual(len(job['steps']), 1)
+        step = job['steps'][0]
+        signing = next(s for s in cd['jobs']['sign']['steps'] if s.get('name') == '업로드 키로 재서명')
+        self.assertEqual(step['env'], signing['env'])
+        self.assertNotIn('uses', step)
+        self.assertNotIn('PLAY_SERVICE_ACCOUNT', str(job))
+        self.assertIn('-verify check.jar', step['run'])
+        self.assertIn('"$sha1" = "$ANDROID_UPLOAD_CERT_SHA1"', step['run'])
+
     def test_local_reusable_workflows_exist_and_no_retired_dev_runner_is_used(self):
         for path in ROOT.glob('*.yml'):
             definition = yaml.load(path.read_text(), Loader=yaml.BaseLoader)
