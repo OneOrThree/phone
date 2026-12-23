@@ -171,6 +171,11 @@ test('Android CI builds the prod V2 AAB and independent CD publishes only verifi
   };
   const settings = job(ci, 'settings');
   const build = job(ci, 'build');
+  const validation = job(ci, 'validation-build');
+  expect(validation).toContain("needs.settings.result == 'skipped'");
+  expect(validation).toContain('steps: *aab_steps');
+  expect(validation).not.toContain('id-token: write');
+  expect(settings).toContain("needs.server-gate.outputs.mode == 'release'");
   const source = job(cd, 'source');
   const sign = job(cd, 'sign');
   const deploy = job(cd, 'play-internal');
@@ -238,10 +243,10 @@ test('Android CI builds the prod V2 AAB and independent CD publishes only verifi
     'secrets.SENTRY_AUTH_TOKEN',
   ]);
   expect(build).toContain(
-    "POSTHOG_CLI_API_KEY: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.POSTHOG_CLI_API_KEY || '' }}",
+    "POSTHOG_CLI_API_KEY: ${{ github.event_name != 'pull_request' && needs.settings.result == 'success' && github.ref == 'refs/heads/main' && secrets.POSTHOG_CLI_API_KEY || '' }}",
   );
   expect(build).toContain(
-    "SENTRY_AUTH_TOKEN: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.SENTRY_AUTH_TOKEN || '' }}",
+    "SENTRY_AUTH_TOKEN: ${{ github.event_name != 'pull_request' && needs.settings.result == 'success' && github.ref == 'refs/heads/main' && secrets.SENTRY_AUTH_TOKEN || '' }}",
   );
   for (const keyJob of [settings, sign]) {
     expect(keyJob).not.toMatch(/secrets\./);
