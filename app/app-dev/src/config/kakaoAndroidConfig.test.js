@@ -226,7 +226,7 @@ test('Android CI builds the prod V2 AAB and independent CD publishes only verifi
   expect(build).toContain("grep -q '^jar verified\\.'");
   expect(sign).toContain('"$ANDROID_UPLOAD_CERT_SHA1"');
   expect(cd).toContain(
-    'ANDROID_UPLOAD_CERT_SHA1: 85:DF:F5:E4:96:1A:A2:32:88:E0:CF:B7:48:47:F0:55:9A:77:02:37',
+    'ANDROID_UPLOAD_CERT_SHA1: F0:05:CF:92:C2:87:CC:50:54:44:2C:8B:4E:C4:DF:97:64:27:EC:A3',
   );
   // CD: 업로드 → 트랙 재조회 → 그다음 PR 표시
   expect(cd).toMatch(/업로드 확인 \(internal 트랙 재조회\)[\s\S]*배포된 PR 에 표시/);
