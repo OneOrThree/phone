@@ -47,7 +47,8 @@ public class WebOrderService {
             amount = previous.get("refunded_at") == null && !Boolean.TRUE.equals(previous.get("compensation_required"))
                     ? (int) previous.get("amount") : 0;
         }
-        if (amount <= 0) {
+        if (amount <= 0 || ((existing.isEmpty() || existing.get(0).get("payment_key") == null)
+                && commerce.paymentPending(user, offer.product()))) {
             return new Order(null, "", 0, false, false, null);
         }
         // 시즌 마감 뒤에는 새 결제 키를 받지 않고 마감 전 고정한 주문의 승인 결과만 복구한다.
@@ -94,14 +95,29 @@ public class WebOrderService {
 
     @Transactional
     public StoreOffer storeOffer(UUID user, String product) {
+        return storeOffer(user, product, null, false);
+    }
+
+    @Transactional
+    public StoreOffer storeOffer(UUID user, String product, UUID reservation, boolean cancel) {
         users.getCallerForUpdate(user);
         guests.requireMember(user);
+        if (cancel) {
+            jdbc.update("""
+                    update store_offers set reservation_id=null, reserved_until=null
+                    where user_id=? and product_id=? and reservation_id=?
+                    """, user, product, reservation);
+            return new StoreOffer(null, 0);
+        }
+        if (reservation != null && commerce.paymentPending(user, product)) {
+            return new StoreOffer(null, 0);
+        }
         var row = commerce.current().policy().product(product);
         if (row == null || !row.visible(clock.instant()) || row.won() <= 0) {
             return new StoreOffer(null, 0);
         }
         int amount = row.sale(row.won());
-        return jdbc.query("""
+        StoreOffer offer = jdbc.query("""
                 insert into store_offers(id,user_id,product_id,amount)
                 select ?,?,a.product_id,? from catalog_assets a
                 where a.product_id=? and a.owner_type='user'
@@ -120,6 +136,13 @@ public class WebOrderService {
                 """, (rs, n) -> new StoreOffer(rs.getObject(1, UUID.class), rs.getInt(2)),
                 UUID.randomUUID(), user, amount, product, user, user)
                 .stream().findFirst().orElse(new StoreOffer(null, 0));
+        if (reservation != null && offer.token() != null) {
+            jdbc.update("""
+                    update store_offers set reservation_id=?, reserved_until=now()+interval '10 minutes'
+                    where id=?
+                    """, reservation, offer.token());
+        }
+        return offer;
     }
 
     public record StoreReceipt(UUID token, String product, String platform, String hash, boolean sandbox) { }
@@ -144,6 +167,8 @@ public class WebOrderService {
         if (inserted == 0) {
             return Boolean.TRUE.equals(jdbc.queryForObject("""
                     select exists(select 1 from store_purchases p join store_offers o on p.offer_id=o.id
+                    join owned_products g on g.user_id=o.user_id and g.product_id=o.product_id
+                        and g.granted_ref='store:' || p.id
                     where p.platform=? and p.receipt_hash=? and o.id=? and o.user_id=? and o.product_id=?)
                     """, Boolean.class, receipt.platform(), receipt.hash(), receipt.token(), user, receipt.product()));
         }
@@ -151,9 +176,13 @@ public class WebOrderService {
                 insert into owned_products(id,owner_type,user_id,product_id,granted_ref)
                 values (?,'user',?,?,?) on conflict do nothing
                 """, UUID.randomUUID(), user, receipt.product(), "store:" + id);
-        if (granted == 1) {
-            inventory.inventoryChanged("user", user, user, receipt.product());
+        if (granted == 0) {
+            // 결제 도중 다른 경로로 소유권을 얻은 경우 영수증은 환불 대조용으로 보존한다.
+            // 이 거래를 완료 처리하거나 기존 지급 출처를 덮어쓰지 않는다.
+            return false;
         }
+        jdbc.update("update store_offers set reservation_id=null, reserved_until=null where id=?", receipt.token());
+        inventory.inventoryChanged("user", user, user, receipt.product());
         return true;
     }
 

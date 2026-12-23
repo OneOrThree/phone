@@ -91,7 +91,7 @@ AdMob 앱 인증에는 개발자 사이트 루트의 [app-ads.txt](https://oneor
 
 ## Discord 광고·결제 알림
 
-Data API의 V26~V28과 내부 경로 허용 목록, Business API, 백오피스와 앱 순으로 반영한다. 운영 보상형 광고에서 AdMob 노출 수준 수익과 서버 측 확인(SSV)을 먼저 확인한다. phone 저장소의 GitHub 환경 `catus-production-iwinv`에 개별 시크릿 `DISCORD_AD_WEBHOOK_URL`을 등록한다. iwinv-data의 `/opt/catus-V2/infra/scripts/deploy-iwinv.py`가 이 변수를 지원하는지 확인한 뒤, 승인된 iwinv CD에서 data 역할과 백오피스를 선택해 배포한다. 기존 운영자 JSON은 수정하지 않는다. URL은 앱이나 브라우저에 제공하지 않는다. 로컬과 dev는 발송하지 않는다.
+Data API의 V26~V29과 내부 경로 허용 목록, Business API, 백오피스와 앱 순으로 반영한다. 운영 보상형 광고에서 AdMob 노출 수준 수익과 서버 측 확인(SSV)을 먼저 확인한다. phone 저장소의 GitHub 환경 `catus-production-iwinv`에 개별 시크릿 `DISCORD_AD_WEBHOOK_URL`을 등록한다. iwinv-data의 `/opt/catus-V2/infra/scripts/deploy-iwinv.py`가 이 변수를 지원하는지 확인한 뒤, 승인된 iwinv CD에서 data 역할과 백오피스를 선택해 배포한다. 기존 운영자 JSON은 수정하지 않는다. URL은 앱이나 브라우저에 제공하지 않는다. 로컬과 dev는 발송하지 않는다.
 
 사람이 **보상·상점 관리 → 수익 알림 → Discord 광고·결제 알림**에서 적용 환율과 알림 방식을 확인한 뒤 직접 켠다. 초기 환율 1,400원/USD는 예시이며 새로 처리하는 USD에 적용한다. KRW는 그대로 사용한다. 광고와 결제는 각각 기본 꺼짐이고 웹훅과 일일 집계 스위치를 공유한다. 알림 설정은 보상 정책과 별도로 저장된다. 끄면 대기열을 취소하고 수집된 통계의 신규 조회를 중지한다. 진행 중인 요청은 취소되지 않는다.
 
@@ -113,7 +113,9 @@ Data API의 V26~V28과 내부 경로 허용 목록, Business API, 백오피스�
 1. 운영 전 App Store Connect와 Play Console에 일회성 비소모 상품을 등록한다. 상품 ID 앞에 `cattus.`를 붙이고 밑줄은 두 번, 하이픈은 `_h`로 바꾼다. 예를 들어 `christmas`의 SKU는 `cattus.christmas`다. 두 스토어에 원화 판매가를 정책의 할인 적용가와 같게 등록한다.
 2. Business API에 `IAP_PRODUCTS`로 허용할 원본 상품 ID 목록을 쉼표로 구분해 지정한다. `IAP_MODE`는 기본 off이고 격리된 검증 환경은 sandbox, 실거래는 production이다. 운영 프로필은 sandbox 검증을 거부한다. iwinv의 `CATUS_PROD_ENV_JSON`에서 Business API에만 전달한다.
 3. Apple 인앱 구입 키의 PEM을 Base64로 저장한 `IAP_APPLE_KEY_B64`, `IAP_APPLE_KEY_ID`, `IAP_APPLE_ISSUER`와 Google Play Developer API 서비스 계정 JSON을 Base64로 저장한 `IAP_GOOGLE_CREDENTIALS_B64`가 플랫폼별로 필요하다. 비밀값은 앱이나 Git에 넣지 않는다. Apple 신뢰 루트는 Apple PKI의 Apple Root CA G3다.
-4. Data API V28과 내부 경로, Business API, 백오피스와 새 네이티브 빌드가 필요하다. 상품 조회 시 서버가 계정·상품·가격별 UUID를 반환한다. 사용자가 버튼을 누르면 재조회한 상품과 가격이 같은 경우에만 결제창을 연다. 복원은 별도 구매를 요청하지 않는다.
+4. Data API V28·V29와 내부 경로, Business API, 백오피스와 새 네이티브 빌드가 필요하다. 상품 조회 시 서버가 계정·상품·가격별 UUID를 반환한다. 사용자가 버튼을 누르면 재조회한 상품과 가격이 같은 경우에만 결제창을 연다. 복원은 별도 구매를 요청하지 않는다.
+   가격 조회는 상품을 예약하지 않는다. 실제 결제 버튼을 누르면 같은 계정의 동일 상품에 대해 10분간 다른 결제와 물고기 구매를 제한한다. 사용자가 취소하면 해당 예약만 해제하며 연결이 끊겨도 만료된다.
+   예약 만료 뒤 승인된 거래가 이미 다른 경로로 지급한 상품과 충돌하면 기존 소유권과 영수증을 보존하고 앱에 성공을 반환하지 않는다. 결제 알림의 환불 대상 표시를 확인해 해당 스토어에서 환불을 처리한다. 알림만으로 환불되지는 않는다.
 5. Apple의 서명된 거래나 Google 서버의 구매 상태와 상품, UUID를 확인한다. 소유권과 거래 해시를 한 트랜잭션에서 저장한 뒤 앱이 스토어 거래를 완료한다. 미완료 구매는 상점 재진입 또는 구매 복원에서 확인한다. 운영자 알림의 앱 구매 금액은 등록가이며 실제 정산액은 스토어에서 확인한다. 테스트 거래는 알림에서 제외한다.
 6. `app/app-dev/scripts/storekit/run.sh <시뮬레이터 UDID>`는 Ruby xcodeproj로 임시 테스트 앱을 만들고 Apple StoreKitTest로 원화 가격, 구매, 복원, 환불을 확인한다. Xcode 27.1과 iOS 27.1에서 검증했다. 로컬 거래는 서버 검증에 사용하지 않는다. 앱과 서버를 함께 검증하려면 격리된 서버와 Apple Sandbox, Google Play 라이선스 테스터가 필요하다.
 

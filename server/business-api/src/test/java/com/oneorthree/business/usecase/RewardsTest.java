@@ -31,6 +31,16 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 
 class RewardsTest {
     @Test
+    void priceLookupAcceptsTheOriginalBodyWithoutReservationOrCancel() {
+        var input = new ObjectMapper().readValue("""
+                {"product":"christmas","platform":"ios"}
+                """, com.oneorthree.business.api.RewardsController.StoreRequest.class);
+        assertThat(input.product()).isEqualTo("christmas");
+        assertThat(input.reservation()).isNull();
+        assertThat(Boolean.TRUE.equals(input.cancel())).isFalse();
+    }
+
+    @Test
     void verifiesRawQueryBeforeTrustingFields() throws Exception {
         var keys = KeyPairGenerator.getInstance("EC").generateKeyPair();
         String encoded = Base64.getEncoder().encodeToString(keys.getPublic().getEncoded());

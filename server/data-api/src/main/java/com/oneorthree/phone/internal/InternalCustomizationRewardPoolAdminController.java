@@ -100,7 +100,11 @@ public class InternalCustomizationRewardPoolAdminController {
                     select 'refund-' || id, refunded_at, product_id, amount,
                            true, compensation_required from web_orders where refunded_at is not null
                     union all
-                    select p.platform || '-' || p.id, p.paid_at, o.product_id, o.amount, false, false
+                    select p.platform || '-' || p.id, p.paid_at, o.product_id, o.amount, false,
+                           not exists(select 1 from owned_products g where g.user_id=o.user_id
+                               and g.product_id=o.product_id and g.granted_ref='store:' || p.id)
+                           and not exists(select 1 from store_refunds f where f.platform=p.platform
+                               and f.receipt_hash=p.receipt_hash)
                     from store_purchases p join store_offers o on o.id=p.offer_id where not p.sandbox
                     union all
                     select p.platform || '-refund-' || p.id, f.refunded_at, o.product_id, o.amount, true, false

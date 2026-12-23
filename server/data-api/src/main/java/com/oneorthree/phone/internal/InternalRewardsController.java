@@ -66,10 +66,10 @@ public class InternalRewardsController {
 
     @PostMapping("/internal/store/offer")
     public WebOrderService.StoreOffer storeOffer(@RequestHeader("X-User-Id") UUID user, @RequestBody Selection input) {
-        return orders.storeOffer(user, input.product());
+        return orders.storeOffer(user, input.product(), input.reservation(), Boolean.TRUE.equals(input.cancel()));
     }
 
-    public record Selection(String product) { }
+    public record Selection(String product, UUID reservation, Boolean cancel) { }
 
     @PostMapping("/internal/store/grant")
     public boolean storeGrant(@RequestHeader("X-User-Id") UUID user, @RequestBody WebOrderService.StoreReceipt input) {

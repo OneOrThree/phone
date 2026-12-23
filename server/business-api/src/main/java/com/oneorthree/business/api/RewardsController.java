@@ -88,7 +88,7 @@ public class RewardsController {
 
     private final StoreVerifier stores;
 
-    public record StoreRequest(String product, String platform) { }
+    public record StoreRequest(String product, String platform, UUID reservation, Boolean cancel) { }
 
     public record StoreOption(String sku, java.util.UUID token, int amount) { }
 
@@ -96,7 +96,8 @@ public class RewardsController {
     public StoreOption storeOffer(HttpServletRequest request, @RequestBody StoreRequest input) {
         var user = sessions.requireSession(request).userId();
         var sku = stores.available(input.platform(), input.product());
-        var offer = sku == null ? null : data.storeOffer(user, input.product(), properties.deadline());
+        var offer = sku == null ? null : data.storeOffer(user, input.product(), input.reservation(),
+                Boolean.TRUE.equals(input.cancel()), properties.deadline());
         return offer == null || offer.token() == null ? new StoreOption(null, null, 0)
                 : new StoreOption(sku, offer.token(), offer.amount());
     }

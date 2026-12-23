@@ -99,7 +99,9 @@ public class CommerceAdminService {
         return Boolean.TRUE.equals(jdbc.queryForObject("""
                 select exists(select 1 from web_orders where user_id=? and product_id=?
                 and payment_key is not null and paid_at is null and reserved_until > now())
-                """, Boolean.class, user, item));
+                    or exists(select 1 from store_offers where user_id=? and product_id=?
+                        and reserved_until > now())
+                """, Boolean.class, user, item, user, item));
     }
 
     public boolean seasonSelling(String productId, Instant now) {

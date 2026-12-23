@@ -69,9 +69,10 @@ public class DataRewardsClient {
 
     public record StoreOffer(UUID token, int amount) { }
 
-    public StoreOffer storeOffer(UUID user, String product, Deadline deadline) {
+    public StoreOffer storeOffer(UUID user, String product, UUID reservation, boolean cancel, Deadline deadline) {
         return http.exchange(InternalCall.to(HttpMethod.POST, "/internal/store/offer")
-                .onBehalfOf(user).body(Map.of("product", product)).build(), deadline,
+                .onBehalfOf(user).body(reservation == null ? Map.of("product", product, "cancel", cancel)
+                        : Map.of("product", product, "reservation", reservation, "cancel", cancel)).build(), deadline,
                 new ParameterizedTypeReference<StoreOffer>() { });
     }
 

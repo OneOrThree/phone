@@ -1584,6 +1584,8 @@ Table attendance_views {
 }
 
 Table store_offers {
+  reservation_id uuid
+  reserved_until timestamptz
   id uuid [pk]
   user_id uuid [not null, ref: > users.id]
   product_id varchar(80) [not null, ref: > catalog_assets.product_id]

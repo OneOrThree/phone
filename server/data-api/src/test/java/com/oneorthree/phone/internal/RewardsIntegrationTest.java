@@ -357,6 +357,55 @@ class RewardsIntegrationTest {
 
     @Test
     @org.springframework.transaction.annotation.Transactional
+    void onlyAnActiveStoreCheckoutReservesTheItem() {
+        UUID user = member();
+        String item = "cust.head.bear";
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        var price = orders.storeOffer(user, item);
+        assertThat(price.token()).isNotNull();
+        assertThat(commerce.paymentPending(user, item)).isFalse();
+        assertThat(orders.storeOffer(user, item, first, false)).isEqualTo(price);
+        assertThat(orders.storeOffer(user, item, second, false).token()).isNull();
+        assertThat(orders.prepare(user, new WebOrderService.Offer(item, 900, null, null)).id()).isNull();
+        orders.storeOffer(user, item, second, true);
+        assertThat(commerce.paymentPending(user, item)).isTrue();
+        orders.storeOffer(user, item, first, true);
+        assertThat(commerce.paymentPending(user, item)).isFalse();
+
+        assertThat(orders.storeOffer(user, item, second, false)).isEqualTo(price);
+        jdbc.update("update store_offers set reserved_until=now()-interval '1 second' where id=?", price.token());
+        assertThat(commerce.paymentPending(user, item)).isFalse();
+        assertThat(orders.storeOffer(user, item, first, false)).isEqualTo(price);
+        assertThat(orders.grantStore(user, new WebOrderService.StoreReceipt(
+                price.token(), item, "ios", "f".repeat(64), true))).isTrue();
+        assertThat(commerce.paymentPending(user, item)).isFalse();
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void lateStoreReceiptDoesNotConfirmOrRevokeAnExistingFishPurchase() {
+        UUID user = member();
+        String item = "cust.head.bear";
+        var offer = orders.storeOffer(user, item);
+        var receipt = new WebOrderService.StoreReceipt(offer.token(), item, "ios", "e".repeat(64), false);
+        jdbc.update("""
+                insert into owned_products(id,owner_type,user_id,product_id,granted_ref)
+                values (?,'user',?,?,'shop:existing')
+                """, UUID.randomUUID(), user, item);
+
+        assertThat(orders.grantStore(user, receipt)).isFalse();
+        assertThat(orders.grantStore(user, receipt)).isFalse();
+        assertThat(admin.payments(0, "0", null)).filteredOn(r -> r.id().startsWith("ios-"))
+                .singleElement().satisfies(r -> assertThat(r.compensation()).isTrue());
+        assertThat(orders.refundStore("ios", receipt.hash())).isTrue();
+        assertThat(orders.grantStore(user, receipt)).isFalse();
+        assertThat(jdbc.queryForObject("select granted_ref from owned_products where user_id=? and product_id=?",
+                String.class, user, item)).isEqualTo("shop:existing");
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
     void nativeSeasonalSaleEndsButOutstandingPaymentStillWorks() {
         UUID user = member();
         jdbc.update("update seasonal_island_themes set claim_until=now()+interval '1 day' where product_id='christmas'");
