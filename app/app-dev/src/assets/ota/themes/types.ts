@@ -196,6 +196,7 @@ export type IslandThemePack = {
      * 화면 스냅샷이 캐시(mapAssets)여도 테마 아틀라스는 번들 v1 격자로 자른다. 해안선 알파도 v1 과 같다
      * (`build-tile-atlas.py --theme`). 웹은 타일 섬을 그리지 않아 번들에서 빼느라 null.
      */
+    webGround?: { day: ThemeAsset; night: ThemeAsset };
     atlas: { day: ThemeAsset; night: ThemeAsset } | null;
     layout: ThemeLayout;
   };

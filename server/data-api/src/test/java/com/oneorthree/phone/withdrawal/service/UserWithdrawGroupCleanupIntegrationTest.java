@@ -5,7 +5,11 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import static org.assertj.core.api.Assertions.tuple;
 
-import com.oneorthree.phone.common.support.IntegrationTestBase;
+import com.oneorthree.phone.outbox.support.OutboxTestPostgres;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import com.oneorthree.phone.group.repository.domain.Group;
 import com.oneorthree.phone.group.repository.domain.GroupMember;
 import com.oneorthree.phone.group.repository.domain.GroupMemberRole;
@@ -26,10 +30,18 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** 탈퇴한 주민의 소속·개인정보 정리와 마지막 방장의 섬 종료를 검증한다. */
-class UserWithdrawGroupCleanupIntegrationTest extends IntegrationTestBase {
+@SpringBootTest
+class UserWithdrawGroupCleanupIntegrationTest {
+    // 탈퇴 시 정리하는 보상·주문 테이블은 JPA 엔티티 없이 운영 마이그레이션으로만 생성된다.
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        OutboxTestPostgres.applyProductionMigrationWiring(registry);
+    }
 
     @Autowired
     AccountWithdrawalService accountWithdrawalService;
+    @Autowired
+    JdbcTemplate jdbc;
     @Autowired
     GroupRepository groupRepository;
     @Autowired
@@ -83,7 +95,10 @@ class UserWithdrawGroupCleanupIntegrationTest extends IntegrationTestBase {
         User user = userRepository.save(User.builder().nickname("무소속").isGuest(false).build());
         users.add(user);
 
+        jdbc.update("INSERT INTO reward_visits(day, user_id) VALUES (CURRENT_DATE, ?)", user.getId());
         accountWithdrawalService.withdraw(user.getId());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM reward_visits WHERE user_id = ?",
+                Long.class, user.getId())).isZero();
 
         User withdrawn = userRepository.findById(user.getId()).orElseThrow();
         assertThat(withdrawn.isDeleted()).isTrue();

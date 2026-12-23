@@ -136,6 +136,8 @@ export function LedgerRoute({ e }: ScreenProps) {
   // 서버 원장 사유 → 한 줄 표시 (GROMO-1786 · IslandWalletTransactionType). 거래 주체는 계약에 없다
   const REASON: Record<string, string> = {
     contribution: t('ui.hall.focusContribution'),
+    attendance: t('rewards.attendanceLedger'),
+    rewarded_ad: t('rewards.adLedger'),
     quest_settlement: t('ui.hall.questReward'),
     construction_debit: t('ui.hall.constructionExpense'),
     shop_purchase: t('ui.hall.sharedPurchase'),

@@ -29,6 +29,7 @@ public record PersonalInventory(
     /** 지금 무료로 받을 수 있는 섬 테마 1건 — {@code claimUntil} 전까지 받을 수 있다. */
     public record SeasonalIslandTheme(
             @JsonProperty(required = true) @JsonSetter(nulls = Nulls.FAIL) String themeId,
-            @JsonProperty(required = true) @JsonSetter(nulls = Nulls.FAIL) Instant claimUntil) {
+            @JsonProperty(required = true) @JsonSetter(nulls = Nulls.FAIL) Instant claimUntil,
+            Boolean paid) {
     }
 }

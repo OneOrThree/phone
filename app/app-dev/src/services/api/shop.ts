@@ -117,7 +117,7 @@ export type PersonalAppearance = {
 };
 
 /** 지금 받을 수 있는(시즌 중인) 섬 테마 — claimUntil 은 ISO-8601, 서버 값 하나가 정본이다. */
-export type SeasonalIslandTheme = { themeId: string; claimUntil: string };
+export type SeasonalIslandTheme = { themeId: string; claimUntil: string; paid?: boolean };
 
 export type PersonalInventory = {
   clothes: string[];

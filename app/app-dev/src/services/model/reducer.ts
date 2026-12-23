@@ -69,6 +69,7 @@ export function reducer(state: State, a: Action): State {
     const retired = ['flag', 'sailboat', 'cabinboat', 'scarf', 'straw-hat'];
     const loadedAt = a.now ?? Date.now();
     loaded.islands.forEach((i) => {
+      if (i.theme === 'soda-theme') i.theme = 'default';
       i.formerMembers ??= [];
       // 채팅 읽음 기준이 없던 저장본은 지금까지의 글을 모두 읽은 것으로 본다
       i.chatReadAt ??= Math.max(loadedAt, ...i.messages.map((m) => m.at));
@@ -1074,7 +1075,11 @@ export function reducer(state: State, a: Action): State {
       break;
     }
     case 'THEME':
-      if (a.value === 'default' || i.sharedOwned.includes(a.value)) {
+      if (
+        a.value === 'default' ||
+        i.sharedOwned.includes(a.value) ||
+        (a.kind === 'island' && s.islandThemes?.includes(a.value))
+      ) {
         if (a.kind === 'building') {
           i.buildingThemes ??= {};
           i.buildingThemes[a.building || 'hall'] = a.value;

@@ -1,6 +1,9 @@
+import { ThemeShop, type ThemeDemo } from './ThemeShop';
+import { PendingOrders, WebCheckout } from './WebCheckout';
+import { DailyRewards } from './DailyRewards';
 import { customizationTitle } from '@/i18n/customization';
 import { localeTag } from '@/i18n/format';
-import { OutfitItemArt } from '@/components/CatOutfitLayers';
+import { CroppedItemArt, OutfitItemArt } from '@/components/CatOutfitLayers';
 import { cat } from '@/constants/assets';
 import { bundledAudioSource } from '@/constants/audio';
 import { Badge, Btn, C, Chips, EmptyState, Pic, Txt } from '@/design-system/patterns';
@@ -53,7 +56,15 @@ const usesCatalogArt = (product: any) => product.kind !== 'island' && product.ki
 // (불러오는 중·실패·데모) 예전처럼 스카프 고양이 기본 그림을 그린다. renderShopScreens 는 훅을 못 쓰는
 // 함수라 카드 그림만 컴포넌트로 뺐다. 카탈로그는 모듈 캐시를 같이 써서 카드가 많아도 요청은 한 번이다.
 // 그림 크기는 높이 기준값과 칸 폭(onLayout) 기준값 중 작은 쪽이다. 폭을 재기 전 첫 프레임은 높이 기준이다.
-function ShopCardArt({ product, height }: { product: any; height: number }) {
+function ShopCardArt({
+  product,
+  height,
+  offer,
+}: {
+  product: any;
+  height: number;
+  offer?: PreviewOffer;
+}) {
   const table = useCustomizationCatalog();
   const [width, setWidth] = useState(0);
   if (!usesCatalogArt(product))
@@ -63,7 +74,7 @@ function ShopCardArt({ product, height }: { product: any; height: number }) {
       <Pic id={'bld/' + buildingArt[product.building || 'hall']} w="92%" h="92%" />
     );
   const entry = table[product.id];
-  if (!entry) return <Pic id="scarf-cat" w="92%" h="92%" />;
+  if (!entry && !offer) return <Pic id="scarf-cat" w="92%" h="92%" />;
   const byHeight = height * ITEM_ART_RATIO;
   const size = Math.round(width ? Math.min(byHeight, width * ITEM_ART_MAX_WIDTH_RATIO) : byHeight);
   return (
@@ -72,7 +83,11 @@ function ShopCardArt({ product, height }: { product: any; height: number }) {
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       style={{ alignSelf: 'stretch', flex: 1, alignItems: 'center', justifyContent: 'center' }}
     >
-      <OutfitItemArt entry={entry} size={size} testID={`shop-art-${product.id}`} />
+      {offer ? (
+        <PreviewArt item={offer} size={size} />
+      ) : (
+        <OutfitItemArt entry={entry} size={size} testID={`shop-art-${product.id}`} />
+      )}
     </View>
   );
 }
@@ -185,7 +200,30 @@ function FTabs({ items, value, onChange, labelFor = (id: string) => id }: any) {
     </View>
   );
 }
-export function renderShopScreens(context: ScreenContext) {
+export type PreviewOffer = {
+  id: string;
+  title: string;
+  slot: 'head' | 'neck';
+  price: number;
+  amount: number;
+  art: ImageSourcePropType;
+  box: readonly [number, number, number, number];
+};
+
+export function PreviewArt({ item, size }: { item: PreviewOffer; size: number }) {
+  return <CroppedItemArt source={item.art} box={item.box} width={1254} height={1254} size={size} />;
+}
+
+type PreviewCheckout = ThemeDemo & {
+  tools: ReactNode;
+
+  fromOrders: boolean;
+  offers: PreviewOffer[];
+  select: (offer: PreviewOffer) => void;
+  buy: (offer: PreviewOffer) => void;
+};
+
+export function renderShopScreens(context: ScreenContext, preview?: PreviewCheckout) {
   const {
     route,
     tab,
@@ -219,22 +257,38 @@ export function renderShopScreens(context: ScreenContext) {
     isHostName,
   } = context;
 
+  const previewOffer = (id: string) =>
+    !server ? preview?.offers.find((item) => item.id === id) : undefined;
+  function priceLabel(p: { id: string; price: number | null }) {
+    const offer = previewOffer(p.id);
+    if (offer) {
+      if (state.owned.includes(p.id)) return offer.slot === 'head' ? '머리 장식' : '목 장식';
+      const separator = layout.compact || layout.width < 350 ? '\n' : ' · ';
+      return offer.price + '마리' + separator + offer.amount.toLocaleString('ko-KR') + '원';
+    }
+    return p.price == null ? t('ui.shop.comingSoon') : t('ui.hall.fishCount', { v0: p.price });
+  }
+
   if (route === 'shop') {
-    // 탭 2개: 내 꾸미기(옷·장신구) · 우리 섬 꾸미기(섬·건물 테마). 음원은 축음기에서 산다
-    // 서버 모드는 탭이 곧 category 이고 목록은 서버 응답 그대로다(GROMO-2017).
-    const mine = tab !== 'island',
+    // 건물과 섬 테마는 같은 서버 카테고리를 쓰고 화면에서 나눠 표시한다.
+
+    const short = layout.height < 700;
+    const themes = tab === 'themes';
+    const mine = tab !== 'island' && !themes,
       cols = layout.compact ? 4 : 2,
-      artHeight = layout.compact ? 84 : 112,
+      artHeight = layout.compact ? 84 : preview && short ? 78 : 112,
       items = server
-        ? shopApi.items.map(shopCard)
-        : products.filter((p) =>
-            mine ? p.kind === 'clothes' : p.kind === 'island' || p.kind === 'building',
-          );
+        ? shopApi.items.map(shopCard).filter((p) => p.id !== 'soda-theme')
+        : mine && preview
+          ? preview.offers
+              .filter((item) => item.slot === (tab === 'neck' ? 'neck' : 'head'))
+              .map((item) => ({ ...item, kind: 'clothes' }))
+          : products.filter((p) => (mine ? p.kind === 'clothes' : p.kind === 'building'));
     const card = (p: any) => (
       <Pressable
         key={p.id}
         accessibilityRole="button"
-        accessibilityLabel={`${customizationTitle(p.id, p.title)}, ${p.price == null ? t('ui.shop.comingSoon') : t('ui.hall.fishCount', { v0: p.price })}${owned(p) ? t('ui.shop.ownedSuffix') : ''}`}
+        accessibilityLabel={`${customizationTitle(p.id, p.title)}, ${priceLabel(p)}${owned(p) ? t('ui.shop.ownedSuffix') : ''}`}
         onPress={() => go('product', p.id)}
         style={{
           flex: 1,
@@ -256,7 +310,7 @@ export function renderShopScreens(context: ScreenContext) {
             overflow: 'hidden',
           }}
         >
-          <ShopCardArt product={p} height={artHeight} />
+          <ShopCardArt product={p} height={artHeight} offer={previewOffer(p.id)} />
         </View>
         {owned(p) && (
           <View
@@ -287,11 +341,11 @@ export function renderShopScreens(context: ScreenContext) {
           {customizationTitle(p.id, p.title)}
         </Txt>
         <Txt kind="meta" style={{ lineHeight: 18.85 }}>
-          {p.price == null ? t('ui.shop.comingSoon') : t('ui.hall.fishCount', { v0: p.price })}
+          {priceLabel(p)}
         </Txt>
       </Pressable>
     );
-    return (
+    const sheet = (themeCards?: ReactNode) => (
       <>
         <IslandSheet
           bg="shop"
@@ -299,22 +353,47 @@ export function renderShopScreens(context: ScreenContext) {
           signKind="npc"
           title={t('ui.shop.dogShop')}
           tall
-          action={t('ui.shop.purchaseHistory')}
-          actionPress={() => go('orders')}
+          action={preview && layout.width < 350 ? '구매\n내역' : t('ui.shop.purchaseHistory')}
+          actionPress={() => {
+            if (preview && !mine && state.orders[0]?.product !== 'christmas') setTab('shared');
+            go('orders');
+          }}
           onClose={home}
         >
           {fishStrip}
+          {server && <DailyRewards refresh={shopApi.retry} />}
+          {server && <PendingOrders refresh={shopApi.retry} />}
+          {server && mine && <WebCheckout />}
           <Chips
-            items={['personal', 'island']}
-            labelFor={(id: string) => t(`shop.tab.${id}`)}
-            value={mine ? 'personal' : 'island'}
+            wrap
+            items={
+              preview ? ['personal', 'neck', 'island', 'themes'] : ['personal', 'island', 'themes']
+            }
+            labelFor={(id: string) =>
+              id === 'themes'
+                ? t('islandThemes.ui.themes')
+                : id === 'island'
+                  ? t('islandThemes.ui.buildings')
+                  : preview
+                    ? id === 'neck'
+                      ? '목'
+                      : '머리'
+                    : t('shop.tab.personal')
+            }
+            value={
+              themes ? 'themes' : preview && tab === 'neck' ? 'neck' : mine ? 'personal' : 'island'
+            }
             onChange={setTab}
           />
-          {mine && (
+          {mine && (!preview || !short) && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <Pic id="dog" w={56} />
               <Txt kind="meta" style={[st.meta, { flex: 1 }]}>
-                {t('ui.shop.shopGreeting')}
+                {preview
+                  ? '물고기나 카드로 살 수 있어!\n광고는 하루 5회, 한 편에 ' +
+                    preview.adFish +
+                    '마리를 줄게.'
+                  : t('ui.shop.shopGreeting')}
               </Txt>
             </View>
           )}
@@ -330,34 +409,129 @@ export function renderShopScreens(context: ScreenContext) {
               {t('account.blocked.loading')}
             </Txt>
           ) : null}
-          <ShopGrid
-            items={items}
-            filterUndrawable={!!server}
-            emptyReady={
-              !server ||
-              (shopApi.itemsCategory === (mine ? 'personal' : 'island') &&
-                !shopApi.loading &&
-                !shopApi.error)
-            }
-            emptyArt={cat(state.color, 'side')}
-            cols={cols}
-            gap={layout.compact ? 10 : 12}
-            card={card}
-          />
+          {themeCards ?? (
+            <ShopGrid
+              items={items}
+              filterUndrawable={!!server}
+              emptyReady={
+                !server ||
+                (shopApi.itemsCategory === (mine ? 'personal' : 'island') &&
+                  !shopApi.loading &&
+                  !shopApi.error)
+              }
+              emptyArt={cat(state.color, 'side')}
+              cols={cols}
+              gap={layout.compact ? 10 : 12}
+              card={card}
+            />
+          )}
+          {preview?.tools}
         </IslandSheet>
       </>
     );
+    return themes ? <ThemeShop context={context} demo={preview} sheet={sheet} /> : sheet();
   }
 
   if (route === 'product') {
     // 서버 모드는 상품 상세 계약이 정본이다(GROMO-2017) — 가격·owned·available·버전 모두
     // 서버 응답을 쓰고 목업 products/canBuy 는 건드리지 않는다.
+    const offer = previewOffer(detail);
+    if (offer && preview) {
+      const has = state.owned.includes(offer.id);
+      const short = layout.height < 740;
+      const artSize = layout.compact ? 120 : short ? 84 : 220;
+      const art = (
+        <Preview h={artSize} w={short ? artSize : undefined} bg={C.soft}>
+          <PreviewArt item={offer} size={Math.round(artSize * 0.7)} />
+        </Preview>
+      );
+      const description = (
+        <>
+          <Txt style={st.h22}>{offer.title}</Txt>
+          {has ? (
+            <Badge>{t('ui.shop.owned')}</Badge>
+          ) : (
+            <Txt style={st.body}>
+              내 꾸미기 · 섬 물고기 {balance(island).toLocaleString('ko-KR')}마리
+            </Txt>
+          )}
+          {!has && (
+            <Txt kind="meta" style={st.meta}>
+              광고 보상만 모으면 {Math.ceil(offer.price / preview.adFish)}편 · 하루 최대 5편, 5분
+              간격이에요.
+            </Txt>
+          )}
+          <Txt kind="meta" style={st.meta}>
+            체험용 상점이에요. 실제로 결제되지 않아요.
+          </Txt>
+        </>
+      );
+      return (
+        <IslandSheet
+          bg="shop"
+          sign="dog"
+          signKind="npc"
+          title={t('ui.shop.productDetails')}
+          fit
+          onBack={back}
+          onClose={home}
+          footer={
+            has ? (
+              <Btn
+                title={preview.fromOrders ? '구매 내역으로 돌아가기' : '상점으로 돌아가기'}
+                onPress={back}
+              />
+            ) : (
+              <>
+                <Btn
+                  title={'물고기 ' + offer.price + '마리로 구매'}
+                  disabled={balance(island) < offer.price}
+                  onPress={() => preview.buy(offer)}
+                />
+                {balance(island) < offer.price && (
+                  <Txt kind="meta">물고기가 {offer.price - balance(island)}마리 부족해요.</Txt>
+                )}
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <Btn
+                    style={{ flex: 1 }}
+                    dynamicHeight
+                    kind="sec"
+                    title={preview.adLabel}
+                    disabled={preview.watched}
+                    onPress={preview.watch}
+                  />
+                  <Btn
+                    style={{ flex: 1 }}
+                    dynamicHeight
+                    kind="sec"
+                    title={offer.amount.toLocaleString('ko-KR') + '원 구매'}
+                    onPress={() => preview.select(offer)}
+                  />
+                </View>
+              </>
+            )
+          }
+        >
+          {short ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              {art}
+              <View style={{ flex: 1, gap: 8 }}>{description}</View>
+            </View>
+          ) : (
+            <>
+              {art}
+              {description}
+            </>
+          )}
+        </IslandSheet>
+      );
+    }
     const sp = server
       ? ((shopApi.detail && shopApi.detail.id === detail ? shopApi.detail : null) ??
         shopApi.items.find((i) => i.id === detail) ??
         null)
       : null;
-    if (server && !sp) {
+    if (detail === 'soda-theme' || (server && !sp)) {
       return (
         <IslandSheet
           bg="shop"
@@ -369,9 +543,11 @@ export function renderShopScreens(context: ScreenContext) {
           onClose={home}
         >
           <Txt kind="meta" style={[st.meta, { textAlign: 'center', paddingVertical: 24 }]}>
-            {shopApi.detailLoading
-              ? t('account.blocked.loading')
-              : serverErrorText(shopApi.detailError) || t('ui.shop.productFailed')}
+            {detail === 'soda-theme'
+              ? t('islandThemes.ui.base')
+              : shopApi.detailLoading
+                ? t('account.blocked.loading')
+                : serverErrorText(shopApi.detailError) || t('ui.shop.productFailed')}
           </Txt>
         </IslandSheet>
       );
@@ -517,7 +693,22 @@ export function renderShopScreens(context: ScreenContext) {
         fit
         onBack={back}
         onClose={home}
-        footer={cta}
+        footer={
+          server && !has && !audio ? (
+            <>
+              {cta}
+              <DailyRewards
+                productId={p.id}
+                price={p.price}
+                balance={shopApi.wallets?.villagePoints}
+                refresh={shopApi.retry}
+              />
+              {clothes && <WebCheckout key={p.id} productId={p.id} onPaid={shopApi.retry} />}
+            </>
+          ) : (
+            cta
+          )
+        }
         toast={sheetToast}
       >
         {clothes ? (
@@ -615,7 +806,10 @@ export function renderShopScreens(context: ScreenContext) {
           at: Date.parse(o.createdAt),
         }))
       : state.orders.filter((o) => {
-          const kind = products.find((p) => p.id === o.product)?.kind;
+          const kind =
+            (preview && o.product === 'christmas') || previewOffer(o.product)
+              ? 'clothes'
+              : products.find((p) => p.id === o.product)?.kind;
           return shared ? kind !== 'clothes' && o.islandId === island.id : kind === 'clothes';
         });
     return (
@@ -653,7 +847,13 @@ export function renderShopScreens(context: ScreenContext) {
             {list.map((o) => (
               <SheetRow
                 key={o.id}
-                title={productTitle(o.product)}
+                title={
+                  o.product === 'christmas'
+                    ? t('islandThemes.christmas.name')
+                    : o.product === 'soda-theme'
+                      ? t('ui.remaining.copy2')
+                      : (previewOffer(o.product)?.title ?? productTitle(o.product))
+                }
                 sub={
                   shared
                     ? [md(o.at), o.buyer && (isHostName(o.buyer) ? t('ui.shop.host') : o.buyer)]
@@ -661,9 +861,18 @@ export function renderShopScreens(context: ScreenContext) {
                         .join(' · ')
                     : `${md(o.at)} · ${hm(o.at)}`
                 }
-                right={t('ui.hall.fishCount', { v0: o.price })}
+                right={
+                  o.currency === 'KRW'
+                    ? o.price.toLocaleString('ko-KR') + '원'
+                    : t('ui.hall.fishCount', { v0: o.price })
+                }
                 chevron
-                onPress={() => go('product', o.product)}
+                onPress={() => {
+                  if (o.product === 'christmas' || o.product === 'soda-theme') {
+                    setTab('themes');
+                    go('shop');
+                  } else go('product', o.product);
+                }}
               />
             ))}
           </SheetGroup>

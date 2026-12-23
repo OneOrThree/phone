@@ -59,6 +59,7 @@ jobs:
       - name: R2에서 슬롯 통합 manifest 다운로드 및 검증
         env:
           SLOT: ${{ inputs.slot }}
+          ROLLBACK: ${{ inputs.rollback }}
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_RELEASES_BUCKET: ${{ vars.R2_RELEASES_BUCKET || 'cattus-releases' }}
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_READ_ACCESS_KEY_ID }}
@@ -67,7 +68,16 @@ jobs:
         run: |
           aws s3 cp "s3://${R2_RELEASES_BUCKET}/manifests/${SLOT}/release-iwinv.json" release-iwinv.json \
             --endpoint-url "$R2_ENDPOINT" --only-show-errors
-          python3 -c "import json; m=json.load(open('release-iwinv.json')); assert m['slot']=='${SLOT}' and m['platform']=='linux/amd64'; print('Manifest OK:', m['version'], list(m['archives'].keys()))"
+          python3 - <<'PY'
+          import json, os
+          with open("release-iwinv.json") as source:
+              manifest = json.load(source)
+          if manifest["slot"] != os.environ["SLOT"] or manifest["platform"] != "linux/amd64":
+              raise SystemExit("선택한 슬롯 또는 실행 환경과 배포 이미지가 다릅니다.")
+          if os.environ["ROLLBACK"] != "true" and manifest["revision"] != os.environ["GITHUB_SHA"]:
+              raise SystemExit("승인 대상 커밋과 R2 이미지가 다릅니다. 동일 커밋의 이미지 발행 여부를 확인하세요.")
+          print("Manifest OK:", manifest["version"], list(manifest["archives"]))
+          PY
 
       - name: GES JSON 임시 번들 조립 및 Tailscale SSH 원격 deploy-iwinv.py 실행
         env:
@@ -82,6 +92,7 @@ jobs:
           CATUS_PROD_DB_JSON: ${{ secrets.CATUS_PROD_DB_JSON }}
           CATUS_PROD_ORIGIN_CERT_JSON: ${{ secrets.CATUS_PROD_ORIGIN_CERT_JSON }}
           CATUS_BACKOFFICE_ENV_JSON: ${{ secrets.CATUS_BACKOFFICE_ENV_JSON }}
+          DISCORD_AD_WEBHOOK_URL: ${{ inputs.role == 'data' && secrets.DISCORD_AD_WEBHOOK_URL || '' }}
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_WRITE_ACCESS_KEY_ID: ${{ secrets.R2_WRITE_ACCESS_KEY_ID }}
           R2_WRITE_SECRET_ACCESS_KEY: ${{ secrets.R2_WRITE_SECRET_ACCESS_KEY }}
@@ -101,7 +112,14 @@ jobs:
           printf '%s' "$CATUS_PROD_ENV_JSON" > "$WORK/secrets/env.json"
           printf '%s' "$CATUS_PROD_DB_JSON" > "$WORK/secrets/db.json"
           printf '%s' "$CATUS_PROD_ORIGIN_CERT_JSON" > "$WORK/secrets/origin-cert.json"
-          printf '%s' "$CATUS_BACKOFFICE_ENV_JSON" > "$WORK/secrets/backoffice.json"
+          python3 - <<'PY' > "$WORK/secrets/backoffice.json"
+          import json, os
+          console = json.loads(os.environ["CATUS_BACKOFFICE_ENV_JSON"])
+          console.pop("DISCORD_AD_WEBHOOK_URL", None)
+          if os.environ["ROLE"] == "data" and os.environ.get("DISCORD_AD_WEBHOOK_URL"):
+              console["DISCORD_AD_WEBHOOK_URL"] = os.environ["DISCORD_AD_WEBHOOK_URL"]
+          print(json.dumps(console))
+          PY
           python3 - <<'PY' > "$WORK/secrets/r2.json"
           import json, os
           print(json.dumps({
@@ -132,6 +150,15 @@ jobs:
           scp "${SSH_OPTS[@]}" release-iwinv.json "${SSH_USER}@${TARGET_HOST}:/tmp/cattus-cd-run/release-iwinv.json"
           scp "${SSH_OPTS[@]}" "$WORK/secrets/"*.json "${SSH_USER}@${TARGET_HOST}:/tmp/cattus-cd-run/secrets/"
 
+          # 서버에 설치한 배포 엔진은 그대로 둔다. 명시적 롤백은 기존 엔진과 기존 템플릿을 사용한다.
+          PREPARE=""
+          ENGINE=/opt/catus-V2/infra/scripts/deploy-iwinv.py
+          if [ "$ROLLBACK" != "true" ]; then
+            scp "${SSH_OPTS[@]}" .github/scripts/v2/iwinv/{prepare-commerce.sh,base.sha256,commerce.sha256,commerce.patch} "${SSH_USER}@${TARGET_HOST}:/tmp/cattus-cd-run/"
+            PREPARE="sudo bash /tmp/cattus-cd-run/prepare-commerce.sh /opt/catus-V2/infra /tmp/cattus-cd-run/infra;"
+            ENGINE=/tmp/cattus-cd-run/infra/scripts/deploy-iwinv.py
+          fi
+
           # 원격 실행 후 원본 JSON 번들은 성공/실패와 무관하게 즉시 삭제한다.
           ssh "${SSH_OPTS[@]}" "${SSH_USER}@${TARGET_HOST}" \
-            "trap 'sudo rm -rf /tmp/cattus-cd-run' EXIT; sudo python3 /opt/catus-V2/infra/scripts/deploy-iwinv.py ${FLAGS[*]}"
+            "set -e; trap 'sudo rm -rf /tmp/cattus-cd-run' EXIT; ${PREPARE} sudo python3 ${ENGINE} ${FLAGS[*]}"

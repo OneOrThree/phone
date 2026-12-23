@@ -18,7 +18,11 @@ import { useReducer } from 'react';
 import { Pressable, Text } from 'react-native';
 import { VisitingMerchantHome, type MerchantMapProps } from './VisitingMerchantHome';
 
+jest.mock('../useShop', () => ({
+  useShop: () => ({ wallets: { villagePoints: 2000 }, retry: jest.fn(), buy: jest.fn() }),
+}));
 jest.mock('@/services/api/shop', () => ({
+  getShopProduct: async () => ({ id: 'christmas', price: 1800, productVersion: 1 }),
   claimIslandTheme: jest.fn(),
   getIslandInventory: jest.fn(),
   getMyInventory: jest.fn(),
@@ -107,6 +111,16 @@ function Harness({ initial }: { initial: State }) {
   return (
     <MotionContext.Provider value>
       <VisitingMerchantHome
+        context={
+          {
+            state,
+            dispatch,
+            server: true,
+            island: { theme: 'default' },
+            e: { retryHome },
+            notify,
+          } as any
+        }
         e={{
           state,
           dispatch,
@@ -331,6 +345,48 @@ test('이 섬이 이미 그 테마로 바뀌어 있으면(남이 켬) PATCH 를 
   await waitFor(() =>
     expect(screen.getByText(t(pack.merchant!.dialogs.done.textKey))).toBeTruthy(),
   );
+  expect(claimIslandTheme).not.toHaveBeenCalled();
+  expect(patchIslandAppearance).not.toHaveBeenCalled();
+});
+
+test('유료 테마는 결제 확인 전에 무료 지급하거나 섬을 바꾸지 않는다', async () => {
+  (getMyInventory as jest.Mock).mockResolvedValue({
+    ...inventory([]),
+    seasonalIslandThemes: [{ ...season[0], paid: true }],
+  });
+  const screen = await render(<Harness initial={serverState()} />);
+  await waitFor(() => expect(screen.getByTestId('map-merchant')).toBeTruthy());
+  for (const id of ['map-merchant', 'merchant-dialog-primary', 'merchant-take']) {
+    await act(async () => fireEvent.press(screen.getByTestId(id)));
+  }
+  expect(await screen.findByText(t('rewards.storeUnavailable'))).toBeTruthy();
+  const buy = await screen.findByText(t('rewards.fishBuy', { count: 1800 }));
+  await fireEvent.press(buy);
+  expect(screen.getByText(t('rewards.sharedCost', { count: 1800 }))).toBeTruthy();
+  expect(claimIslandTheme).not.toHaveBeenCalled();
+  expect(patchIslandAppearance).not.toHaveBeenCalled();
+});
+
+test('유료 테마 미리보기에서 결제를 취소하고 내 섬으로 바로 복귀한다', async () => {
+  (getMyInventory as jest.Mock).mockResolvedValue({
+    ...inventory([]),
+    seasonalIslandThemes: [{ ...season[0], paid: true }],
+  });
+  const screen = await render(<Harness initial={serverState()} />);
+  await waitFor(() => expect(screen.getByTestId('map-merchant')).toBeTruthy());
+  for (const id of [
+    'map-merchant',
+    'merchant-dialog-primary',
+    'merchant-shake',
+    'merchant-preview-take',
+  ]) {
+    await fireEvent.press(screen.getByTestId(id));
+  }
+  await fireEvent.press(screen.getByText(t('common.cancel')));
+  expect(screen.getByText(t('islandThemes.ui.previewOnly'))).toBeTruthy();
+  await fireEvent.press(screen.getByText(t('islandThemes.ui.returnHome')));
+  expect(lastMap?.themePreviewId).toBeUndefined();
+  expect(lastMap?.visitingMerchant?.talking).toBe(false);
   expect(claimIslandTheme).not.toHaveBeenCalled();
   expect(patchIslandAppearance).not.toHaveBeenCalled();
 });

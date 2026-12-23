@@ -1,0 +1,53 @@
+diff --git a/scripts/deploy-iwinv.py b/scripts/deploy-iwinv.py
+index 69f1249..5e66276 100755
+--- a/scripts/deploy-iwinv.py
++++ b/scripts/deploy-iwinv.py
+@@ -371,2 +371,9 @@ def render_data_bundle(
+     }
++    webhook = console.get("DISCORD_AD_WEBHOOK_URL")
++    if webhook:
++        if not isinstance(webhook, str) or not re.fullmatch(
++            r"https://discord\.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]+", webhook
++        ):
++            raise ValueError("DISCORD_AD_WEBHOOK_URL 형식 오류")
++        bo_fields["DISCORD_AD_WEBHOOK_URL"] = webhook
+     bo_env_path = out_dir / "backoffice-iwinv.env"
+diff --git a/templates/env_writer-V2.py b/templates/env_writer-V2.py
+index 548af5e..136887f 100644
+--- a/templates/env_writer-V2.py
++++ b/templates/env_writer-V2.py
+@@ -130,2 +130,6 @@ SERVICE_OPTIONAL_KEYS = {
+         "GOOGLE_DRIVE_API_KEY",
++        "IAP_MODE", "IAP_PRODUCTS", "IAP_APPLE_KEY_B64", "IAP_APPLE_KEY_ID",
++        "IAP_APPLE_ISSUER", "IAP_GOOGLE_CREDENTIALS_B64",
++        "IAP_PLAY_PUSH_ACCOUNT", "IAP_PLAY_PUSH_AUDIENCE",
++        "COMMERCE_OPERATIONS_ENABLED", "ADMOB_REWARDED_UNITS", "TOSS_CLIENT_KEY", "TOSS_SECRET_KEY", "TOSS_PRODUCT_ID", "TOSS_AMOUNT",
+         "BUSINESS_REDIS_LEGACY_HOST", "BUSINESS_REDIS_LEGACY_PORT",
+diff --git a/templates/gateway-V2.conf b/templates/gateway-V2.conf
+index 7faef6a..bb6d4c4 100644
+--- a/templates/gateway-V2.conf
++++ b/templates/gateway-V2.conf
+@@ -20,2 +20,14 @@ server {
+     proxy_set_header X-Service-Caller "";
++    location ~ "^/internal/admin/customization/commerce(?:/(?:ad-events|payment-events))?$" {
++        if ($request_method != GET) { return 405; }
++        proxy_pass http://$data_admin;
++    }
++    location ~ "^/internal/admin/customization/commerce/approvals/[0-9a-fA-F-]{36}$" {
++        if ($request_method !~ ^(POST|DELETE)$) { return 405; }
++        proxy_pass http://$data_admin;
++    }
++    location ~ "^/internal/admin/customization/commerce/publications/[0-9a-fA-F-]{36}$" {
++        if ($request_method != PUT) { return 405; }
++        proxy_pass http://$data_admin;
++    }
+     location = /internal/admin/content/environment {
+diff --git a/templates/nginx.conf-V2.template b/templates/nginx.conf-V2.template
+index b6d3c32..382e56c 100644
+--- a/templates/nginx.conf-V2.template
++++ b/templates/nginx.conf-V2.template
+@@ -42,3 +42,3 @@ server {
+     }
+-    location ~ ^(?:/(?:auth/sessions|me|islands|focus-sessions|invitations|rankings|statistics|screens|link-previews|friends|letters|blocks|customization)(?:/|$)|/groups/[^/]+/invite-link$|/invite-links/claim$|/api/v1/(?:users/me/(?:device-token|notification-settings)$|link-previews(?:/|$))|/health$) {
++    location ~ ^(?:/(?:auth/sessions|me|islands|focus-sessions|invitations|rankings|statistics|screens|link-previews|friends|letters|blocks|customization)(?:/|$)|/groups/[^/]+/invite-link$|/invite-links/claim$|/api/v1/(?:users/me/(?:device-token|notification-settings)$|link-previews(?:/|$))|/callbacks/admob$|/callbacks/store/(?:apple|google)$|/health$) {
+         set $business business-api:8080;

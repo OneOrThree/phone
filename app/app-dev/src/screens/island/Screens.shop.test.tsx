@@ -248,7 +248,11 @@ test('섬·건물 테마 카드는 꾸미기 카탈로그와 상관없이 종류
   const screen = await render(<Harness route="shop" notify={jest.fn()} />);
   assert.equal(screen.queryByTestId('shop-art-soda-theme'), null);
   assert.equal(screen.queryByTestId('shop-art-strawberry-roof'), null);
-  assert.equal(screen.getAllByText('300마리').length, 2);
+  await fireEvent.press(screen.getByText('건물'));
+  assert.ok(screen.getByText('300마리'));
+  await fireEvent.press(screen.getByText('섬 테마'));
+  assert.equal(screen.queryByTestId('theme-card-soda-theme'), null);
+  assert.ok(screen.getByTestId('theme-card-default'));
 });
 
 test('집중 보상 머리·목(catFit)은 대표 영역만 잘라 칸 높이 안에 그린다(GROMO-2873)', async () => {
@@ -329,13 +333,18 @@ test('섬·건물 테마 카드는 카탈로그에 없어도 거르지 않는다
   };
   mockCatalog = { 'cust.neck.bell': bellEntry };
   const screen = await render(<Harness route="shop" notify={jest.fn()} />);
-  assert.equal(screen.getAllByText('300마리').length, 2);
+  await fireEvent.press(screen.getByText('건물'));
+  assert.ok(screen.getByText('300마리'));
+  await fireEvent.press(screen.getByText('섬 테마'));
+  assert.equal(screen.queryByTestId('theme-card-soda-theme'), null);
+  assert.ok(screen.getByTestId('theme-card-default'));
 });
 
 test('상점·구매 내역 탭은 번역한 이름을 보인다 — 키 문자열이 화면에 나오지 않는다(GROMO-2878)', async () => {
   const shop = await render(<Harness route="shop" notify={jest.fn()} />);
   assert.ok(shop.getByText('내 꾸미기'));
-  assert.ok(shop.getByText('우리 섬 꾸미기'));
+  assert.ok(shop.getByText('건물'));
+  assert.ok(shop.getByText('섬 테마'));
   assert.equal(shop.queryByText('shop.tab.personal'), null);
   await shop.unmount();
 

@@ -101,6 +101,9 @@ public class AccessTokenFilter extends OncePerRequestFilter {
         // PUBLIC_PATHS 는 메서드를 보지 않는다 — 같은 접두사에 나중에 경로 변수 매핑이 생겨도
         // 다른 메서드가 인증 없이 열리면 안 되므로 여기서 메서드를 함께 본다.
         return PUBLIC_PATHS.contains(request.getRequestURI())
+                || ("POST".equals(request.getMethod()) && ("/callbacks/store/apple".equals(request.getRequestURI())
+                || "/callbacks/store/google".equals(request.getRequestURI())))
+                || ("GET".equals(request.getMethod()) && "/callbacks/admob".equals(request.getRequestURI()))
                 || ("GET".equals(request.getMethod()) && APP_REQUIREMENTS_PATH.equals(request.getRequestURI()));
     }
 

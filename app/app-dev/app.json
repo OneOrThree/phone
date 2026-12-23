@@ -1,0 +1,11 @@
+{
+  "react-native-google-mobile-ads": {
+    "android_app_id": "ca-app-pub-2983842383672910~3427622302",
+    "ios_app_id": "ca-app-pub-2983842383672910~2389872802",
+    "delay_app_measurement_init": true
+  },
+  "cattus-rewarded": {
+    "EXPO_PUBLIC_ADMOB_ANDROID_REWARDED": "ca-app-pub-2983842383672910/6105756535",
+    "EXPO_PUBLIC_ADMOB_IOS_REWARDED": "ca-app-pub-2983842383672910/6301197657"
+  }
+}

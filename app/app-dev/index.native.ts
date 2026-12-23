@@ -26,20 +26,23 @@ const magazinePreview = process.env.EXPO_PUBLIC_MAGAZINE_PREVIEW ?? '';
 // EXPO_PUBLIC_ONBOARDING_PREVIEW=1 이면 바다 첫 만남 온보딩(로그인 → 고양이 → 이름 → 망원경)을 서버 없이 띄운다 — 웹 `?onboarding` 과
 // 같은 화면이며 키보드·안전 영역처럼 네이티브에서만 보이는 배치를 확인할 때 쓴다
 const onboardingPreview = __DEV__ && process.env.EXPO_PUBLIC_ONBOARDING_PREVIEW === '1';
+const adPreview = __DEV__ && process.env.EXPO_PUBLIC_ADMOB_PREVIEW === '1';
 registerRootComponent(
-  onboardingPreview
-    ? (
-        require('@/screens/onboarding/OnboardingPreview') as typeof import('@/screens/onboarding/OnboardingPreview')
-      ).OnboardingPreview
-    : __DEV__ && ['1', 'auto', 'editor', 'home'].includes(magazinePreview)
+  adPreview
+    ? (require('@/screens/shop/AdPreview') as typeof import('@/screens/shop/AdPreview')).AdPreview
+    : onboardingPreview
       ? (
-          require('@/screens/magazine/MagazinePreview') as typeof import('@/screens/magazine/MagazinePreview')
-        )[
-          magazinePreview === 'editor'
-            ? 'MagazineEditorPreview'
-            : magazinePreview === 'home'
-              ? 'MagazineHomePreview'
-              : 'MagazinePreview'
-        ]
-      : App,
+          require('@/screens/onboarding/OnboardingPreview') as typeof import('@/screens/onboarding/OnboardingPreview')
+        ).OnboardingPreview
+      : __DEV__ && ['1', 'auto', 'editor', 'home'].includes(magazinePreview)
+        ? (
+            require('@/screens/magazine/MagazinePreview') as typeof import('@/screens/magazine/MagazinePreview')
+          )[
+            magazinePreview === 'editor'
+              ? 'MagazineEditorPreview'
+              : magazinePreview === 'home'
+                ? 'MagazineHomePreview'
+                : 'MagazinePreview'
+          ]
+        : App,
 );

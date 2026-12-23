@@ -29,8 +29,12 @@ import { CurrentScreens as RedesignScreens } from '@/screens/island/CurrentScree
 import { useGowunFont } from '@/design-system/sceneKit';
 import { useBuildingIndicators } from '@/screens/island/useBuildingIndicators';
 import { useIslandPlayback } from '@/screens/island/useIslandPlayback';
+import { DailyRewards } from '@/screens/shop/DailyRewards';
+import { AttendanceBoard, AttendanceContext } from '@/screens/attendance/AttendanceBoard';
+import { useAttendance } from '@/screens/attendance/useAttendance';
 import { DeveloperLetter } from '@/screens/letter/DeveloperLetter';
 import { useDeveloperLetter } from '@/screens/letter/useDeveloperLetter';
+import { useStoreUpdate } from '@/screens/letter/useStoreUpdate';
 import { useForceUpdateLetter } from '@/screens/letter/useForceUpdateLetter';
 import { PostHogAnalyticsProvider } from '@/services/PostHogAnalyticsProvider';
 import { saveAccountGuides } from '@/services/accountGuides';
@@ -1544,9 +1548,11 @@ function Gromo() {
         .catch(() => {});
   }, [appActive]);
   // 운영진의 편지(GROMO-2615) — 홈(섬 홈이 그려진 뒤)·바다에서 모든 안내·세션·전환이 비었을 때만 조회·표시한다.
-  // appContentHidden 은 편지를 합치기 전 값이다(순환 방지) — 스크린 리더 숨김만 appContentHidden || letterVisible.
+  // appContentHidden 은 편지를 합치기 전 값이다(순환 방지) — 스크린 리더 숨김만 appContentHidden || popupVisible.
   // 강제 업데이트(GROMO-2617)는 부트를 기다리지 않고 조회하되, 표시는 세션이 없고 loaded 일 때만이다. 패치노트보다 우선한다
+  const [versionChecked, setVersionChecked] = useState(Platform.OS === 'web');
   const requirement = useForceUpdateLetter({
+    onChecked: setVersionChecked,
     enabled: !REVIEW && !DEMO && Platform.OS !== 'web',
   });
   const forced = requirement && loaded && !state.session ? requirement : null;
@@ -1576,12 +1582,30 @@ function Gromo() {
       incomingAppLink: !!incomingAppLink,
       openingInvitation,
     });
-  const { notice: letter, dismiss: dismissLetter } = useDeveloperLetter({
+  const {
+    notice: letter,
+    dismiss: dismissLetter,
+    settled: letterChecked,
+  } = useDeveloperLetter({
     ready: letterReady,
     userId: getSession()?.userId ?? null,
     suspended: !!requirement,
   });
   const letterVisible = forced !== null || letter !== null;
+  const attendance = useAttendance(
+    letterReady && versionChecked && letterChecked && !letterVisible,
+    getSession()?.userId ?? null,
+    () => setHomeReload((n) => n + 1),
+  );
+  const storeUpdate = useStoreUpdate(
+    letterReady &&
+      versionChecked &&
+      letterChecked &&
+      !letterVisible &&
+      attendance.checked &&
+      !attendance.visible,
+  );
+  const popupVisible = letterVisible || !!attendance.visible || storeUpdate.visible;
   useEffect(() => {
     if (!forced) return;
     Keyboard.dismiss();
@@ -1602,7 +1626,7 @@ function Gromo() {
     islandHomeShown &&
     !appContentHidden &&
     appActive &&
-    !letterVisible &&
+    !popupVisible &&
     state.settings.notifications !== false;
   const pushPromptReadyRef = useRef(pushPromptReady);
   pushPromptReadyRef.current = pushPromptReady;
@@ -2166,6 +2190,10 @@ function Gromo() {
       setModal(null);
       return true;
     }
+    if (attendance.visible) {
+      attendance.close();
+      return true;
+    }
     if (cancelBuildingTransition()) return true;
     if (backOverride.current?.()) return true;
     // 서버 방문은 현재 섬을 바꾸지 않으므로 방문 상태만 지우고 내 섬으로 돌아간다.
@@ -2315,7 +2343,7 @@ function Gromo() {
           fromSea: history.length ? seaRouteHeld(history[0].route) : !state.onboarded,
           termsVersion: TERMS_VERSION,
           routeTransitionShielded,
-          letterOpen: letterVisible,
+          letterOpen: popupVisible,
           setSceneGuideOpen,
           accountDataReady: storageOwnerReady,
           dispatch,
@@ -2414,11 +2442,11 @@ function Gromo() {
           <Animated.View
             key={reviewEpoch}
             testID="app-content"
-            accessibilityElementsHidden={appContentHidden || letterVisible}
+            accessibilityElementsHidden={appContentHidden || popupVisible}
             importantForAccessibility={
-              appContentHidden || letterVisible ? 'no-hide-descendants' : 'auto'
+              appContentHidden || popupVisible ? 'no-hide-descendants' : 'auto'
             }
-            aria-hidden={appContentHidden || letterVisible}
+            aria-hidden={appContentHidden || popupVisible}
             style={{
               flex: 1,
               opacity: transition,
@@ -2432,7 +2460,9 @@ function Gromo() {
               ],
             }}
           >
-            {render()}
+            <AttendanceContext.Provider value={attendance.entry}>
+              {render()}
+            </AttendanceContext.Provider>
           </Animated.View>
         </KeyboardAvoidingView>
         <RouteTransitionShield
@@ -2728,6 +2758,55 @@ function Gromo() {
               </Overlay>
             </View>
           </Modal>
+        )}
+        {storeUpdate.visible && (
+          <Modal
+            visible
+            transparent
+            animationType={reduceMotion ? 'none' : 'fade'}
+            onRequestClose={storeUpdate.later}
+          >
+            <Overlay close={storeUpdate.later}>
+              <NativeText accessibilityRole="header" kind="h17">
+                {t('developerLetter.optionalTitle')}
+              </NativeText>
+              <NativeText style={{ color: C.muted }}>
+                {t('developerLetter.optionalBody')}
+              </NativeText>
+              {storeUpdate.failed && (
+                <NativeText accessibilityRole="alert">{t('developerLetter.storeError')}</NativeText>
+              )}
+              <NativeButton
+                dialog
+                title={t('developerLetter.openStore')}
+                onPress={storeUpdate.open}
+              />
+              <NativeButton
+                dialog
+                kind="ghost"
+                title={t('common.later')}
+                onPress={storeUpdate.later}
+              />
+            </Overlay>
+          </Modal>
+        )}
+        {attendance.visible && (
+          <AttendanceBoard
+            board={attendance.visible}
+            bonus={
+              <DailyRewards
+                attendance
+                refresh={() => {
+                  attendance.reload();
+                  setHomeReload((n) => n + 1);
+                }}
+              />
+            }
+            busy={attendance.busy}
+            close={attendance.close}
+            claim={attendance.claim}
+            error={attendance.error}
+          />
         )}
         {forced ? (
           <DeveloperLetter

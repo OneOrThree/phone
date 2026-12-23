@@ -18,6 +18,7 @@ import com.oneorthree.business.upstream.data.DataOutboxClient;
 import com.oneorthree.business.upstream.data.DataQuestClient;
 import com.oneorthree.business.upstream.data.DataRecordsClient;
 import com.oneorthree.business.upstream.data.DataShopClient;
+import com.oneorthree.business.upstream.data.DataRewardsClient;
 import com.oneorthree.business.upstream.notification.NotificationApiClient;
 import com.oneorthree.business.upstream.realtime.RealtimeApiClient;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -130,6 +131,11 @@ public class UpstreamClientConfig implements MeterBinder {
     @Bean
     public DataFriendClient dataFriendClient(UpstreamConfigProperties properties, ObjectMapper objectMapper) {
         return new DataFriendClient(dataHttp(properties, objectMapper));
+    }
+
+    @Bean
+    public DataRewardsClient dataRewardsClient(UpstreamConfigProperties properties, ObjectMapper objectMapper) {
+        return new DataRewardsClient(dataHttp(properties, objectMapper));
     }
 
     @Bean

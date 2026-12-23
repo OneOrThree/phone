@@ -1,4 +1,8 @@
+import { ThemeReceipt } from './ThemeReceipt';
 import { GuideBox } from '@/components/NpcGuide';
+import { ThemeShop } from '@/screens/shop/ThemeShop';
+import type { ScreenContext } from '../navigation/useScreenState';
+import { useShop } from '../useShop';
 import { Btn } from '@/design-system/patterns';
 import { errorText, t } from '@/i18n';
 import type { ScreenEnvironment } from '@/navigation/ScreenEnvironment';
@@ -33,6 +37,8 @@ type Phase =
   | { kind: 'idle' }
   | { kind: 'dialog'; dialog: 'sell' | 'owned' | 'done' }
   | { kind: 'shop' }
+  | { kind: 'checkout'; from: { kind: 'shop' } | { kind: 'preview'; time: VillageDayNight } }
+  | { kind: 'receipt' }
   | { kind: 'preview'; time: VillageDayNight };
 
 const IDLE: Phase = { kind: 'idle' };
@@ -42,14 +48,16 @@ const IDLE: Phase = { kind: 'idle' };
  * 대화창·장터·미리보기 조작만 맡는다. 테마 이름을 모르고 팩(merchant)과 서버 값(seasonalIslandThemes)으로만 정한다.
  *
  * - 상인은 서버 모드 주민 홈(구경 중 아님)에서 시즌 테마의 팩에 merchant 가 있을 때만 나온다.
- * - 누르면 sell(이 섬이 아직 그 테마가 아님 — 산 사람도 같다) 또는 owned 대화창. [구경하기] → 장터 → [흔들어 보기] → 미리보기.
- * - [받기]: 안 가졌으면 claim → 이 섬에 PATCH appearance → 완료 대화창. 실패하면 오류 알림만 띄우고 화면은 그대로 둔다.
+ * - 누르면 sell(이 섬이 아직 그 테마가 아님 — 산 사람도 같다) 또는 owned 대화창. [구경하기] → 장터 → [우리 섬 미리보기] → 미리보기.
+ * - [받기]: 유료 구매 후에는 보관하고 적용을 선택할 때만, 무료 테마는 claim 후 이 섬에 PATCH appearance → 완료 대화창. 실패하면 오류 알림만 띄우고 화면은 그대로 둔다.
  */
 export function VisitingMerchantHome({
+  context,
   e,
   blocked,
   renderHome,
 }: {
+  context: ScreenContext;
   e: Pick<
     ScreenEnvironment,
     'state' | 'dispatch' | 'notify' | 'islands' | 'retryHome' | 'backOverride' | 'setSceneGuideOpen'
@@ -106,8 +114,8 @@ export function VisitingMerchantHome({
   }, [merchant, phase.kind]);
 
   // 지도에 넘기는 onPress 는 늘 같은 함수 — 최신 값은 ref 로 읽는다.
-  const latest = useRef({ blocked, phase, merchant });
-  latest.current = { blocked, phase, merchant };
+  const latest = useRef({ blocked, phase, merchant, islandId });
+  latest.current = { blocked, phase, merchant, islandId };
   const open = useCallback(() => {
     const now = latest.current;
     if (now.blocked || now.phase.kind !== 'idle' || !now.merchant) return;
@@ -120,23 +128,33 @@ export function VisitingMerchantHome({
     if (phase.kind === 'idle' || !backOverride) return;
     const own = () => {
       if (busy) return true;
-      setPhase(phase.kind === 'preview' ? { kind: 'shop' } : IDLE);
+      setPhase(
+        phase.kind === 'checkout' ? phase.from : phase.kind === 'preview' ? { kind: 'shop' } : IDLE,
+      );
       return true;
     };
     backOverride.current = own;
     return () => {
       if (backOverride.current === own) backOverride.current = null;
     };
-  }, [phase.kind, busy, backOverride]);
+  }, [phase, busy, backOverride]);
 
-  const take = async () => {
+  const owned = themes.mine?.islandThemes ?? state.islandThemes ?? [];
+  const mine = !!merchant && owned.includes(merchant.pack.id);
+  const takeTitle = merchant?.paid
+    ? t(mine ? 'islandThemes.ui.apply' : 'islandThemes.ui.buy')
+    : undefined;
+  const take = async (confirmed = false) => {
     if (busy || !merchant) return;
     const themeId = merchant.pack.id;
     setBusy(true);
     try {
       // 이미 가진 테마는 다시 받지 않고 이 섬에 켜기만 한다.
-      const owned = themes.mine?.islandThemes ?? state.islandThemes ?? [];
-      if (!owned.includes(themeId)) await themes.claim(themeId);
+      if (!mine && merchant.paid && !confirmed) {
+        setPhase({ kind: 'checkout', from: phase.kind === 'preview' ? phase : { kind: 'shop' } });
+        return;
+      }
+      if (!mine && !merchant.paid) await themes.claim(themeId);
       await themes.apply(themeId);
       if (!mounted.current) return;
       setApplied({ themeId, homeSeq: latestHomeSeq.current });
@@ -185,7 +203,7 @@ export function VisitingMerchantHome({
         ? { themeAppliedId: applied.themeId }
         : {}),
   };
-  const modal = phase.kind === 'shop';
+  const modal = phase.kind === 'shop' || phase.kind === 'checkout' || phase.kind === 'receipt';
   const dialogWidth = L.compact ? Math.min(L.floatingWidth, 374) : L.floatingWidth;
   const dialog =
     phase.kind === 'dialog' && merchant ? merchant.pack.merchant.dialogs[phase.dialog] : null;
@@ -225,24 +243,60 @@ export function VisitingMerchantHome({
           />
         </GuideBox>
       )}
+      {phase.kind === 'receipt' && merchant && (
+        <ThemeReceipt
+          pack={merchant.pack}
+          busy={busy}
+          onLater={closeDialog}
+          onApply={() => void take(true)}
+        />
+      )}
+      {phase.kind === 'checkout' && merchant && (
+        <MerchantCheckout
+          context={context}
+          close={() => {
+            void themes.reload();
+            setPhase(phase.from);
+          }}
+        />
+      )}
       {phase.kind === 'shop' && merchant && (
         <MerchantShop
           pack={merchant.pack}
+          paid={merchant.paid}
+          claimUntil={mine ? undefined : merchant.claimUntil}
           busy={busy}
           onClose={closeDialog}
           onShaken={() => setPhase({ kind: 'preview', time: clock })}
-          onTake={take}
+          takeTitle={takeTitle}
+          onTake={() => void take()}
         />
       )}
       {phase.kind === 'preview' && merchant && (
         <MerchantPreview
+          unowned={merchant.paid && !mine}
+          onHome={closeDialog}
           time={phase.time}
           busy={busy}
           onTime={(time) => setPhase({ kind: 'preview', time })}
           onClose={() => setPhase({ kind: 'shop' })}
-          onTake={take}
+          takeTitle={takeTitle}
+          onTake={() => void take()}
         />
       )}
     </View>
   );
+}
+
+function MerchantCheckout({ context, close }: { context: ScreenContext; close: () => void }) {
+  const shopApi = useShop({
+    active: !!context.server,
+    islandId: context.state.serverIslands?.currentIslandId ?? null,
+    route: 'shop',
+    category: 'island',
+    orderScope: 'personal',
+    productId: null,
+    dispatch: context.dispatch,
+  });
+  return <ThemeShop context={{ ...context, shopApi }} sheet={() => null} merchantClose={close} />;
 }

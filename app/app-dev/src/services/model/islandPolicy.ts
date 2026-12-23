@@ -343,7 +343,9 @@ export function closeIsland(s: State, i: Island) {
     (o) =>
       o.islandId !== i.id ||
       !['island', 'building', 'audio'].includes(
-        products.find((p) => p.id === o.product)?.kind ?? '',
+        o.product === 'soda-theme'
+          ? 'island'
+          : (products.find((p) => p.id === o.product)?.kind ?? ''),
       ),
   );
   s.pendingIslands = (s.pendingIslands ?? []).filter((id) => id !== i.id);

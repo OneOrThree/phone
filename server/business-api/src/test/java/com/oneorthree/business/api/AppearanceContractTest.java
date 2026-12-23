@@ -45,7 +45,7 @@ class AppearanceContractTest extends UpstreamTestBase {
     private static final String MY_INV_BODY = "{\"clothes\":[\"jacket\"],\"decor\":[],"
             + "\"head\":[\"duck\"],\"neck\":[],\"shoes\":[],\"hulls\":[\"raft\"],"
             + "\"islandThemes\":[\"xmas\"],"
-            + "\"seasonalIslandThemes\":[{\"themeId\":\"xmas\",\"claimUntil\":\"2027-01-05T15:00:00Z\"}],"
+            + "\"seasonalIslandThemes\":[{\"themeId\":\"xmas\",\"claimUntil\":\"2027-01-20T15:00:00Z\",\"paid\":true}],"
             + "\"inventoryVersion\":3,"
             + "\"equipped\":{\"clothes\":\"jacket\",\"decor\":null,\"head\":\"duck\",\"neck\":null,\"shoes\":null,\"hull\":\"raft\","
             + "\"position\":\"front\",\"version\":2}}";
@@ -239,8 +239,9 @@ class AppearanceContractTest extends UpstreamTestBase {
                         .header("X-User-Id", OTHER))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.islandThemes[0]").value("xmas"))
+                .andExpect(jsonPath("$.data.seasonalIslandThemes[0].paid").value(true))
                 .andExpect(jsonPath("$.data.seasonalIslandThemes[0].themeId").value("xmas"))
-                .andExpect(jsonPath("$.data.seasonalIslandThemes[0].claimUntil").value("2027-01-05T15:00:00Z"))
+                .andExpect(jsonPath("$.data.seasonalIslandThemes[0].claimUntil").value("2027-01-20T15:00:00Z"))
                 .andExpect(jsonPath("$.data.inventoryVersion").value(3))
                 .andExpect(jsonPath("$.data.events").doesNotExist());
 
@@ -504,7 +505,7 @@ class AppearanceContractTest extends UpstreamTestBase {
             "/me/member-appearances,get,members,userId catColor appearance",
             "/me/inventory,get,,clothes decor head neck shoes hulls islandThemes seasonalIslandThemes inventoryVersion "
                     + "equipped",
-            "/me/inventory,get,seasonalIslandThemes,themeId claimUntil",
+            "/me/inventory,get,seasonalIslandThemes,themeId claimUntil paid",
             "/me/island-themes/{themeId}/claim,post,,clothes decor head neck shoes hulls islandThemes "
                     + "seasonalIslandThemes inventoryVersion equipped",
             "/me/inventory,get,equipped,clothes decor head neck shoes hull position version",

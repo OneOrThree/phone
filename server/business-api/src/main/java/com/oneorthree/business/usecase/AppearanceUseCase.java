@@ -156,7 +156,7 @@ public class AppearanceUseCase {
 
     /**
      * 개인 보유 목록과 착용 상태를 공개 계약으로 조립한다. {@code islandThemes} 는 개인 보유 섬 테마,
-     * {@code seasonalIslandThemes} 는 지금 무료로 받을 수 있는 섬 테마다(비면 받기 길이 없다).
+     * {@code seasonalIslandThemes} 는 현재 판매 또는 배포 중인 섬 테마다(비면 받기 길이 없다).
      */
     public record PersonalInventoryView(
             @JsonProperty(required = true) List<String> clothes,
@@ -180,9 +180,11 @@ public class AppearanceUseCase {
     /** 시즌 섬 테마 1건 — {@code claimUntil}(ISO-8601) 전까지 받을 수 있다. */
     public record SeasonalIslandThemeView(
             @JsonProperty(required = true) String themeId,
-            @JsonProperty(required = true) Instant claimUntil) {
+            @JsonProperty(required = true) Instant claimUntil,
+            @JsonProperty(required = true) boolean paid) {
         private static SeasonalIslandThemeView from(PersonalInventory.SeasonalIslandTheme source) {
-            return new SeasonalIslandThemeView(source.themeId(), source.claimUntil());
+            return new SeasonalIslandThemeView(
+                    source.themeId(), source.claimUntil(), Boolean.TRUE.equals(source.paid()));
         }
     }
 

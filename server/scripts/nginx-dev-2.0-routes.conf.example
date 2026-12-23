@@ -7,7 +7,10 @@ location ^~ /actuator/ { return 404; }
 location = /actuator { return 404; }
 
 # 앱의 공개 Business API와 현재 필요한 /api/v1 호환 표면만 허용한다.
-location ~ ^(?:/(?:auth/sessions|me|islands|focus-sessions|invitations|rankings|statistics|screens|friends|letters|blocks|reports|customization)(?:/|$)|/api/v1/users/me/(?:device-token|notification-settings)$) {
+# me 분기로 GET /me/rewards, POST /me/rewards/{viewed,attendance,attempt,ad-event},
+# POST /me/store/{offer,confirm}, GET /me/web-orders/pending, POST /me/web-orders 및 /me/web-orders/confirm을 전달한다.
+# 공개 콜백은 AdMob, Apple, Google이 사용하는 세 경로만 허용한다.
+location ~ ^(?:/(?:auth/sessions|me|islands|focus-sessions|invitations|rankings|statistics|screens|friends|letters|blocks|reports|customization)(?:/|$)|/callbacks/(?:admob|store/(?:apple|google))$|/api/v1/users/me/(?:device-token|notification-settings)$) {
     proxy_pass http://127.0.0.1:8083;
     proxy_http_version 1.1;
     proxy_set_header Host $host;

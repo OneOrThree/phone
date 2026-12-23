@@ -33,6 +33,22 @@ class FilterChainBoundaryTest extends UpstreamTestBase {
     private MeterRegistry metrics;
 
     @Test
+    void rewardAccess() throws Exception {
+        mockMvc.perform(get("/me/rewards")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/me/rewards/attendance")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/me/web-orders/confirm")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/me/store/offer")).andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/me/store/confirm")).andExpect(status().isUnauthorized());
+        for (String route : new String[]{"/callbacks/store/apple", "/callbacks/store/google"}) {
+            mockMvc.perform(get(route)).andExpect(status().isUnauthorized());
+            mockMvc.perform(post(route).contentType("application/json").content("{}"))
+                    .andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(post("/callbacks/admob")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/callbacks/admob")).andExpect(status().isBadRequest());
+    }
+
+    @Test
     @DisplayName("/health 는 무인증으로 도달한다 — 막히면 컨테이너가 영영 unhealthy 다")
     void 헬스체크는공개() throws Exception {
         mockMvc.perform(get("/health"))

@@ -38,6 +38,14 @@ const pack: IslandThemePack = {
   descriptionKey: manifest.descriptionKey,
   scale: manifest.scale,
   home: {
+    // 웹 지도는 타일 아틀라스 대신 같은 크기의 낮·밤 원화를 사용한다.
+    webGround:
+      Platform.OS === 'web'
+        ? {
+            day: require('../../../../../scripts/source-art/themes/christmas/home-day.png'),
+            night: require('../../../../../scripts/source-art/themes/christmas/home-night.png'),
+          }
+        : undefined,
     // 웹은 타일 섬을 그리지 않는다. Platform.OS 를 require 바로 옆에 둬야 웹 배포 빌드가 접어서 15MB 를 뺀다(TileTerrainCanvas 와 같은 이유).
     atlas:
       Platform.OS === 'web'

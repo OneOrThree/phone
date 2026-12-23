@@ -1,5 +1,9 @@
 package com.oneorthree.phone.internal;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.oneorthree.phone.content.service.CommerceAdminService;
+import org.springframework.web.bind.annotation.RequestParam;
+
 import com.oneorthree.phone.common.db.DatabaseEnvironmentMarker;
 import com.oneorthree.phone.internal.service.CustomizationRewardPoolAdminService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -60,6 +64,90 @@ public class InternalCustomizationRewardPoolAdminController {
             @RequestBody CustomizationRewardPoolAdminService.PublishRequest body, HttpServletRequest request) {
         requireEnvironment(request);
         return pool.publish(publicationId, body, (String) request.getAttribute("content.actor"));
+    }
+
+    private final CommerceAdminService commerce;
+
+    public record AdSignal(UUID id, long at, String platform, String currency, Long micros, int fish) { }
+
+    @GetMapping("/commerce/ad-events")
+    public java.util.List<AdSignal> signals(@RequestParam long since, @RequestParam UUID cursor,
+            HttpServletRequest request) {
+        requireEnvironment(request);
+        return jdbc.query("""
+                select id, ad_event_at, ad_platform, ad_currency, ad_micros, amount from reward_attempts
+                where (ad_event_at,id) > (?,?) and ad_event_at >= now() - interval '48 hours'
+                  and ((ad_micros is not null and status='credited') or ad_micros is null)
+                order by ad_event_at,id limit 250
+                """, (rs, n) -> new AdSignal(rs.getObject(1, UUID.class),
+                rs.getTimestamp(2).toInstant().getEpochSecond() * 1000000L + rs.getTimestamp(2).getNanos() / 1000,
+                rs.getString(3), rs.getString(4), rs.getObject(5, Long.class), rs.getInt(6)),
+                java.sql.Timestamp.from(java.time.Instant.ofEpochSecond(0, since * 1000)), cursor);
+    }
+
+    public record PaymentSignal(String id, long at, String title, int amount, boolean refund, boolean compensation) { }
+
+    @GetMapping("/commerce/payment-events")
+    public java.util.List<PaymentSignal> payments(@RequestParam long since, @RequestParam String cursor,
+            HttpServletRequest request) {
+        requireEnvironment(request);
+        // 승인과 환불을 각각 조회해야 조회 간격 안에 두 상태를 모두 거친 주문도 유실되지 않는다.
+        return jdbc.query("""
+                with events as (
+                    select 'paid-' || id as event_id, paid_at as occurred, product_id, amount,
+                           false as refund, compensation_required from web_orders where paid_at is not null
+                    union all
+                    select 'refund-' || id, refunded_at, product_id, amount,
+                           true, compensation_required from web_orders where refunded_at is not null
+                    union all
+                    select p.platform || '-' || p.id, p.paid_at, o.product_id, o.amount, false,
+                           not exists(select 1 from owned_products g where g.user_id=o.user_id
+                               and g.product_id=o.product_id and g.granted_ref='store:' || p.id)
+                           and not exists(select 1 from store_refunds f where f.platform=p.platform
+                               and f.receipt_hash=p.receipt_hash)
+                    from store_purchases p join store_offers o on o.id=p.offer_id where not p.sandbox
+                    union all
+                    select p.platform || '-refund-' || p.id, f.refunded_at, o.product_id, o.amount, true, false
+                    from store_refunds f join store_purchases p using(platform,receipt_hash)
+                    join store_offers o on o.id=p.offer_id where not p.sandbox
+                )
+                select e.event_id, e.occurred, coalesce(a.title,e.product_id), e.amount, e.refund,
+                       e.compensation_required
+                from events e left join catalog_assets a using(product_id)
+                where (e.occurred,e.event_id) > (?,?) and e.occurred >= now() - interval '48 hours'
+                order by e.occurred,e.event_id limit 250
+                """, (rs, n) -> new PaymentSignal(rs.getString(1),
+                rs.getTimestamp(2).toInstant().getEpochSecond() * 1000000L + rs.getTimestamp(2).getNanos() / 1000,
+                rs.getString(3), rs.getInt(4), rs.getBoolean(5), rs.getBoolean(6)),
+                java.sql.Timestamp.from(java.time.Instant.ofEpochSecond(0, since * 1000)), cursor);
+    }
+
+    @GetMapping("/commerce")
+    public java.util.Map<String, Object> commerce(@RequestParam(required = false) UUID user,
+            HttpServletRequest request) {
+        requireEnvironment(request);
+        return commerce.view(user);
+    }
+
+    @PostMapping("/commerce/approvals/{id}")
+    public CommerceAdminService.Approval approveCommerce(@PathVariable UUID id,
+            @RequestBody CommerceAdminService.Change body, HttpServletRequest request) throws JsonProcessingException {
+        requireEnvironment(request);
+        return commerce.approve(id, body, (String) request.getAttribute("content.actor"));
+    }
+
+    @DeleteMapping("/commerce/approvals/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void revokeCommerce(@PathVariable UUID id, HttpServletRequest request) {
+        requireEnvironment(request);
+        commerce.revoke(id);
+    }
+
+    @PutMapping("/commerce/publications/{id}")
+    public CommerceAdminService.Receipt publishCommerce(@PathVariable UUID id,
+            @RequestBody CommerceAdminService.Change body, HttpServletRequest request) throws JsonProcessingException {
+        requireEnvironment(request);
+        return commerce.publish(id, body, (String) request.getAttribute("content.actor"));
     }
 
     private void requireEnvironment(HttpServletRequest request) {

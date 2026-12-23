@@ -148,6 +148,7 @@ export function renderHomeScreens(context: ScreenContext) {
     // 시즌 방문 상인(루돌프) 흐름이 열려 있으면(active) 채팅 줄·잡지 안내가 비킨다
     const home = (
       <VisitingMerchantHome
+        context={context}
         e={e}
         blocked={
           naming ||

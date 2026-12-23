@@ -289,7 +289,7 @@ export function useScreenState(e: ScreenEnvironment) {
     active: !!server && ['shop', 'product', 'orders', 'wardrobe', 'sound'].includes(route),
     islandId: snap?.currentIslandId ?? null,
     route,
-    category: tab === 'island' ? 'island' : 'personal',
+    category: tab === 'island' || tab === 'themes' ? 'island' : 'personal',
     orderScope: tab === 'shared' ? 'shared' : 'personal',
     productId: route === 'product' ? detail : null,
     dispatch,

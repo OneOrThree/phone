@@ -13,19 +13,27 @@ const TAKE_MAX_WIDTH = 360;
 
 /**
  * 「우리 섬 미리보기」 위에 얹는 조작 — 지도는 부모가 themePreviewId·timeOfDayOverride 로 그린다.
- * 위: 「미리보기」 알약 · 낮/밤 · ×(장터로), 아래: [받기].
+ * 위: 「미리보기」 알약 · 낮/밤 · ×(장터로), 아래: 내 섬 복귀와 구매·적용.
  */
 export function MerchantPreview({
   time,
   busy,
   onTime,
   onClose,
+  onHome,
+  unowned,
+  unavailable,
+  takeTitle,
   onTake,
 }: {
   time: TimeOfDay;
   busy: boolean;
   onTime: (time: TimeOfDay) => void;
+  onHome: () => void;
+  unowned: boolean;
+  unavailable?: boolean;
   onClose: () => void;
+  takeTitle?: string;
   onTake: () => void;
 }) {
   const L = useAppLayout();
@@ -41,27 +49,39 @@ export function MerchantPreview({
           top: Math.max(L.insets.top, semanticTokens.spacing.control),
           left: side,
           right: side,
-          flexDirection: 'row',
-          alignItems: 'center',
+
           gap: semanticTokens.spacing.control,
         }}
       >
-        <Badge style={{ alignSelf: 'center' }}>{t('islandThemes.ui.preview')}</Badge>
-        <Seg
-          small
-          items={TIMES}
-          value={time}
-          onChange={onTime}
-          labelFor={(x: TimeOfDay) => t(x === 'day' ? 'ui.village.day' : 'ui.village.night')}
-          style={{ width: SEG_WIDTH }}
-        />
-        <NavBtn
-          close
-          testID="merchant-preview-close"
-          label={t('islandThemes.ui.backToShop')}
-          onPress={onClose}
-          style={{ marginLeft: 'auto' }}
-        />
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: semanticTokens.spacing.control,
+          }}
+        >
+          {!unowned && (
+            <Badge style={{ alignSelf: 'center' }}>{t('islandThemes.ui.preview')}</Badge>
+          )}
+          <Seg
+            small
+            items={TIMES}
+            value={time}
+            onChange={onTime}
+            labelFor={(x: TimeOfDay) => t(x === 'day' ? 'ui.village.day' : 'ui.village.night')}
+            style={{ width: SEG_WIDTH }}
+          />
+          <NavBtn
+            close
+            testID="merchant-preview-close"
+            label={t('islandThemes.ui.backToShop')}
+            onPress={onClose}
+            style={{ marginLeft: 'auto' }}
+          />
+        </View>
+        {unowned && (
+          <Badge style={{ alignSelf: 'center' }}>{t('islandThemes.ui.previewOnly')}</Badge>
+        )}
       </View>
       <View
         pointerEvents="box-none"
@@ -69,6 +89,8 @@ export function MerchantPreview({
           position: 'absolute',
           left: (L.width - takeWidth) / 2,
           width: takeWidth,
+          flexDirection: takeWidth >= 340 ? 'row' : 'column',
+          gap: semanticTokens.spacing.control,
           bottom: Math.max(
             L.insets.bottom + primitiveTokens.space[2],
             semanticTokens.spacing.section,
@@ -76,9 +98,19 @@ export function MerchantPreview({
         }}
       >
         <Btn
-          id="merchant-preview-take"
-          title={t('islandThemes.ui.take')}
+          dynamicHeight
+          style={takeWidth >= 340 ? { flex: 1 } : undefined}
+          kind="sec"
           disabled={busy}
+          title={t('islandThemes.ui.returnHome')}
+          onPress={onHome}
+        />
+        <Btn
+          id="merchant-preview-take"
+          dynamicHeight
+          style={takeWidth >= 340 ? { flex: 1 } : undefined}
+          title={takeTitle ?? t('islandThemes.ui.take')}
+          disabled={busy || unavailable}
           onPress={onTake}
         />
       </View>

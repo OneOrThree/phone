@@ -14,6 +14,7 @@ const googleLogin =
 if (!googleLogin) initWebDemoAnalytics();
 if (
   process.env.EXPO_PUBLIC_WEB_DEMO !== '1' &&
+  !query.has('rewards') &&
   !query.has('gallery') &&
   !query.has('interiors') &&
   !query.has('motion') &&
@@ -32,44 +33,46 @@ const load: ScreenLoader =
       : window.location.pathname === '/experience.html'
         ? () => import('./src/App')
         : () => import('@/screens/web-demo/PublicWebDemo')
-    : query.has('harbor')
-      ? () => import('@/screens/world/HarborPreview').then((m) => ({ default: m.HarborPreview }))
-      : query.has('onboarding')
-        ? () =>
-            import('@/screens/onboarding/OnboardingPreview').then((m) => ({
-              default: m.OnboardingPreview,
-            }))
-        : query.has('sea')
-          ? () => import('@/screens/sea/SeaPreview').then((m) => ({ default: m.SeaPreview }))
-          : query.has('construction-motion')
-            ? () =>
-                import('@/screens/island/ConstructionMotionPreview').then((m) => ({
-                  default: m.ConstructionMotionPreview,
-                }))
-            : query.has('motion')
+    : query.has('rewards')
+      ? () => import('@/screens/shop/RewardsPreview')
+      : query.has('harbor')
+        ? () => import('@/screens/world/HarborPreview').then((m) => ({ default: m.HarborPreview }))
+        : query.has('onboarding')
+          ? () =>
+              import('@/screens/onboarding/OnboardingPreview').then((m) => ({
+                default: m.OnboardingPreview,
+              }))
+          : query.has('sea')
+            ? () => import('@/screens/sea/SeaPreview').then((m) => ({ default: m.SeaPreview }))
+            : query.has('construction-motion')
               ? () =>
-                  import('@/screens/character/CatMotionPreview').then((m) => ({
-                    default: m.CatMotionPreview,
+                  import('@/screens/island/ConstructionMotionPreview').then((m) => ({
+                    default: m.ConstructionMotionPreview,
                   }))
-              : query.has('gallery')
+              : query.has('motion')
                 ? () =>
-                    import('@/screens/interiors/InteriorsGallery').then((m) => ({
-                      default: m.InteriorsGalleryReview,
+                    import('@/screens/character/CatMotionPreview').then((m) => ({
+                      default: m.CatMotionPreview,
                     }))
-                : query.has('interiors')
+                : query.has('gallery')
                   ? () =>
-                      import('@/screens/interiors/BuildingInteriors').then((m) => ({
-                        default: m.InteriorsReview,
+                      import('@/screens/interiors/InteriorsGallery').then((m) => ({
+                        default: m.InteriorsGalleryReview,
                       }))
-                  : query.has('magazine')
+                  : query.has('interiors')
                     ? () =>
-                        import('@/screens/magazine/MagazinePreview').then((m) => ({
-                          default:
-                            query.get('magazine') === 'reader'
-                              ? m.MagazineReaderPreview
-                              : m.MagazinePreview,
+                        import('@/screens/interiors/BuildingInteriors').then((m) => ({
+                          default: m.InteriorsReview,
                         }))
-                    : () => import('./src/App');
+                    : query.has('magazine')
+                      ? () =>
+                          import('@/screens/magazine/MagazinePreview').then((m) => ({
+                            default:
+                              query.get('magazine') === 'reader'
+                                ? m.MagazineReaderPreview
+                                : m.MagazinePreview,
+                          }))
+                      : () => import('./src/App');
 registerRootComponent(
   createLazyRoot(load, {
     // 번들을 받지 못한 경우(chunk)와 화면이 그리다 실패한 경우(render)를 나눠 남긴다. 메시지는 보내지 않는다.
