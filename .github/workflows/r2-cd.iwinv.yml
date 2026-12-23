@@ -1,4 +1,4 @@
-# cattus-infra-iwinv → phone 레포 이관 시 .github/workflows/r2-cd.iwinv.yml 로 배치할 수동 CD 워크플로 초안.
+# iwinv 운영 수동 배포. 백오피스 단독 배포는 data 호스트의 기존 Compose 설정을 유지한다.
 # 환경 catus-production-iwinv 의 승인자 1명 승인 후 Tailscale OAuth(ephemeral tag:ci)로 사설망에 접속해
 # 공인 SSH 22번 포트 개방 없이 GES 시크릿을 안전 전달하고 deploy-iwinv.py를 실행한다.
 name: Cattus R2 CD (iwinv)
@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       role:
-        description: "배포 대상 호스트 역할"
+        description: "app 서버 / backoffice 단독 / data 기반 서비스 포함"
         type: choice
-        options: [app, data]
+        options: [app, backoffice, data]
         required: true
       slot:
         description: "배포할 R2 이미지 슬롯 (a 또는 b)"
@@ -37,7 +37,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: cattus-iwinv-cd-${{ inputs.role }}
+  group: cattus-iwinv-cd-${{ inputs.role == 'backoffice' && 'data' || inputs.role }}
   cancel-in-progress: false
 
 jobs:
@@ -79,7 +79,44 @@ jobs:
           print("Manifest OK:", manifest["version"], list(manifest["archives"]))
           PY
 
+      - name: 데이터 서비스와 분리해 백오피스만 교체
+        if: inputs.role == 'backoffice'
+        env:
+          SLOT: ${{ inputs.slot }}
+          IWINV_DEPLOY_SSH_KEY: ${{ secrets.IWINV_DEPLOY_SSH_KEY }}
+          IWINV_HOSTS_JSON: ${{ secrets.IWINV_HOSTS_JSON }}
+          DISCORD_AD_WEBHOOK_URL: ${{ secrets.DISCORD_AD_WEBHOOK_URL }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_RELEASES_BUCKET: ${{ vars.R2_RELEASES_BUCKET || 'cattus-releases' }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_READ_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_READ_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$SLOT" == a || "$SLOT" == b ]]
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          printf '%s\n' "$IWINV_DEPLOY_SSH_KEY" > "$work/key"
+          printf '%s' "$DISCORD_AD_WEBHOOK_URL" > "$work/webhook"
+          host=$(jq -er '.data_tailscale_ip' <<<"$IWINV_HOSTS_JSON")
+          user=$(jq -er '.ssh_user // "ubuntu"' <<<"$IWINV_HOSTS_JSON")
+          unset IWINV_DEPLOY_SSH_KEY IWINV_HOSTS_JSON DISCORD_AD_WEBHOOK_URL
+          [[ "$host" =~ ^100\.[0-9]+\.[0-9]+\.[0-9]+$ && "$user" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          aws s3 cp "s3://${R2_RELEASES_BUCKET}/images/${SLOT}/backoffice.tar.gz" "$work/backoffice.tar.gz" \
+            --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+          opts=(-i "$work/key" -o StrictHostKeyChecking=accept-new -o BatchMode=yes)
+          remote="$user@$host"
+          dir=$(ssh "${opts[@]}" "$remote" 'mktemp -d /tmp/cattus-bo.XXXXXXXX')
+          [[ "$dir" =~ ^/tmp/cattus-bo\.[a-zA-Z0-9]{8}$ ]]
+          trap 'ssh "${opts[@]}" "$remote" "sudo rm -rf -- $dir" || echo "::warning::원격 임시 폴더 정리 필요"; rm -rf "$work"' EXIT
+          scp "${opts[@]}" "$work/backoffice.tar.gz" "$work/webhook" release-iwinv.json \
+            .github/scripts/v2/iwinv/backoffice-only.py "$remote:$dir/"
+          ssh "${opts[@]}" "$remote" "cd $dir && sudo python3 backoffice-only.py $SLOT"
+
       - name: GES JSON 임시 번들 조립 및 Tailscale SSH 원격 deploy-iwinv.py 실행
+        if: inputs.role != 'backoffice'
         env:
           ROLE: ${{ inputs.role }}
           CANARY_PASSIVE: ${{ inputs.canary_passive }}
