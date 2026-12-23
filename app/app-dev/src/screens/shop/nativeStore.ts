@@ -1,6 +1,6 @@
 import { Platform } from 'react-native';
 import type { Purchase } from 'expo-iap';
-import { request } from '@/services/api/client';
+import { request, uuid } from '@/services/api/client';
 import { sessionGeneration } from '@/services/api/session';
 
 export type Offer = { sku: string; token: string; amount: number };
@@ -21,16 +21,16 @@ async function connect() {
   }
 }
 
-async function offer(product: string, generation: number) {
+async function offer(product: string, generation: number, reservation?: string, cancel = false) {
   return request<Offer>('/me/store/offer', {
     method: 'POST',
     generation,
-    body: { product, platform: Platform.OS },
+    body: { product, platform: Platform.OS, ...(reservation ? { reservation, cancel } : {}) },
   });
 }
 
-export async function storePrice(product: string, generation: number) {
-  const item = await offer(product, generation);
+export async function storePrice(product: string, generation: number, reservation?: string) {
+  const item = await offer(product, generation, reservation);
   if (!item?.token || !item.sku || generation !== sessionGeneration()) return;
   const store = await connect();
   const products = await store.fetchProducts({ skus: [item.sku], type: 'in-app' });
@@ -111,9 +111,11 @@ export async function restoreStore(generation: number, manual: boolean, sku?: st
 type Result = 'paid' | 'pending' | 'cancelled' | 'failed';
 export async function buyStore(product: string, item: Offer, generation: number): Promise<Result> {
   if (purchasing || generation !== sessionGeneration()) return 'cancelled';
+  const reservation = uuid();
+  let release = true;
   purchasing = true;
   try {
-    const fresh = await storePrice(product, generation);
+    const fresh = await storePrice(product, generation, reservation);
     if (
       !fresh ||
       item.token !== fresh.token ||
@@ -129,6 +131,7 @@ export async function buyStore(product: string, item: Offer, generation: number)
       const finish = (result: Result) => {
         if (done) return;
         done = true;
+        release = result === 'cancelled' || result === 'failed';
         clearTimeout(timeout);
         success.remove();
         failure.remove();
@@ -154,6 +157,7 @@ export async function buyStore(product: string, item: Offer, generation: number)
       };
       const failure = store.purchaseErrorListener(fail);
       const timeout = setTimeout(() => finish('pending'), 120000);
+      release = false;
       void store
         .requestPurchase({
           type: 'in-app',
@@ -171,6 +175,9 @@ export async function buyStore(product: string, item: Offer, generation: number)
   } catch {
     return 'failed';
   } finally {
+    if (release && generation === sessionGeneration()) {
+      await offer(product, generation, reservation, true).catch(() => {});
+    }
     purchasing = false;
   }
 }

@@ -80,3 +80,43 @@ test('첫 조회가 실패하면 재접속 없이 출석판이 복구된다', as
     jest.useRealTimers();
   }
 });
+
+test('전날 출석 응답이 늦어도 자정에 받은 출석판과 다음 갱신을 유지한다', async () => {
+  jest.useFakeTimers({ now: Date.parse('2026-12-22T23:58:00Z') });
+  try {
+    let complete!: (value: typeof board) => void;
+    const claim = new Promise<typeof board>((resolve) => {
+      complete = resolve;
+    });
+    const days = [board.day, '2026-12-23', '2026-12-24'];
+    api.mockImplementation(async (path) => {
+      if (path === '/me/rewards') return { board: { ...board, day: days.shift() } };
+      if (path === '/me/rewards/attendance') return claim;
+      return true;
+    });
+    const refresh = jest.fn();
+    const hook = await renderHook(() => useAttendance(true, 'cat', refresh));
+    expect(hook.result.current.visible?.day).toBe(board.day);
+    let pending!: Promise<void>;
+    await act(() => {
+      pending = hook.result.current.claim();
+    });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(121000);
+    });
+    await act(async () => {
+      complete({ ...board, attended: true });
+      await pending;
+    });
+    expect(hook.result.current.visible?.day).toBe('2026-12-23');
+    expect(hook.result.current.entry?.pending).toBe(true);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(86400000);
+    });
+    expect(hook.result.current.visible?.day).toBe('2026-12-24');
+    await hook.unmount();
+  } finally {
+    jest.useRealTimers();
+  }
+});

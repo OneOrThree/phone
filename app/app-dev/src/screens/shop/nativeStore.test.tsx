@@ -19,7 +19,7 @@ let mockGeneration = 1;
 const mockBuy = jest.fn();
 const mockFinish = jest.fn();
 const mockProducts = jest.fn();
-jest.mock('@/services/api/client', () => ({ request: jest.fn() }));
+jest.mock('@/services/api/client', () => ({ request: jest.fn(), uuid: () => 'reservation' }));
 jest.mock('@/services/api/session', () => ({ sessionGeneration: () => mockGeneration }));
 jest.mock('expo-iap', () => ({
   initConnection: async () => true,
@@ -61,6 +61,7 @@ test('상세 열기만으로 결제하지 않고 버튼을 누르면 스토어 �
   const view = await render(<WebCheckout productId="christmas" onPaid={onPaid} />);
   const button = await view.findByText(t('rewards.storeBuy', { price: '₩7,900' }));
   expect(mockBuy).not.toHaveBeenCalled();
+  expect(jest.mocked(request).mock.calls[0][1]?.body).not.toHaveProperty('reservation');
   await fireEvent.press(button);
   expect(mockBuy.mock.calls[0][0].request.apple.appAccountToken).toBe('opaque');
   expect(request).toHaveBeenLastCalledWith(
@@ -86,7 +87,13 @@ test('Google Play는 구매 토큰을 서버로 보내고 검증된 거래만 �
 test('사용자 취소는 영수증 검증과 지급을 하지 않는다', async () => {
   mockBuy.mockImplementation(async () => mockFailure({ code: 'user-cancelled' }));
   expect(await buyStore('christmas', mockOffer, 1)).toBe('cancelled');
-  expect(request).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(jest.mocked(request).mock.calls.map(([path, options]) => [path, options?.body])).toEqual(
+    [false, true].map((cancel) => [
+      '/me/store/offer',
+      { product: 'christmas', platform: 'ios', reservation: 'reservation', cancel },
+    ]),
+  );
   expect(mockFinish).not.toHaveBeenCalled();
 });
 test('가격 불일치 및 세션 교체는 구매를 차단한다', async () => {

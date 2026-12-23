@@ -15,6 +15,7 @@ export function useAttendance(ready: boolean, user: string | null, refresh: () =
   const seen = useRef('');
   const intent = useRef('');
   const flight = useRef(false);
+  const latestDay = useRef('');
   const owner = useRef(user);
   const storageKey = 'attendance.seen.' + user;
 
@@ -25,6 +26,7 @@ export function useAttendance(ready: boolean, user: string | null, refresh: () =
     setOpen(false);
     setError(false);
     setBusy(false);
+    latestDay.current = '';
     seen.current = '';
     intent.current = '';
     flight.current = false;
@@ -40,8 +42,18 @@ export function useAttendance(ready: boolean, user: string | null, refresh: () =
           request<{ board: Board }>('/me/rewards', { generation }),
           AsyncStorage.getItem(storageKey).catch(() => null),
         ]);
-        if (cancelled || flight.current || next.slots.length !== 7) return;
-        setBoard(next.attendanceEnabled === false ? undefined : next);
+        if (cancelled || next.slots.length !== 7) return;
+        if (next.day > latestDay.current) {
+          latestDay.current = next.day;
+          intent.current = '';
+          setError(false);
+        }
+        // 같은 날 늦게 도착한 조회가 출석 완료를 되돌리지 않게 한다.
+        if (next.day === latestDay.current)
+          setBoard((prev) => {
+            if (next.attendanceEnabled === false) return undefined;
+            return prev?.day === next.day && prev.attended && !next.attended ? prev : next;
+          });
         if (next.attendanceEnabled === false) setOpen(false);
         if (
           next.attendanceEnabled !== false &&
@@ -102,10 +114,13 @@ export function useAttendance(ready: boolean, user: string | null, refresh: () =
       });
       if (generation !== sessionGeneration()) return;
       intent.current = '';
-      setBoard(result.attendanceEnabled === false ? undefined : result);
+      if (result.day >= latestDay.current) {
+        latestDay.current = result.day;
+        setBoard(result.attendanceEnabled === false ? undefined : result);
+      }
       if (result.attended) refresh();
     } catch {
-      if (generation === sessionGeneration()) setError(true);
+      if (generation === sessionGeneration() && visible.day === latestDay.current) setError(true);
     } finally {
       if (generation === sessionGeneration()) {
         flight.current = false;
