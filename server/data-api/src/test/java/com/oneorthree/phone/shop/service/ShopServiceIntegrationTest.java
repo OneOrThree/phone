@@ -521,6 +521,20 @@ class ShopServiceIntegrationTest {
         assertThat(count("SELECT COUNT(*) FROM shop_orders WHERE island_id = ?", f.islandId)).isZero();
     }
 
+    @Test
+    @DisplayName("옛 발행본의 소다 섬은 기본 테마라서 목록·상세·구매에서 제외한다")
+    void defaultIslandCannotBeSold() {
+        Fixture f = island();
+        fund(f.islandId, 1200);
+        String id = "soda-theme";
+        assets.save(CatalogAsset.define(id, "소다 섬", "island_theme", "island", null, Instant.now()));
+        publish(entry(id, 1, 1000, null, null, "island", 1));
+        assertThat(shop.products(f.islandId, f.ownerId, "island", null, null, null, 30).items()).isEmpty();
+        assertCode(() -> shop.product(f.islandId, f.ownerId, id), ShopErrorCode.PRODUCT_NOT_FOUND);
+        assertCode(() -> buy(f, f.ownerId, id, UUID.randomUUID()), ShopErrorCode.PRODUCT_NOT_FOUND);
+        assertThat(islandBalance(f.islandId)).isEqualTo(1200);
+    }
+
     // ---------------------------------------------------------------- 그림 없는 개인 꾸미기 (GROMO-2877)
 
     @Test
@@ -619,6 +633,26 @@ class ShopServiceIntegrationTest {
     }
 
     // ---------------------------------------------------------------- 도구
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void balancedCatalogAndSeasonPurchase() {
+        activePublication.save(ShopCatalogActivePublication.pointTo(2L, Instant.now()));
+        jdbc.update("update seasonal_island_themes set claim_until=now()+interval '1 day' where product_id='christmas'");
+        Fixture f = island();
+        fund(f.islandId, 2000);
+        assertThat(shop.product(f.islandId, f.ownerId, "cust.neck.bow").price()).isEqualTo(90);
+        assertThat(shop.product(f.islandId, f.ownerId, "cust.head.duck-plush").price()).isEqualTo(180);
+        assertThat(shop.product(f.islandId, f.ownerId, "cust.head.bear").price()).isEqualTo(450);
+        assertThat(shop.product(f.islandId, f.ownerId, "cust.head.seal").price()).isEqualTo(900);
+        assertThat(shop.product(f.islandId, f.ownerId, "christmas").price()).isEqualTo(1800);
+        var order = buy(f, f.ownerId, "christmas", UUID.randomUUID());
+        assertThat(order.ownerType()).isEqualTo("user");
+        assertThat(islandBalance(f.islandId)).isEqualTo(200);
+        jdbc.update("update seasonal_island_themes set claim_until=now()-interval '1 day' where product_id='christmas'");
+        assertThatThrownBy(() -> shop.product(f.islandId, f.ownerId, "christmas"))
+                .isInstanceOf(DomainException.class);
+    }
 
     private ShopViews.Order buy(Fixture f, UUID userId, String productId, UUID key) {
         ShopViews.Wallets wallets = shop.wallets(f.islandId, userId);

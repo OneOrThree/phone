@@ -123,6 +123,14 @@ public class IslandWalletService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int creditQuestSettlement(UUID islandId, int amount, String idempotencyKey) {
+        return creditReward(islandId, amount, idempotencyKey, IslandWalletTransactionType.QUEST_SETTLEMENT);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int creditReward(UUID islandId, int amount, String idempotencyKey, IslandWalletTransactionType type) {
+        if (!type.isEarning()) {
+            throw new IllegalArgumentException("적립 사유가 필요합니다.");
+        }
         if (amount <= 0) {
             throw new ConstructionException(ConstructionErrorCode.OUT_OF_RANGE);
         }
@@ -130,7 +138,7 @@ public class IslandWalletService {
         IslandWallet wallet = wallets.findByIdForUpdate(islandId)
                 .orElseThrow(() -> new IllegalStateException("섬 지갑을 만들 직후에 찾지 못했습니다."));
         if (ledger.existsByIslandIdAndTypeAndIdempotencyKey(
-                islandId, IslandWalletTransactionType.QUEST_SETTLEMENT, idempotencyKey)) {
+                islandId, type, idempotencyKey)) {
             return wallet.getBalance();
         }
         if (amount > Integer.MAX_VALUE - wallet.getBalance()) {
@@ -139,7 +147,7 @@ public class IslandWalletService {
         wallet.earn(amount);
         ledger.save(IslandWalletTransaction.builder()
                 .islandId(islandId).amount(amount)
-                .type(IslandWalletTransactionType.QUEST_SETTLEMENT)
+                .type(type)
                 .idempotencyKey(idempotencyKey)
                 .build());
         return wallet.getBalance();

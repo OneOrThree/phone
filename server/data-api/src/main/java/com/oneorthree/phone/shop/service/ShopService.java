@@ -90,6 +90,8 @@ public class ShopService {
 
     public static final Set<String> CATEGORIES = Set.of("personal", "island", "sound");
     private static final Set<String> SCOPES = Set.of("personal", "shared");
+    // 개발 발행본 v1에 남아 있는 기본 섬은 판매하지 않는다. 기존 주문과 보유 기록은 유지한다.
+    private static final String LEGACY_DEFAULT_THEME = "soda-theme";
     private static final int MAX_PAGE = 100;
     private static final String REASON_FORBIDDEN = "FORBIDDEN";
     private static final String REASON_FACILITY_LOCKED = "FACILITY_LOCKED";
@@ -115,6 +117,7 @@ public class ShopService {
     private final AggregateVersionRepository aggregateVersions;
     private final PublicCommandService publicCommands;
     private final Clock clock;
+    private final com.oneorthree.phone.internal.service.CommerceAdminService commerce;
 
     // ---------------------------------------------------------------- GET wallets
 
@@ -184,8 +187,12 @@ public class ShopService {
         Set<String> undrawable = customizationCatalog.undrawablePersonal(
                 shown.stream().map(ShopCatalogPublicationEntry::getProductId).toList());
         List<ShopViews.Item> items = new ArrayList<>();
+        var policy = commerce.current().policy();
         for (ShopCatalogPublicationEntry entry : shown) {
-            if (undrawable.contains(entry.getProductId())) {
+            if ("christmas".equals(entry.getProductId()) || !policy.visible(entry.getProductId(), clock.instant())) {
+                continue;
+            }
+            if (LEGACY_DEFAULT_THEME.equals(entry.getProductId()) || undrawable.contains(entry.getProductId())) {
                 continue;
             }
             ShopProductRevision revision = revisionByProduct.get(entry.getProductId());
@@ -274,7 +281,8 @@ public class ShopService {
         CatalogAsset asset = assets.findById(productId)
                 .orElseThrow(() -> new IllegalStateException("판매 revision 에 자산 정의가 없습니다: " + productId));
         UUID ownerId = ownerOf(asset, islandId, userId);
-        if (owns(asset.getOwnerType(), ownerId, productId)) {
+        if (owns(asset.getOwnerType(), ownerId, productId)
+                || ("user".equals(asset.getOwnerType()) && commerce.paymentPending(userId, productId))) {
             throw new ShopException(ShopErrorCode.STATE_CONFLICT);
         }
         String requiredId = revision.getRequiredProductId();
@@ -412,7 +420,14 @@ public class ShopService {
 
     /** 목록에서 뺀 그림 없는 개인 꾸미기는 상세·구매도 없는 상품으로 본다(GROMO-2877) — 옛 목록을 들고 있는 앱이 사지 못하게. */
     private void requireDrawable(String productId) {
-        if (!customizationCatalog.undrawablePersonal(List.of(productId)).isEmpty()) {
+        if ("christmas".equals(productId)) {
+            if (!commerce.seasonSelling(productId, clock.instant())) {
+                throw new ShopException(ShopErrorCode.PRODUCT_NOT_FOUND);
+            }
+            return;
+        }
+        if (!commerce.current().policy().visible(productId, clock.instant()) || LEGACY_DEFAULT_THEME.equals(productId)
+                || !customizationCatalog.undrawablePersonal(List.of(productId)).isEmpty()) {
             throw new ShopException(ShopErrorCode.PRODUCT_NOT_FOUND);
         }
     }

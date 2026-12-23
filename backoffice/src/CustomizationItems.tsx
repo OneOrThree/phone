@@ -1,3 +1,4 @@
+import { editVisible, eligible, filterItems } from './itemFilters';
 import { useEffect, useState } from 'react';
 import { ApiError, request } from './api';
 import { Thumb, date, kindLabel, rarityLabel, type AuditEvent, type ItemsResponse } from './CustomizationShared';
@@ -27,6 +28,10 @@ export function CustomizationItems({ session, onDirtyChange, onUnauthorized }: {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [search, setSearch] = useState('');
+  const [slot, setSlot] = useState('');
+  const [grade, setGrade] = useState('');
+  const [status, setStatus] = useState('');
   const baseline = selected ? selected.productIds : pool?.current.productIds ?? [];
   const dirty = picked !== null && (!selected || selected.status === 'draft' || EDITABLE.includes(selected.status))
     && (!same([...picked].sort(), [...baseline].sort()) || (selected !== null && expectedRevision !== selected.expectedRevision));
@@ -106,6 +111,10 @@ export function CustomizationItems({ session, onDirtyChange, onUnauthorized }: {
     && selected.approvedBy !== session.actor && (!selected.dispatchActor || selected.dispatchActor === session.actor);
   const staticOrigin = catalog?.staticOrigin ?? null;
   const editing = picked !== null && editable;
+  const visible = filterItems(catalog?.items ?? [], picked, { search, slot, grade, status });
+  function changeVisible(include: boolean) {
+    setPicked(previous => previous && editVisible(previous, visible, include));
+  }
   return <div className="policy-workspace">
     <header className="workspace-header"><div><h1>꾸미기 아이템</h1><p>아이템 현황을 보고, 추첨에 나오는 풀을 검토·승인한 뒤 발행합니다.</p></div>
       <button className="button primary" disabled={!!busy || !pool} onClick={startDraft}>현재 풀로 변경안 작성</button></header>
@@ -117,16 +126,38 @@ export function CustomizationItems({ session, onDirtyChange, onUnauthorized }: {
       <button className="text-button" disabled={!!busy} onClick={() => void run('refresh', load)}>새로고침</button></div>
       {catalog && pool ? <><p>추첨 풀 revision {pool.current.revision} · {pool.current.productIds.length}개 · 발행 {date(pool.current.publishedAt)}</p>
         {picked !== null && <p className="callout">{selected ? `변경안 · ${STATUS[selected.status]}` : '새 변경안'} — 체크한 {picked.length}개가 풀이 됩니다.{!editable && ' (이 상태에서는 수정할 수 없습니다)'}</p>}
+        <div className="cust-filters">
+          <input type="search" aria-label="아이템 검색" placeholder="이름 또는 상품 ID" value={search} onChange={e => setSearch(e.target.value)} />
+          <select aria-label="부위" value={slot} onChange={e => setSlot(e.target.value)}>
+            <option value="">모든 부위</option><option value="head">머리</option><option value="neck">목</option>
+          </select>
+          <select aria-label="희귀도" value={grade} onChange={e => setGrade(e.target.value)}>
+            <option value="">모든 희귀도</option><option value="common">일반</option><option value="uncommon">고급</option>
+            <option value="rare">희귀</option><option value="legendary">전설</option>
+          </select>
+          <select aria-label="상태" value={status} onChange={e => setStatus(e.target.value)}>
+            <option value="">모든 상태</option><option value="in">현재 풀 포함</option><option value="out">현재 풀 제외</option>
+            <option value="hidden">종료·비표시</option>{picked && <option value="changed">변경분만</option>}
+          </select>
+          <button className="button secondary" onClick={() => { setSearch(''); setSlot(''); setGrade(''); setStatus(''); }}>필터 초기화</button>
+        </div>
+        <p role="status">전체 {catalog.items.length}개 중 {visible.length}개 표시
+          {picked && pool && <> · 현재 풀 대비 추가 {picked.filter(id => !pool.current.productIds.includes(id)).length}개
+            · 제외 {pool.current.productIds.filter(id => !picked.includes(id)).length}개</>}</p>
+        {editing && <div className="action-buttons">
+          <button className="button secondary" disabled={!!busy || !visible.some(eligible)} onClick={() => changeVisible(true)}>검색 결과 중 지급 가능 항목 포함</button>
+          <button className="button secondary" disabled={!!busy || !visible.length} onClick={() => changeVisible(false)}>검색 결과 제외</button>
+        </div>}
         <div className="cust-table-wrap"><table className="cust-table"><thead><tr>
           {picked !== null && <th scope="col">풀</th>}<th scope="col">아이템</th><th scope="col">부위</th><th scope="col">희귀도</th><th scope="col">추첨 포함</th><th scope="col">보유자</th></tr></thead>
-          <tbody>{catalog.items.map(item => {
-            const eligible = ['head', 'neck'].includes(item.category ?? '') && item.rarity !== null;
+          <tbody>{visible.map(item => {
+
             return <tr key={item.productId} className={item.retiredAt ? 'cust-retired' : undefined}>
               {picked !== null && <td><input type="checkbox" aria-label={`${item.title} 추첨 풀 포함`} checked={picked.includes(item.productId)}
-                disabled={!!busy || !editing || !eligible} onChange={() => toggle(item.productId)} /></td>}
+                disabled={!!busy || !editing || (!eligible(item) && !picked.includes(item.productId))} onChange={() => toggle(item.productId)} /></td>}
               <td><div className="cust-name"><Thumb item={item} staticOrigin={staticOrigin} /><span><strong>{item.title}</strong><small>{item.productId}{item.retiredAt ? ' · 판매 종료' : ''}{!item.displayable ? ' · 앱에 안 보임' : ''}</small></span></div></td>
               <td>{kindLabel(item.category ?? item.kind)}</td><td>{rarityLabel(item.rarity)}</td>
-              <td>{item.inPool ? '포함' : '제외'}</td><td>{item.ownerCount.toLocaleString('ko-KR')}명</td></tr>;
+              <td>{item.inPool ? '포함' : '제외'}{picked && picked.includes(item.productId) !== item.inPool && <strong>{item.inPool ? ' → 제외' : ' → 추가'}</strong>}</td><td>{item.ownerCount.toLocaleString('ko-KR')}명</td></tr>;
           })}</tbody></table></div></> : <p>아이템을 불러오는 중입니다.</p>}</section>
     <div className="policy-grid"><section className="policy-card"><h2>풀 변경안</h2>
       {drafts.length ? <ul className="item-list">{drafts.map(item => <li key={item.id}><button className={`item-row ${selected?.id === item.id ? 'selected' : ''}`}

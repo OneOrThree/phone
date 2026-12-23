@@ -102,6 +102,7 @@ public class AppearanceService implements IslandAppearancePort {
     private final AggregateVersionRepository aggregateVersions;
     private final AppearanceEvents events;
     private final Clock clock;
+    private final com.oneorthree.phone.internal.service.CommerceAdminService commerce;
 
     // ---------------------------------------------------------------- GET /me/inventory
 
@@ -142,9 +143,12 @@ public class AppearanceService implements IslandAppearancePort {
                 default -> { }   // 개인 슬롯이 아닌 종류는 개인 인벤토리에 노출하지 않는다
             }
         }
+        var policy = commerce.current().policy();
         List<PersonalInventoryView.SeasonalIslandThemeView> seasonal = seasonalIslandThemes
                 .findClaimableAt(clock.instant()).stream()
-                .map(s -> new PersonalInventoryView.SeasonalIslandThemeView(s.getProductId(), s.getClaimUntil()))
+                .filter(s -> policy.visible(s.getProductId(), clock.instant()))
+                .map(s -> new PersonalInventoryView.SeasonalIslandThemeView(
+                        s.getProductId(), s.getClaimUntil(), s.isPaid()))
                 .toList();
         return new PersonalInventoryView(clothes, decor, head, neck, shoes, List.of(PersonalAppearance.HULL_RAFT),
                 islandThemes, seasonal, inventoryVersion(AGGREGATE_USER_INVENTORY, userId),
@@ -186,7 +190,7 @@ public class AppearanceService implements IslandAppearancePort {
         if (!ownedProducts.existsByUserIdAndProductId(userId, themeId)) {
             Instant now = clock.instant();
             boolean claimable = asset.isPersonalIslandTheme() && seasonalIslandThemes.findById(themeId)
-                    .filter(season -> season.claimableAt(now)).isPresent();
+                    .filter(season -> !season.isPaid() && season.claimableAt(now)).isPresent();
             if (!claimable) {
                 throw new AppearanceException(AppearanceErrorCode.THEME_NOT_CLAIMABLE);
             }
@@ -314,6 +318,26 @@ public class AppearanceService implements IslandAppearancePort {
                 .orElseThrow(() -> new IllegalStateException("섬 외양을 만들 직후에 찾지 못했습니다."));
         if (appearance.addBuilding(buildingId, clock.instant())) {
             events.islandChanged(islandId, actorId, appearance);
+        }
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void revokeProduct(UUID user, String item, List<UUID> islands) {
+        personalAppearances.findByIdForUpdate(user).ifPresent(a -> {
+            if (a.apply(item.equals(a.getClothes()) ? null : a.getClothes(),
+                    item.equals(a.getDecor()) ? null : a.getDecor(),
+                    item.equals(a.getHead()) ? null : a.getHead(),
+                    item.equals(a.getNeck()) ? null : a.getNeck(),
+                    item.equals(a.getShoes()) ? null : a.getShoes(), a.getHull(), a.getPosition(), clock.instant())) {
+                events.memberChanged(user, displayIslands(user), a);
+            }
+        });
+        for (UUID island : islands) {
+            islandAppearances.findByIdForUpdate(island).ifPresent(a -> {
+                if (item.equals(a.getIslandThemeId()) && a.revertThemeAppliedBy(user, clock.instant())) {
+                    events.islandChanged(island, user, a);
+                }
+            });
         }
     }
 

@@ -10,6 +10,9 @@ import { resolve, extname, sep } from "node:path";
 import { Failure, requireValue } from "./store.mjs";
 import { createReleaseStatus } from "./release-status.mjs";
 import { FocusPolicyStore, focusDigest, normalizeFocusPolicy } from "./focus-policy.mjs";
+import { adAlerts } from "./ad-alerts.mjs";
+import { createAdReport } from './admob-report.mjs';
+import { CommerceStore } from './commerce.mjs';
 import { RewardPoolStore, poolDigest, normalizePool } from "./reward-pool.mjs";
 import { CustomizationGrantStore, normalizeGrantInput } from "./customization-grant.mjs";
 import { resolveStaticOrigin } from "./static-origin.mjs";
@@ -72,6 +75,19 @@ export function createApp({
   const sessions = new Map(),
     attempts = new Map();
   const policies = new FocusPolicyStore(store);
+  const commerce = new CommerceStore(store);
+  const adReport = createAdReport();
+  const alerts = adAlerts({
+    db: store.db, clock,
+    webhook: mode === "connected" && environment === "prod"
+      ? process.env.DISCORD_AD_WEBHOOK_URL : undefined,
+    read: (actor, since, cursor) => upstream.request(upstream.dataUrl,
+      "/internal/admin/customization/commerce/ad-events?" + new URLSearchParams({ since, cursor }),
+      actor, operators[actor].dataToken, undefined, "GET"),
+    readPayments: (actor, since, cursor) => upstream.request(upstream.dataUrl,
+      "/internal/admin/customization/commerce/payment-events?" + new URLSearchParams({ since, cursor }),
+      actor, operators[actor].dataToken, undefined, "GET"),
+  });
   const pools = new RewardPoolStore(store);
   const grants = new CustomizationGrantStore(store);
   const policyActions = new Set();
@@ -189,7 +205,7 @@ export function createApp({
     }
     return key;
   }
-  return createServer(async (req, res) => {
+  const server = createServer(async (req, res) => {
     const headers = {
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
@@ -408,6 +424,22 @@ export function createApp({
           send(200, item);
           return;
         }
+      }
+      if (path === "/api/commerce/ad-alerts" && ["POST", "GET"].includes(req.method)) {
+        send(200, req.method === "GET" ? alerts.view() : alerts.configure(await bodyOf(req), auth.actor));
+        return;
+      }
+      if (path === "/api/commerce/report" && req.method === "POST") {
+        requireValue(mode === "connected", "로컬에서는 AdMob 보고서를 요청하지 않습니다.", 403);
+        await bodyOf(req);
+        send(200, await adReport());
+        return;
+      }
+      if (path === "/api/commerce" || path.startsWith("/api/commerce/")) {
+        const input = req.method === "POST" ? await bodyOf(req) : {};
+        send(200, await commerce.handle({url, method:req.method, input, actor:auth.actor, operator,
+          upstream, local:mode === "local", lock:withPolicyAction}));
+        return;
       }
       if (path === "/api/customization/items" && req.method === "GET") {
         send(200, { ...await upstream.customizationItems(auth.actor, operator), staticOrigin });
@@ -656,4 +688,12 @@ export function createApp({
       });
     }
   });
+  if (alerts.view().ready) {
+    server.once("listening", () => {
+      const timer = setInterval(alerts.tick, 1000);
+      timer.unref();
+      server.once("close", () => clearInterval(timer));
+    });
+  }
+  return server;
 }

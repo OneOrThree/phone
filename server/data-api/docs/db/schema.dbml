@@ -944,9 +944,10 @@ Table island_appearances [note: '섬 공동 외양 (GROMO-1783, V64) — 섬당 
   applied_by      uuid        [note: 'V18: 개인 보유 섬 테마를 켠 사람 — FK → users.id ON DELETE RESTRICT. default·섬 공동 테마면 NULL(CHECK island_appearances_applied_by_check: applied_by IS NULL OR island_theme_id <> default). 이 사람이 섬을 떠나면(나가기·강퇴·계정 탈퇴) 그 섬만 default 로 되돌리고 version +1']
 }
 
-Table seasonal_island_themes [note: 'V18: 시즌 동안 무료로 받을 수 있는 개인 섬 테마. 행이 있고 claim_until 전이면 받기가 열린다 — 시즌 종료 시각의 정본(환경변수 없음). 시즌이 끝나도 받은 보유 행은 남는다'] {
+Table seasonal_island_themes [note: 'V21: 유료 또는 무료 개인 섬 테마. 행이 있고 claim_until 전이면 받기가 열린다 — 시즌 종료 시각의 정본(환경변수 없음). 시즌이 끝나도 받은 보유 행은 남는다'] {
   product_id  varchar(80) [pk, note: 'FK → catalog_assets.product_id ON DELETE RESTRICT — 개인 보유 island_theme']
-  claim_until timestamptz [not null, note: '이 시각부터 받기가 닫힌다. V18 christmas = 2027-01-06 00:00 KST']
+  paid boolean [not null, default: false, note: '유료이면 무료 받기 불가']
+  claim_until timestamptz [not null, note: '이 시각부터 받기가 닫힌다. V20 christmas = 2027-01-21 00:00 KST']
 }
 
 Table shop_product_revisions [note: '상점 판매 revision (GROMO-1781, V74, island-shop LLD §3) — (product_id, revision) 유일, 발행 후 불변. 제목·kind·owner_type 은 catalog_assets 정본이라 중복하지 않는다. V74 는 행을 심지 않는다 — 가격은 S03·S04 확정 뒤(2026-09-19 결정)'] {
@@ -1531,4 +1532,84 @@ Table safety_reports {
     (reporter_id, received_at) [name: 'ix_safety_reports_reporter_time']
   }
   Note: '종결 30일 뒤 파기. 법적 보존 예외는 사유 기록 후 운영자가 별도 검토. 개인정보 로그 출력 금지.'
+}
+
+Table daily_rewards {
+  user_id uuid [not null, ref: > users.id]
+  reward_day date [not null]
+  source varchar(16) [not null]
+  request_id uuid [not null, note: '광고 거래 ID는 전체 유일']
+  amount integer [not null]
+  credited_island uuid [note: '비어 있으면 다음 출석까지 보관']
+  indexes {
+    (user_id, reward_day, source) [pk]
+    (user_id, source, request_id) [unique]
+  }
+}
+
+Table reward_attempts {
+  ad_platform text
+  ad_currency text
+  ad_micros bigint
+  ad_event_at timestamptz
+  id uuid [pk]
+  user_id uuid [not null, ref: > users.id]
+  reward_day date [not null]
+  amount int [not null]
+  bonus boolean [not null]
+  revision int [not null]
+  expires_at timestamptz [not null]
+  status text [not null]
+}
+
+Table web_orders {
+  reserved_until timestamptz
+  compensation_required boolean [not null, default: false]
+  refunded_at timestamptz
+  id uuid [pk]
+  user_id uuid [not null, ref: > users.id]
+  product_id varchar(80) [not null, ref: > catalog_assets.product_id]
+  amount integer [not null]
+  created_at timestamptz [not null, default: `now()`]
+  payment_key varchar(200) [unique]
+  paid_at timestamptz
+  indexes {
+    (user_id, product_id) [unique]
+  }
+}
+
+Table attendance_views {
+  user_id uuid [pk, ref: > users.id]
+  viewed_day date [not null]
+}
+
+Table store_offers {
+  id uuid [pk]
+  user_id uuid [not null, ref: > users.id]
+  product_id varchar(80) [not null, ref: > catalog_assets.product_id]
+  amount int [not null]
+  indexes {
+    (user_id,product_id,amount) [unique]
+  }
+}
+
+Table store_purchases {
+  id uuid [pk]
+  offer_id uuid [not null, ref: > store_offers.id]
+  platform text [not null]
+  receipt_hash char(64) [not null]
+  sandbox boolean [not null]
+  paid_at timestamptz [not null]
+  indexes {
+    (platform,receipt_hash) [unique]
+  }
+}
+
+Table store_refunds {
+  platform text [not null]
+  receipt_hash char(64) [not null]
+  refunded_at timestamptz [not null]
+  indexes {
+    (platform,receipt_hash) [pk]
+  }
 }

@@ -73,7 +73,7 @@ class PersonalIslandThemeIntegrationTest {
     // ---------------------------------------------------------------- 마이그레이션
 
     @Test
-    @DisplayName("V18 은 christmas 를 개인 보유 섬 테마로 등록하고 2027-01-06 00:00 KST 까지 받게 한다 — 상점 발행본에는 없다")
+    @DisplayName("크리스마스 테마는 2027-01-20 KST까지 개인이 물고기 1,800마리로 구매한다")
     void migrationRegistersChristmas() {
         Map<String, Object> asset = jdbc.queryForMap(
                 "SELECT kind, owner_type, target_building FROM catalog_assets WHERE product_id = 'christmas'");
@@ -81,9 +81,15 @@ class PersonalIslandThemeIntegrationTest {
                 .containsEntry("target_building", null);
         Timestamp until = jdbc.queryForObject(
                 "SELECT claim_until FROM seasonal_island_themes WHERE product_id = 'christmas'", Timestamp.class);
-        assertThat(until.toInstant()).isEqualTo(Instant.parse("2027-01-05T15:00:00Z"));
-        assertThat(count("SELECT COUNT(*) FROM shop_catalog_publication_entries WHERE product_id = 'christmas'"))
-                .isZero();
+        assertThat(until.toInstant()).isEqualTo(Instant.parse("2027-01-20T15:00:00Z"));
+        assertThat(jdbc.queryForObject(
+                "SELECT paid FROM seasonal_island_themes WHERE product_id = 'christmas'", Boolean.class)).isTrue();
+        assertThat(jdbc.queryForObject("""
+                SELECT r.price FROM shop_catalog_active_publication a
+                JOIN shop_catalog_publication_entries e USING (publication_version)
+                JOIN shop_product_revisions r ON r.product_id = e.product_id AND r.revision = e.product_revision
+                WHERE e.product_id = 'christmas'
+                """, Integer.class)).isEqualTo(1800);
     }
 
     // ---------------------------------------------------------------- 받기
@@ -134,6 +140,8 @@ class PersonalIslandThemeIntegrationTest {
                 AppearanceErrorCode.PRODUCT_NOT_FOUND);
         assertCode(() -> appearance.claimIslandTheme(user, clothes, UUID.randomUUID()),
                 AppearanceErrorCode.PRODUCT_NOT_FOUND);
+        assertCode(() -> appearance.claimIslandTheme(user, "christmas", UUID.randomUUID()),
+                AppearanceErrorCode.THEME_NOT_CLAIMABLE);
         assertCode(() -> appearance.claimIslandTheme(user, expired, UUID.randomUUID()),
                 AppearanceErrorCode.THEME_NOT_CLAIMABLE);
         assertCode(() -> appearance.claimIslandTheme(user, unseasoned, UUID.randomUUID()),

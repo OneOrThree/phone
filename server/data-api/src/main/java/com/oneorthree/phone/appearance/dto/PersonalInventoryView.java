@@ -9,7 +9,7 @@ import java.util.List;
  * 개인 인벤토리 변경이 발행하는 USER_INVENTORY 축의 마지막 버전이다.
  *
  * @param islandThemes         개인 보유 섬 테마 ID(V18) — 속한 어느 섬에서나 켤 수 있다
- * @param seasonalIslandThemes 지금 무료로 받을 수 있는 섬 테마 — 보유 여부와 무관하게 시즌 중이면 싣는다. 비면 받기 길이 없다
+ * @param seasonalIslandThemes 현재 판매 또는 배포 중인 섬 테마 — 보유 여부와 무관하게 시즌 중이면 싣는다. 비면 받기 길이 없다
  */
 public record PersonalInventoryView(
         List<String> clothes,
@@ -24,6 +24,6 @@ public record PersonalInventoryView(
         PersonalAppearanceView equipped) {
 
     /** 시즌 섬 테마 1건 — {@code claimUntil} 전까지 받을 수 있다. */
-    public record SeasonalIslandThemeView(String themeId, Instant claimUntil) {
+    public record SeasonalIslandThemeView(String themeId, Instant claimUntil, boolean paid) {
     }
 }

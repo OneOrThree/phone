@@ -111,6 +111,9 @@ class AccountWithdrawalServiceTest {
     @Mock
     private com.oneorthree.phone.letter.service.LetterErasureService letters;
 
+    @Mock
+    private org.springframework.jdbc.core.JdbcTemplate rewardJdbc;
+
     @InjectMocks
     private AccountWithdrawalService accountWithdrawalService;
 
@@ -124,6 +127,8 @@ class AccountWithdrawalServiceTest {
     void closesMembershipAndSessionBeforeErasingPersonalData() {
         User user = givenLoadedForUpdate();
         accountWithdrawalService.withdraw(USER_ID);
+        verify(rewardJdbc).update("delete from reward_attempts where user_id = ?", USER_ID);
+        verify(rewardJdbc).update("delete from web_orders where user_id = ? and payment_key is null", USER_ID);
         InOrder order = inOrder(userQueryService, groupMemberService, authSessionService,
                 focusSessions, dailyFocusStats, focusSessionIntervalRepository, focusSessionDetailRepository,
                 appearanceService, magazineReceiptRepository, seaRemarkService, islandQuestService,
