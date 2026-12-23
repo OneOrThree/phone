@@ -1,0 +1,26 @@
+{
+  "identifier": "CattusLocalStore",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "7900",
+      "familyShareable": false,
+      "internalID": "1000000001",
+      "localizations": [
+        {"description":"겨울 섬 테마","displayName":"크리스마스 섬","locale":"ko_KR"},
+        {"description":"Winter island theme","displayName":"Christmas Island","locale":"en_US"}
+      ],
+      "productID": "cattus.christmas",
+      "referenceName": "Christmas Island",
+      "type": "NonConsumable"
+    }
+  ],
+  "settings": {
+    "_failTransactionsEnabled":false,
+    "_locale":"ko_KR",
+    "_storefront":"KOR",
+    "_storeKitErrors":[]
+  },
+  "subscriptionGroups":[],
+  "version":{"major":3,"minor":0}
+}

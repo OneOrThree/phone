@@ -214,3 +214,46 @@ test('복구된 집중 세션이 있으면 loaded 전후 어느 렌더에서도 
   assert.equal(seen, false);
   assert.equal(screen.queryByTestId('developer-letter'), null);
 });
+
+test('운영진의 편지를 닫은 뒤에만 선택 업데이트를 보여 주고 나중에는 앱 이용을 허용한다', async () => {
+  const store = jest
+    .spyOn(require('@/screens/letter/storeUpdate'), 'availableUpdate')
+    .mockResolvedValue({ key: 'ios:2.3.10', url: STORE_URLS.ios });
+  const attendance = jest
+    .spyOn(require('@/screens/attendance/useAttendance'), 'useAttendance')
+    .mockReturnValue({ checked: true });
+  try {
+    await saveSession({ accessToken: 'AT', refreshToken: 'RT', userId: 'u1' });
+    await AsyncStorage.setItem(letterSeenKey('u1'), '1');
+    const at = '2026-10-30T00:00:00Z';
+    list.mockResolvedValue({
+      items: [
+        {
+          publicationId: 'news',
+          title: '새 편지',
+          body: '소식',
+          startsAt: at,
+          publishedAt: at,
+          endsAt: null,
+        },
+      ],
+    });
+    get.mockResolvedValue({ ...requirement, minVersion: null });
+    const screen = await render(<App />);
+    await waitFor(() => assert.ok(captured));
+    await act(async () => captured.reset('sea'));
+    await waitFor(() => assert.ok(screen.queryByTestId('developer-letter-envelope')));
+    expect(store).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId('developer-letter-envelope'));
+    await waitFor(() => assert.ok(screen.queryByTestId('developer-letter-confirm')));
+    await fireEvent.press(screen.getByTestId('developer-letter-confirm'));
+    await waitFor(() => assert.ok(screen.queryByText('업데이트하기')));
+    expect(captured.letterOpen).toBe(true);
+    await fireEvent.press(screen.getByText('나중에'));
+    await waitFor(() => expect(captured.letterOpen).toBe(false));
+    expect(screen.queryByText('업데이트하기')).toBeNull();
+  } finally {
+    store.mockRestore();
+    attendance.mockRestore();
+  }
+});

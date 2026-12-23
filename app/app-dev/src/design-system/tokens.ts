@@ -219,6 +219,10 @@ export const semanticTokens = {
 } as const;
 
 export const componentTokens = {
+  attendance: {
+    maxWidth: 390,
+    shadow: `0px ${space[1]}px 0px ${semanticTokens.color.primary}`,
+  },
   constructionPlan: {
     background: semanticTokens.color.blueprintSurface,
     border: semanticTokens.color.blueprintLine,

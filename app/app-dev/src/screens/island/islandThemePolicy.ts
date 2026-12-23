@@ -3,6 +3,8 @@ import { ISLAND_THEME_PACKS, getIslandThemePack, type IslandThemePack } from '@/
 // 섬 테마 화면 판정(방문 상인·회관 「섬 꾸미기」). 테마 이름을 모르고 서버 값 + 등록표(팩)로만 정한다.
 
 export type VisitingMerchantPick = {
+  claimUntil: number;
+  paid: boolean;
   /** merchant 가 있는 팩. */
   pack: IslandThemePack & { merchant: NonNullable<IslandThemePack['merchant']> };
   /** owned = 이 섬이 이미 그 테마, sell = 아니다(산 사람이어도 이 섬이 그 테마가 아니면 sell). */
@@ -19,7 +21,7 @@ export function visitingMerchantFor({
   currentThemeId,
   now,
 }: {
-  seasonal: readonly { themeId: string; claimUntil: string }[];
+  seasonal: readonly { themeId: string; claimUntil: string; paid?: boolean }[];
   resident: boolean;
   currentThemeId: string | null | undefined;
   now: number;
@@ -31,11 +33,18 @@ export function visitingMerchantFor({
     const pack = getIslandThemePack(item.themeId);
     if (!pack?.merchant) continue;
     return {
+      claimUntil: until,
+      paid: item.paid === true,
       pack: pack as VisitingMerchantPick['pack'],
       mode: currentThemeId === pack.id ? 'owned' : 'sell',
     };
   }
   return null;
+}
+
+// 옛 소다 섬 보유·주문 기록은 남기고 화면에서 기본 테마로 통합한다.
+export function canonicalIslandTheme(id: string | null | undefined) {
+  return !id || id === 'soda-theme' ? 'default' : id;
 }
 
 export type DecorOption = {
@@ -55,7 +64,7 @@ export function decorOptions(
   islandOwned: readonly string[],
   currentThemeId: string | null | undefined,
 ): DecorOption[] {
-  const current = currentThemeId || 'default';
+  const current = canonicalIslandTheme(currentThemeId);
   const owned = new Set([...mine, ...islandOwned]);
   const themes = ISLAND_THEME_PACKS.filter((pack) => owned.has(pack.id));
   return [

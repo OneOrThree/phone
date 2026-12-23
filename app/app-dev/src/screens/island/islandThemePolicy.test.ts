@@ -13,7 +13,7 @@ import { initialState } from '@/services/model/fixtures';
 // 테마 이름을 하드코딩하지 않는다 — 등록표에서 상인이 있는 첫 팩을 쓴다.
 const pack = ISLAND_THEME_PACKS.find((p) => p.merchant)!;
 const NOW = Date.parse('2026-12-10T12:00:00+09:00');
-const season = [{ themeId: pack.id, claimUntil: '2027-01-06T00:00:00+09:00' }];
+const season = [{ themeId: pack.id, claimUntil: '2027-01-21T00:00:00+09:00' }];
 
 describe('visitingMerchantFor', () => {
   it('시즌 중 주민 홈이면 나오고, 이 섬이 아직 그 테마가 아니면 sell', () => {
@@ -33,13 +33,21 @@ describe('visitingMerchantFor', () => {
     ).toBeNull();
   });
 
+  it('1월 20일 마지막 밀리초까지 루돌프가 나타나고 다음 자정에 사라진다', () => {
+    const at = (now: number) =>
+      visitingMerchantFor({ seasonal: season, resident: true, currentThemeId: 'default', now });
+    const end = Date.parse('2027-01-21T00:00:00+09:00');
+    expect(at(end - 1)?.pack.id).toBe(pack.id);
+    expect(at(end)).toBeNull();
+  });
+
   it('시즌 밖(claimUntil 지남·목록 없음)이면 나오지 않는다', () => {
     expect(
       visitingMerchantFor({
         seasonal: season,
         resident: true,
         currentThemeId: 'default',
-        now: Date.parse('2027-01-06T00:00:01+09:00'),
+        now: Date.parse('2027-01-21T00:00:01+09:00'),
       }),
     ).toBeNull();
     expect(
@@ -50,7 +58,7 @@ describe('visitingMerchantFor', () => {
   it('등록표에 없는 테마는 건너뛴다', () => {
     expect(
       visitingMerchantFor({
-        seasonal: [{ themeId: 'unknown-theme', claimUntil: '2027-01-06T00:00:00+09:00' }],
+        seasonal: [{ themeId: 'unknown-theme', claimUntil: '2027-01-21T00:00:00+09:00' }],
         resident: true,
         currentThemeId: 'default',
         now: NOW,
@@ -67,6 +75,11 @@ describe('visitingMerchantFor', () => {
 });
 
 describe('decorOptions', () => {
+  it('이전 소다 섬이 적용된 경우에도 기본 테마 한 개만 표시한다', () => {
+    expect(decorOptions([], ['soda-theme'], 'soda-theme')).toEqual([
+      { id: 'default', applied: true, pack: null },
+    ]);
+  });
   it('안 가진 테마는 남이 켜 두었어도 목록에 없다 — 기본 섬만, 적용 중 표시도 없다', () => {
     const options = decorOptions([], [], pack.id);
     expect(options.map((o) => [o.id, o.applied])).toEqual([['default', false]]);

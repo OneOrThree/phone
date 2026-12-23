@@ -1,3 +1,4 @@
+import { AttendanceButton } from '@/screens/attendance/AttendanceBoard';
 import { useMemberLooks, memberLooks } from '@/services/memberLooks';
 import { IslandOcean, islandTerrain } from './IslandOcean';
 import { NATIVE, useMapGesture, viewportShift } from './mapGesture';
@@ -829,8 +830,11 @@ export function WorldMap({
   }
   const themePlan = themeView.plan;
   const [failedThemeId, setFailedThemeId] = useState<string | null>(null);
-  const packFor = (id: string) =>
-    tileTerrain && id !== failedThemeId ? getIslandThemePack(id) : null;
+  const packFor = (id: string) => {
+    if (fishing || id === failedThemeId) return null;
+    const pack = getIslandThemePack(id);
+    return tileTerrain || pack?.home.webGround ? pack : null;
+  };
   // 지형 아틀라스는 groundPack, 건물·소품·연출은 themePack.
   const groundPack = packFor(themeView.ground);
   const themePack = packFor(themeView.objects);
@@ -1266,7 +1270,7 @@ export function WorldMap({
               source={
                 fishing
                   ? require('@/assets/reference-v2/fishing-island.png')
-                  : islandTerrain[dayNight]
+                  : (groundPack?.home.webGround?.[dayNight] ?? islandTerrain[dayNight])
               }
               style={{ width: '100%', height: '100%' }}
               resizeMode="stretch"
@@ -3239,6 +3243,7 @@ function FinalIslandScene({
               </Txt>
             </Pressable>
           )}
+          {!visiting && <AttendanceButton />}
           {showQuestIndicator && (
             <HomeQuestIndicator
               quests={i.quests}

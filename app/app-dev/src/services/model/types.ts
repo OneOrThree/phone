@@ -317,7 +317,7 @@ export type State = {
   /** 내가 개인 보유한 섬 테마 ID(GET /me/inventory). 아직 못 읽었거나 옛 서버면 없다. 계정과 함께 버린다. */
   islandThemes?: string[];
   /** 지금 받을 수 있는 시즌 섬 테마(GET /me/inventory) — 있는 동안만 방문 상인이 주민 홈에 나온다. */
-  seasonalIslandThemes?: { themeId: string; claimUntil: string }[];
+  seasonalIslandThemes?: { themeId: string; claimUntil: string; paid?: boolean }[];
   equipped: {
     clothes: string;
     decor: string;

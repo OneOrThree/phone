@@ -33,6 +33,7 @@ import {
   labelBox,
   seatProblem,
 } from '@/screens/focus/FishingIsland';
+import { DailyRewards } from '@/screens/shop/DailyRewards';
 import { FocusResultSummary } from '@/screens/focus/FocusResultSummary';
 import { GoldenFishCutscene } from '@/screens/focus/GoldenFishCutscene';
 import { RestGroup } from '@/screens/focus/RestGroup';
@@ -1431,6 +1432,7 @@ export function FocusFlow({ e: environment }: any) {
         </View>
       }
     >
+      {serverQuests && result && <DailyRewards refresh={() => e.retryHome?.()} />}
       <FocusResultSummary
         subject={result?.subject ?? t('focusFlow.result.defaultSubject')}
         seconds={result?.seconds ?? 0}

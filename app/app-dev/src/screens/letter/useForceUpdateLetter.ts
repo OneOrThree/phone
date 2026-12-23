@@ -10,7 +10,13 @@ export type ForceUpdate = { title: string; body: string; publishedAt: string | n
  * 강제 업데이트(GROMO-2617) — 마운트 직후 1회와 백그라운드에서 돌아올 때 1회 최소 버전을 조회한다. 부트를 막지 않는다.
  * 조회 실패·이상한 응답은 상태를 바꾸지 않는다(처음이면 통과, 이미 막혔으면 그대로). 늦게 온 응답은 순번으로 버린다.
  */
-export function useForceUpdateLetter({ enabled }: { enabled: boolean }): ForceUpdate | null {
+export function useForceUpdateLetter({
+  enabled,
+  onChecked,
+}: {
+  enabled: boolean;
+  onChecked?: (checked: boolean) => void;
+}): ForceUpdate | null {
   const [requirement, setRequirement] = useState<ForceUpdate | null>(null);
   const seq = useRef(0);
   useEffect(() => {
@@ -18,6 +24,7 @@ export function useForceUpdateLetter({ enabled }: { enabled: boolean }): ForceUp
     const platform = Platform.OS;
     const check = () => {
       const mine = ++seq.current;
+      onChecked?.(false);
       Promise.resolve()
         .then(() => getAppRequirements(platform))
         .then((res) => {
@@ -36,7 +43,10 @@ export function useForceUpdateLetter({ enabled }: { enabled: boolean }): ForceUp
             publishedAt: typeof res.publishedAt === 'string' ? res.publishedAt : null,
           });
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          if (mine === seq.current) onChecked?.(true);
+        });
     };
     check();
     let wasBackground = false;
@@ -51,6 +61,6 @@ export function useForceUpdateLetter({ enabled }: { enabled: boolean }): ForceUp
       seq.current++;
       subscription.remove();
     };
-  }, [enabled]);
+  }, [enabled, onChecked]);
   return enabled ? requirement : null;
 }

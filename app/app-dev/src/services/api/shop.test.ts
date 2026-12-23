@@ -165,7 +165,7 @@ test('POST /me/island-themes/{id}/claim — 본문 없이 멱등 키만 싣고 �
     decor: [],
     hulls: ['raft'],
     islandThemes: ['christmas'],
-    seasonalIslandThemes: [{ themeId: 'christmas', claimUntil: '2027-01-06T00:00:00+09:00' }],
+    seasonalIslandThemes: [{ themeId: 'christmas', claimUntil: '2027-01-21T00:00:00+09:00' }],
     inventoryVersion: 4,
     equipped: { clothes: null, decor: null, hull: 'raft', position: 'front', version: 1 },
   };

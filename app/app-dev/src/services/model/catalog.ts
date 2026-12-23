@@ -86,25 +86,13 @@ export const trackNames: Record<string, string> = {
 
 export const products: Product[] = [
   {
-    id: 'soda-theme',
-    get title() {
-      return t('ui.remaining.copy2');
-    },
-    kind: 'island',
-    price: 1000,
-    currency: 'fish',
-    get description() {
-      return t('ui.remaining.copy3');
-    },
-  },
-  {
     id: 'strawberry-roof',
     get title() {
       return t('ui.remaining.copy4');
     },
     building: 'hall',
     kind: 'building',
-    price: 300,
+    price: 450,
     currency: 'fish',
     get description() {
       return t('ui.remaining.copy5');
@@ -134,7 +122,7 @@ for (const building of ['board', 'tower', 'mail', 'shop'] as Building[])
     },
     building,
     kind: 'building',
-    price: 300,
+    price: 450,
     currency: 'fish',
     get description() {
       return buildingNames[building] + t('ui.remaining.copy9');
