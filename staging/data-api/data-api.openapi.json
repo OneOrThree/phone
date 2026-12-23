@@ -630,6 +630,47 @@
         }
       }
     },
+    "/internal/admin/customization/commerce/publications/{id}": {
+      "put": {
+        "tags": [
+          "internal-customization-reward-pool-admin-controller"
+        ],
+        "operationId": "publishCommerce",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Change"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/internal/admin/content/notices/{publicationId}": {
       "put": {
         "tags": [
@@ -705,6 +746,152 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ConstructionPolicyApplied"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/web-orders": {
+      "post": {
+        "tags": [
+          "internal-rewards-controller"
+        ],
+        "operationId": "prepare",
+        "parameters": [
+          {
+            "name": "X-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Offer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Order"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/web-orders/operations": {
+      "post": {
+        "tags": [
+          "internal-rewards-controller"
+        ],
+        "operationId": "operations",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Operation"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/web-orders/operations/finish": {
+      "post": {
+        "tags": [
+          "internal-rewards-controller"
+        ],
+        "operationId": "finish",
+        "parameters": [
+          {
+            "name": "X-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Result"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/web-orders/complete": {
+      "post": {
+        "tags": [
+          "internal-rewards-controller"
+        ],
+        "operationId": "complete",
+        "parameters": [
+          {
+            "name": "X-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Receipt"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
                 }
               }
             }
@@ -1983,7 +2170,7 @@
         "tags": [
           "internal-focus-session-controller"
         ],
-        "operationId": "finish",
+        "operationId": "finish_1",
         "parameters": [
           {
             "name": "userId",
@@ -2231,6 +2418,435 @@
         "responses": {
           "204": {
             "description": "No Content"
+          }
+        }
+      }
+    },
+    "/internal/store/refund": {
+      "post": {
+        "tags": [
+          "internal-rewards-controller"
+        ],
+        "operationId": "storeRefund",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Refund"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/store/offer": {
+      "post": {
+        "tags": [
+          "internal-rewards-controller"
+        ],
+        "operationId": "storeOffer",
+        "parameters": [
+          {
+            "name": "X-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Selection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreOffer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/store/grant": {
+      "post": {
+        "tags": [
+          "internal-rewards-controller"
+        ],
+        "operationId": "storeGrant",
+        "parameters": [
+          {
+            "name": "X-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreReceipt"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/rewards/viewed": {
+      "post": {
+        "tags": [
+          "internal-rewards-controller"
+        ],
+        "operationId": "viewed",
+        "parameters": [
+          {
+            "name": "X-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string",
+                "format": "date"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/rewards/verify": {
+      "post": {
+        "tags": [
+          "internal-rewards-controller"
+        ],
+        "operationId": "verify",
+        "parameters": [
+          {
+            "name": "X-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attempt"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/rewards/attendance": {
+      "post": {
+        "tags": [
+          "internal-rewards-controller"
+        ],
+        "operationId": "attendance",
+        "parameters": [
+          {
+            "name": "X-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/rewards/attempt": {
+      "post": {
+        "tags": [
+          "internal-rewards-controller"
+        ],
+        "operationId": "attempt",
+        "parameters": [
+          {
+            "name": "X-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Watch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attempt"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/rewards/ad": {
+      "post": {
+        "tags": [
+          "internal-rewards-controller"
+        ],
+        "operationId": "ad",
+        "parameters": [
+          {
+            "name": "X-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string",
+                "format": "date"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/rewards/ad-event": {
+      "post": {
+        "tags": [
+          "internal-rewards-controller"
+        ],
+        "operationId": "adEvent",
+        "parameters": [
+          {
+            "name": "X-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/rewards/ad-bonus": {
+      "post": {
+        "tags": [
+          "internal-rewards-controller"
+        ],
+        "operationId": "bonus",
+        "parameters": [
+          {
+            "name": "X-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string",
+                "format": "date"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            }
           }
         }
       }
@@ -3611,6 +4227,69 @@
         }
       }
     },
+    "/internal/admin/customization/commerce/approvals/{id}": {
+      "post": {
+        "tags": [
+          "internal-customization-reward-pool-admin-controller"
+        ],
+        "operationId": "approveCommerce",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Change"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approval"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "internal-customization-reward-pool-admin-controller"
+        ],
+        "operationId": "revokeCommerce",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/internal/admin/content/reports/{reportId}/close": {
       "post": {
         "tags": [
@@ -4591,6 +5270,40 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/AppearanceCommandViewIslandAppearanceView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/web-orders/pending": {
+      "get": {
+        "tags": [
+          "internal-rewards-controller"
+        ],
+        "operationId": "pending",
+        "parameters": [
+          {
+            "name": "X-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
                 }
               }
             }
@@ -5822,6 +6535,37 @@
         }
       }
     },
+    "/internal/rewards": {
+      "get": {
+        "tags": [
+          "internal-rewards-controller"
+        ],
+        "operationId": "board",
+        "parameters": [
+          {
+            "name": "X-User-Id",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/internal/islands/{islandId}/statistics/screen-time": {
       "get": {
         "tags": [
@@ -6962,6 +7706,123 @@
         }
       }
     },
+    "/internal/admin/customization/commerce": {
+      "get": {
+        "tags": [
+          "internal-customization-reward-pool-admin-controller"
+        ],
+        "operationId": "commerce",
+        "parameters": [
+          {
+            "name": "user",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/admin/customization/commerce/payment-events": {
+      "get": {
+        "tags": [
+          "internal-customization-reward-pool-admin-controller"
+        ],
+        "operationId": "payments",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PaymentSignal"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/admin/customization/commerce/ad-events": {
+      "get": {
+        "tags": [
+          "internal-customization-reward-pool-admin-controller"
+        ],
+        "operationId": "signals",
+        "parameters": [
+          {
+            "name": "since",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdSignal"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/internal/admin/content/reports": {
       "get": {
         "tags": [
@@ -8015,6 +8876,22 @@
           }
         }
       },
+      "Change": {
+        "type": "object",
+        "properties": {
+          "expectedRevision": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "document": {
+            "type": "string"
+          },
+          "approvalId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "Draft": {
         "type": "object",
         "properties": {
@@ -8140,6 +9017,92 @@
             "items": {
               "$ref": "#/components/schemas/Item"
             }
+          }
+        }
+      },
+      "Offer": {
+        "type": "object",
+        "properties": {
+          "product": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "paymentKey": {
+            "type": "string"
+          }
+        }
+      },
+      "Order": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "paid": {
+            "type": "boolean"
+          },
+          "owned": {
+            "type": "boolean"
+          },
+          "paymentKey": {
+            "type": "string"
+          }
+        }
+      },
+      "Operation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "paymentKey": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "Result": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "verified": {
+            "type": "boolean"
           }
         }
       },
@@ -8800,6 +9763,9 @@
           "claimUntil": {
             "type": "string",
             "format": "date-time"
+          },
+          "paid": {
+            "type": "boolean"
           }
         }
       },
@@ -9207,6 +10173,201 @@
           "blockedUserId"
         ]
       },
+      "Refund": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          }
+        }
+      },
+      "Selection": {
+        "type": "object",
+        "properties": {
+          "product": {
+            "type": "string"
+          },
+          "reservation": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cancel": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StoreOffer": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "StoreReceipt": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "sandbox": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Attempt": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "Board": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "attended": {
+            "type": "boolean"
+          },
+          "watched": {
+            "type": "boolean"
+          },
+          "stored": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "adFish": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "viewed": {
+            "type": "boolean"
+          },
+          "attendanceEnabled": {
+            "type": "boolean"
+          },
+          "adsEnabled": {
+            "type": "boolean"
+          },
+          "adCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "adLimit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextAdAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "noAds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "attendanceBonus": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bonusPaid": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "Watch": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string"
+          },
+          "bonus": {
+            "type": "boolean"
+          },
+          "expected": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AdEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "micros": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failed": {
+            "type": "boolean"
+          }
+        }
+      },
       "NotificationEligibilityRequest": {
         "type": "object",
         "properties": {
@@ -9269,35 +10430,6 @@
           "expectedWalletVersion",
           "productId"
         ]
-      },
-      "Order": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "productId": {
-            "type": "string"
-          },
-          "spent": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "currency": {
-            "type": "string"
-          },
-          "ownerType": {
-            "type": "string"
-          },
-          "owned": {
-            "type": "boolean"
-          },
-          "walletVersion": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
       },
       "QuestCreateRequest": {
         "type": "object",
@@ -10264,14 +11396,6 @@
           },
           "result": {
             "$ref": "#/components/schemas/Result"
-          }
-        }
-      },
-      "Result": {
-        "type": "object",
-        "properties": {
-          "notifications": {
-            "type": "boolean"
           }
         }
       },
@@ -12457,6 +13581,58 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "PaymentSignal": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "title": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "refund": {
+            "type": "boolean"
+          },
+          "compensation": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AdSignal": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "micros": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fish": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

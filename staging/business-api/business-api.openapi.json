@@ -431,6 +431,65 @@
         }
       }
     },
+    "/me/web-orders": {
+      "post": {
+        "tags": [
+          "rewards-controller"
+        ],
+        "operationId": "prepare",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Selection"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Checkout"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/web-orders/confirm": {
+      "post": {
+        "tags": [
+          "rewards-controller"
+        ],
+        "operationId": "confirm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Confirmation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/web-island": {
       "post": {
         "tags": [
@@ -474,6 +533,176 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/TelescopePinView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/store/offer": {
+      "post": {
+        "tags": [
+          "rewards-controller"
+        ],
+        "operationId": "storeOffer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreOption"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/store/confirm": {
+      "post": {
+        "tags": [
+          "rewards-controller"
+        ],
+        "operationId": "storeConfirm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Proof"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/rewards/viewed": {
+      "post": {
+        "tags": [
+          "rewards-controller"
+        ],
+        "operationId": "viewed",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Viewed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/rewards/attendance": {
+      "post": {
+        "tags": [
+          "rewards-controller"
+        ],
+        "operationId": "attendance",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/rewards/attempt": {
+      "post": {
+        "tags": [
+          "rewards-controller"
+        ],
+        "operationId": "attempt",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Watch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attempt"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/rewards/ad-event": {
+      "post": {
+        "tags": [
+          "rewards-controller"
+        ],
+        "operationId": "adEvent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdEvent"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "boolean"
                 }
               }
             }
@@ -2772,6 +3001,29 @@
         }
       }
     },
+    "/me/web-orders/pending": {
+      "get": {
+        "tags": [
+          "rewards-controller"
+        ],
+        "operationId": "pending",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/telescope": {
       "get": {
         "tags": [
@@ -2785,6 +3037,26 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/TelescopeView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/rewards": {
+      "get": {
+        "tags": [
+          "rewards-controller"
+        ],
+        "operationId": "board_1",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
                 }
               }
             }
@@ -4113,6 +4385,18 @@
       "JsonNode": {
         "type": "object",
         "properties": {
+          "valueNode": {
+            "type": "boolean"
+          },
+          "container": {
+            "type": "boolean"
+          },
+          "missingNode": {
+            "type": "boolean"
+          },
+          "object": {
+            "type": "boolean"
+          },
           "nodeType": {
             "type": "string",
             "enum": [
@@ -4131,18 +4415,6 @@
             "type": "boolean"
           },
           "integralNumber": {
-            "type": "boolean"
-          },
-          "missingNode": {
-            "type": "boolean"
-          },
-          "valueNode": {
-            "type": "boolean"
-          },
-          "container": {
-            "type": "boolean"
-          },
-          "object": {
             "type": "boolean"
           },
           "pojo": {
@@ -4400,6 +4672,68 @@
           }
         }
       },
+      "Selection": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "string"
+          }
+        }
+      },
+      "Checkout": {
+        "type": "object",
+        "properties": {
+          "clientKey": {
+            "type": "string"
+          },
+          "order": {
+            "$ref": "#/components/schemas/Summary"
+          }
+        }
+      },
+      "Summary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "paid": {
+            "type": "boolean"
+          },
+          "owned": {
+            "type": "boolean"
+          },
+          "pending": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Confirmation": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "paymentKey": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string"
+          }
+        }
+      },
       "IslandCreatedView": {
         "type": "object",
         "properties": {
@@ -4587,6 +4921,198 @@
           "item"
         ]
       },
+      "StoreRequest": {
+        "type": "object",
+        "properties": {
+          "product": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "reservation": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "cancel": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StoreOption": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "Proof": {
+        "type": "object",
+        "properties": {
+          "platform": {
+            "type": "string"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "receipt": {
+            "type": "string"
+          }
+        }
+      },
+      "Viewed": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "Board": {
+        "type": "object",
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date"
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "attended": {
+            "type": "boolean"
+          },
+          "watched": {
+            "type": "boolean"
+          },
+          "stored": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "adFish": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "viewed": {
+            "type": "boolean"
+          },
+          "attendanceEnabled": {
+            "type": "boolean"
+          },
+          "adsEnabled": {
+            "type": "boolean"
+          },
+          "adCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "adLimit": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextAdAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "noAds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "attendanceBonus": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bonusPaid": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "Watch": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string"
+          },
+          "bonus": {
+            "type": "boolean"
+          },
+          "expected": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "Attempt": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AdEvent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "micros": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "failed": {
+            "type": "boolean"
+          }
+        }
+      },
       "IslandArrivalView": {
         "type": "object",
         "properties": {
@@ -4736,10 +5262,14 @@
           "claimUntil": {
             "type": "string",
             "format": "date-time"
+          },
+          "paid": {
+            "type": "boolean"
           }
         },
         "required": [
           "claimUntil",
+          "paid",
           "themeId"
         ]
       },
@@ -5773,6 +6303,20 @@
           "items",
           "nextRefreshMinutes"
         ]
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "$ref": "#/components/schemas/Board"
+          },
+          "adUnits": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "CachedMemberAppearanceView": {
         "type": "object",
