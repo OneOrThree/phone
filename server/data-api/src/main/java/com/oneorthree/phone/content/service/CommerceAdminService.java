@@ -1,4 +1,4 @@
-package com.oneorthree.phone.internal.service;
+package com.oneorthree.phone.content.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static com.oneorthree.phone.internal.service.CommercePolicy.check;
+import static com.oneorthree.phone.content.service.CommercePolicy.check;
 
 @Service
 @RequiredArgsConstructor

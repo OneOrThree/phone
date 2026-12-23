@@ -102,7 +102,7 @@ public class AppearanceService implements IslandAppearancePort {
     private final AggregateVersionRepository aggregateVersions;
     private final AppearanceEvents events;
     private final Clock clock;
-    private final com.oneorthree.phone.internal.service.CommerceAdminService commerce;
+    private final com.oneorthree.phone.content.service.CommerceAdminService commerce;
 
     // ---------------------------------------------------------------- GET /me/inventory
 

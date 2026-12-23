@@ -1,4 +1,4 @@
-package com.oneorthree.phone.internal.service;
+package com.oneorthree.phone.content.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;

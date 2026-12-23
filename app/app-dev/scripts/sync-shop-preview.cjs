@@ -13,7 +13,12 @@ function records(table) {
   return JSON.parse(sql.split('$data$')[1]);
 }
 const prices = records('shop_product_revisions');
-const tiers = {common:[90,900],uncommon:[180,1500],rare:[450,2900],legendary:[900,4900]};
+const tiers = {
+  common: [90, 900],
+  uncommon: [180, 1500],
+  rare: [450, 2900],
+  legendary: [900, 4900],
+};
 const offers = records('shop_catalog_publication_entries')
   .filter((row) => row.category === 'personal' && /^cust\.(head|neck)\./.test(row.product_id))
   .sort((a, b) => a.display_order - b.display_order)

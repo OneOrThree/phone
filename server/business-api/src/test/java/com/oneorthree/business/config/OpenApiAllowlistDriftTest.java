@@ -40,6 +40,8 @@ class OpenApiAllowlistDriftTest {
 
     /** 문서에서 «의도적으로» 제외하는 경로 — 허용목록에 넣지 않는다는 결정을 여기에 명시한다. */
     private static final Set<String> DELIBERATE_EXCLUSIONS = Set.of(
+            // 광고 및 스토어 사업자 전용 서버 콜백은 앱 API 문서에서 제외한다.
+            "/callbacks/admob", "/callbacks/store/apple", "/callbacks/store/google",
             "/health"  // 컨테이너 헬스체크 — 외부 API 계약이 아니다
     );
 

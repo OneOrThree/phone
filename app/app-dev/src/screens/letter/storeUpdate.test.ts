@@ -52,15 +52,13 @@ test('Play 제공 여부와 설치된 버전 코드를 모두 확인한다', asy
 });
 
 test('나중에는 같은 버전만 7일 숨기고 다음 버전은 바로 열 수 있다', async () => {
-  const fetcher = jest
-    .spyOn(global, 'fetch')
-    .mockImplementation(
-      async () =>
-        ({
-          ok: true,
-          json: async () => ({ results: [{ ...app, minimumOsVersion: '1.0' }] }),
-        }) as Response,
-    );
+  const fetcher = jest.spyOn(global, 'fetch').mockImplementation(
+    async () =>
+      ({
+        ok: true,
+        json: async () => ({ results: [{ ...app, minimumOsVersion: '1.0' }] }),
+      }) as Response,
+  );
   const first = await renderHook(() => useStoreUpdate(true));
   await waitFor(() => expect(first.result.current.visible).toBe(true));
   expect(fetcher).toHaveBeenCalledWith(expect.stringContaining('country=KR'), expect.anything());

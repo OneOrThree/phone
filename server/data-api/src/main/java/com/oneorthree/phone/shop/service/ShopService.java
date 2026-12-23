@@ -117,7 +117,7 @@ public class ShopService {
     private final AggregateVersionRepository aggregateVersions;
     private final PublicCommandService publicCommands;
     private final Clock clock;
-    private final com.oneorthree.phone.internal.service.CommerceAdminService commerce;
+    private final com.oneorthree.phone.content.service.CommerceAdminService commerce;
 
     // ---------------------------------------------------------------- GET wallets
 
@@ -281,8 +281,9 @@ public class ShopService {
         CatalogAsset asset = assets.findById(productId)
                 .orElseThrow(() -> new IllegalStateException("판매 revision 에 자산 정의가 없습니다: " + productId));
         UUID ownerId = ownerOf(asset, islandId, userId);
-        if (owns(asset.getOwnerType(), ownerId, productId)
-                || ("user".equals(asset.getOwnerType()) && commerce.paymentPending(userId, productId))) {
+        String ownerType = asset.getOwnerType();
+        if (owns(ownerType, ownerId, productId)
+                || (CatalogAsset.OWNER_USER.equals(ownerType) && commerce.paymentPending(userId, productId))) {
             throw new ShopException(ShopErrorCode.STATE_CONFLICT);
         }
         String requiredId = revision.getRequiredProductId();

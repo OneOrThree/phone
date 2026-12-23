@@ -1,7 +1,7 @@
 package com.oneorthree.phone.internal;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import com.oneorthree.phone.internal.service.CommerceAdminService;
+import com.oneorthree.phone.content.service.CommerceAdminService;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import com.oneorthree.phone.common.db.DatabaseEnvironmentMarker;
