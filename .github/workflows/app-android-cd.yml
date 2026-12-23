@@ -24,9 +24,6 @@ permissions:
   actions: read
 
 env:
-  AWS_REGION: ap-northeast-2
-  AWS_ROLE_ARN: arn:aws:iam::808715036056:role/gromo-prod-android-github-actions
-  RELEASE_SECRET_ID: gromo/prod/android
   ANDROID_UPLOAD_CERT_SHA1: 85:DF:F5:E4:96:1A:A2:32:88:E0:CF:B7:48:47:F0:55:9A:77:02:37
 
 jobs:
@@ -85,6 +82,7 @@ jobs:
         run: python3 .github/ci/app-version.py check --platform android --version "$VERSION_NAME" --build "$VERSION_CODE"
 
   sign:
+    environment: play-internal
     name: 업로드 키 재서명
     needs: source
     if: needs.source.outputs.has-artifact == 'true' && (needs.source.outputs.publish == 'true' || github.event_name == 'workflow_dispatch')
@@ -93,7 +91,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      id-token: write
     outputs:
       artifact-name: ${{ steps.artifact.outputs.name }}
       sha256: ${{ steps.artifact.outputs.sha256 }}
@@ -121,36 +118,27 @@ jobs:
           SOURCE_ATTEMPT: ${{ needs.source.outputs.attempt }}
         run: python3 .github/ci/android-artifact.py verify --directory aab
 
-      - name: AWS 인증
-        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
-        with:
-          role-to-assume: ${{ env.AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
       - name: 업로드 키로 재서명
+        env:
+          ANDROID_UPLOAD_KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
+          ANDROID_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           umask 077
-          dir="$RUNNER_TEMP/android-upload-key"; mkdir -p "$dir"
-          trap 'rm -rf "$dir"' EXIT
-          aws secretsmanager get-secret-value --secret-id "$RELEASE_SECRET_ID" \
-            --query SecretString --output text > "$dir/secret.json"
           for k in ANDROID_UPLOAD_KEYSTORE_B64 ANDROID_UPLOAD_STORE_PASSWORD ANDROID_UPLOAD_KEY_ALIAS ANDROID_UPLOAD_KEY_PASSWORD; do
-            [ -n "$(jq -r --arg k "$k" '.[$k] // empty' "$dir/secret.json")" ] \
-              || { echo "::error::$RELEASE_SECRET_ID 에 $k 가 없다"; exit 1; }
+            [ -n "${!k:-}" ] || { echo "::error::play-internal 환경에 $k 가 없습니다"; exit 1; }
           done
-          for k in ANDROID_UPLOAD_STORE_PASSWORD ANDROID_UPLOAD_KEY_PASSWORD; do echo "::add-mask::$(jq -r ".$k" "$dir/secret.json")"; done
-          jq -r .ANDROID_UPLOAD_KEYSTORE_B64 "$dir/secret.json" | base64 --decode > "$dir/upload.keystore"
-          # 일회용 서명(루트 META-INF 서명 파일) 제거 → 업로드 키로 서명
-          zip -q -d aab/app-release.aab 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.EC' 'META-INF/*.DSA' 'META-INF/MANIFEST.MF' || true
+          dir="$(mktemp -d "$RUNNER_TEMP/android-upload-key.XXXXXX")"
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s' "$ANDROID_UPLOAD_KEYSTORE_B64" | base64 --decode > "$dir/upload.keystore"
+          unset ANDROID_UPLOAD_KEYSTORE_B64
+          # 일회용 서명을 지운 뒤 환경 변수로 비밀번호를 전달해 명령행에 노출하지 않는다.
+          zip -q -d aab/app-release.aab 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/*.EC' 'META-INF/*.DSA' 'META-INF/MANIFEST.MF'
           jarsigner -keystore "$dir/upload.keystore" \
-            -storepass "$(jq -r .ANDROID_UPLOAD_STORE_PASSWORD "$dir/secret.json")" \
-            -keypass "$(jq -r .ANDROID_UPLOAD_KEY_PASSWORD "$dir/secret.json")" \
-            aab/app-release.aab "$(jq -r .ANDROID_UPLOAD_KEY_ALIAS "$dir/secret.json")" > /dev/null
-
-      - name: AWS 자격 증명 비우기
-        # configure-aws-credentials 가 이후 스텝 env 로 내보낸 값 지움. 뒤 액션이 시크릿 다시 못 읽게
-        run: for v in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN; do echo "$v=" >> "$GITHUB_ENV"; done
+            -storepass:env ANDROID_UPLOAD_STORE_PASSWORD -keypass:env ANDROID_UPLOAD_KEY_PASSWORD \
+            aab/app-release.aab "$ANDROID_UPLOAD_KEY_ALIAS" > /dev/null
 
       - name: AAB 확인 (업로드 키)
         run: |
@@ -182,7 +170,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      id-token: write
       pull-requests: write
       issues: write
     name: Play 내부 테스트 업로드
@@ -219,22 +206,16 @@ jobs:
           [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]
           test "$(sha256sum aab/app-release.aab | cut -d ' ' -f1)" = "$EXPECTED_SHA256"
 
-      - name: AWS 인증 (OIDC)
-        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
-        with:
-          role-to-assume: ${{ env.AWS_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-
-      - name: Secrets Manager 에서 Play 키 받기
+      - name: Play 서비스 계정 준비
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
           set -euo pipefail
           umask 077
-          aws secretsmanager get-secret-value --secret-id "$RELEASE_SECRET_ID" --query SecretString --output text \
-            | jq -r '.PLAY_SERVICE_ACCOUNT_JSON // empty' > "$RUNNER_TEMP/play-sa.json"
-          jq -e '.type == "service_account"' "$RUNNER_TEMP/play-sa.json" > /dev/null \
-            || { echo "::error::$RELEASE_SECRET_ID 의 PLAY_SERVICE_ACCOUNT_JSON 이 비었거나 서비스 계정 키가 아니다"; exit 1; }
-          # 이후 스텝(서드파티 액션)이 AWS 자격 증명 못 쓰게 비움
-          for v in AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN; do echo "$v=" >> "$GITHUB_ENV"; done
+          printf '%s' "$PLAY_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/play-sa.json"
+          jq -se 'length == 1 and (.[0] | .type == "service_account" and (.client_email | length > 0) and (.private_key | length > 0))' \
+            "$RUNNER_TEMP/play-sa.json" > /dev/null 2>&1 \
+            || { echo "::error::play-internal 환경의 PLAY_SERVICE_ACCOUNT_JSON 설정을 확인하세요"; exit 1; }
 
       - name: Play 버전 충돌·기존 업로드 checksum 확인
         id: pre

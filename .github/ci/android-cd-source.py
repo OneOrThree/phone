@@ -28,16 +28,10 @@ def api(path):
 
 
 def report_server_gate(gates, source):
-    if len(gates) != 1 or gates[0].get('conclusion') not in {'success', 'failure'}:
-        raise ValueError('원본 CI의 서버 검사 결과가 없거나 미완료됨')
+    if len(gates) != 1 or gates[0].get('conclusion') != 'success':
+        raise ValueError('원본 CI의 서버 검사가 성공하지 않았거나 결과가 모호함')
     url = f'https://github.com/OneOrThree/phone/actions/runs/{source["id"]}/attempts/{source["run_attempt"]}'
-    if gates[0]['conclusion'] == 'failure':
-        message = ('서버 검사 실패: 기존 Android internal 경고 정책으로 게시합니다. '
-                   '운영 서버 호환성 검증 성공을 뜻하지 않습니다. '
-                   'Play 프로덕션 승격 전에 원본 CI의 실패 원인을 확인하세요.')
-        print('::warning::' + message + ' ' + url)
-    else:
-        message = '원본 CI의 서버 검사가 통과했습니다.'
+    message = '원본 CI의 서버 검사가 통과했습니다.'
     if os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as file:
             file.write(f'### 서버 검사\n\n{message}\n\n[원본 CI 실행]({url})\n')

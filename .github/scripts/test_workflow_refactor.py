@@ -72,7 +72,7 @@ class WorkflowRefactorTests(unittest.TestCase):
         self.assertNotIn('id-token', cd['jobs']['source'].get('permissions', {}))
         sign = cd['jobs']['sign']['steps']
         verify_index = next(i for i, step in enumerate(sign) if step.get('name') == '서명 전 원본 AAB·SHA·실행 검증')
-        auth_index = next(i for i, step in enumerate(sign) if step.get('name') == 'AWS 인증')
+        auth_index = next(i for i, step in enumerate(sign) if step.get('name') == '업로드 키로 재서명')
         self.assertLess(verify_index, auth_index)
 
     def test_android_main_build_passes_server_gate_before_key_and_build_jobs(self):
