@@ -10,6 +10,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 import java.io.IOException;
@@ -20,7 +21,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 외양 내부 경로 5종·공용 음악 2종(GROMO-1779)이 <b>실제</b> {@code application-satellites.yml} 의 business 허용목록을
+ * 외양 내부 경로 6종(V18 시즌 섬 테마 받기 포함)·공용 음악 2종(GROMO-1779)이 <b>실제</b> {@code application-satellites.yml} 의 business 허용목록을
  * 통과하는지 검증한다 (GROMO-1783).
  *
  * <p>기대 경로는 컨트롤러 애노테이션에서 읽고 허용목록은 배포되는 yml 에서 읽는다 — 둘 중
@@ -38,8 +39,8 @@ class InternalAppearanceAllowlistTest {
         List<String> allow = shippedBusinessAllowlist();
         List<String> routes = routesOf(InternalAppearanceController.class);
 
-        assertThat(routes).as("5종이 모두 잡혔는지 — 매핑이 늘면 허용목록도 함께 늘어야 한다")
-                .hasSize(5);
+        assertThat(routes).as("6종이 모두 잡혔는지 — 매핑이 늘면 허용목록도 함께 늘어야 한다")
+                .hasSize(6);
         assertThat(routes).allSatisfy(route ->
                 assertThat(allows(allow, route)).as("허용목록에 없는 내부 경로: " + route).isTrue());
     }
@@ -84,6 +85,8 @@ class InternalAppearanceAllowlistTest {
         assertThat(allows(allow, "GET /internal/users/" + ID + "/inventory/" + ID)).isFalse();
         assertThat(allows(allow, "PATCH /internal/islands/" + ID + "/appearance/" + ID)).isFalse();
         assertThat(allows(allow, "DELETE /internal/users/" + ID + "/appearance")).isFalse();
+        assertThat(allows(allow, "POST /internal/users/" + ID + "/island-themes/a/b/claim")).isFalse();
+        assertThat(allows(allow, "GET /internal/users/" + ID + "/island-themes/a/claim")).isFalse();
     }
 
     // ---------------------------------------------------------------- 도구
@@ -119,10 +122,13 @@ class InternalAppearanceAllowlistTest {
         for (Method method : controller.getDeclaredMethods()) {
             GetMapping get = method.getAnnotation(GetMapping.class);
             PatchMapping patch = method.getAnnotation(PatchMapping.class);
+            PostMapping post = method.getAnnotation(PostMapping.class);
             if (get != null) {
                 routes.add("GET " + fill(prefix + first(get.value())));
             } else if (patch != null) {
                 routes.add("PATCH " + fill(prefix + first(patch.value())));
+            } else if (post != null) {
+                routes.add("POST " + fill(prefix + first(post.value())));
             }
         }
         return routes;

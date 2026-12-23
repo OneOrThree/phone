@@ -44,6 +44,9 @@ dependencies {
 	implementation 'io.micrometer:micrometer-registry-prometheus'
 
 	// JJWT — AT 로컬 «검증». 이 서비스가 최종적으로 서명 주체가 되지만(A7) 그 이전은 검증만 한다.
+	implementation 'com.apple.itunes.storekit:app-store-server-library:5.2.0'
+	implementation 'com.google.api-client:google-api-client:2.9.4'
+	implementation 'com.google.auth:google-auth-library-oauth2-http:1.48.0'
 	implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
 	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
 	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'

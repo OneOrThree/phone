@@ -1,0 +1,72 @@
+{
+  "//": "크리스마스 섬 테마 팩의 숫자·문구 키. 그림 파일은 index.ts 가 정적 require 로 잡는다. 크기는 모두 1536×1024 섬 그림 px(지도 px)이고, 소품·효과 그림 파일은 그 크기의 scale 배다. 문구는 i18n 키(src/i18n/locales/{ko,en}.json 의 islandThemes.*). 시즌 기간은 서버 값(GET /me/inventory 의 seasonalIslandThemes)이라 여기 두지 않는다.",
+  "id": "christmas",
+  "nameKey": "islandThemes.christmas.name",
+  "descriptionKey": "islandThemes.christmas.description",
+  "scale": 2,
+  "props": {
+    "xmas-tree": { "w": 165, "h": 316, "glowOpacity": 0.45 },
+    "lamp-post": { "w": 64, "h": 116, "glowOpacity": 1 },
+    "lantern": { "w": 48, "h": 38, "glowOpacity": 1 },
+    "gift-stack": { "w": 64, "h": 56 },
+    "gift-box": { "w": 30, "h": 30 },
+    "snow-cat": { "w": 64, "h": 72 },
+    "cocoa-mug": { "w": 17, "h": 21 },
+    "cookie-plate": { "w": 17, "h": 11 },
+    "marshmallow-stick": { "w": 18, "h": 24 }
+  },
+  "buildings": {
+    "hall": { "frameCount": 4 },
+    "library": { "frameCount": 4 },
+    "shop": { "frameCount": 4 },
+    "tower": { "frameCount": 4 },
+    "board": { "frameCount": 1 },
+    "gram": { "frameCount": 1 },
+    "mail": { "frameCount": 1 }
+  },
+  "merchant": {
+    "nameKey": "islandThemes.christmas.merchant.name",
+    "size": 96,
+    "footY": 0.90625,
+    "walkFps": 6,
+    "speed": 24,
+    "bubbleIntervalMs": 4000,
+    "bubbles": {
+      "sell": [
+        "islandThemes.christmas.merchant.bubble.sell1",
+        "islandThemes.christmas.merchant.bubble.sell2",
+        "islandThemes.christmas.merchant.bubble.sell3",
+        "islandThemes.christmas.merchant.bubble.sell4"
+      ],
+      "owned": [
+        "islandThemes.christmas.merchant.bubble.owned1",
+        "islandThemes.christmas.merchant.bubble.owned2",
+        "islandThemes.christmas.merchant.bubble.owned3"
+      ]
+    },
+    "dialogs": {
+      "sell": {
+        "textKey": "islandThemes.christmas.merchant.dialog.sell",
+        "secondaryKey": "islandThemes.christmas.merchant.dialog.sellLater",
+        "primaryKey": "islandThemes.christmas.merchant.dialog.sellBrowse"
+      },
+      "done": {
+        "textKey": "islandThemes.christmas.merchant.dialog.done",
+        "secondaryKey": null,
+        "primaryKey": "islandThemes.christmas.merchant.dialog.ok"
+      },
+      "owned": {
+        "textKey": "islandThemes.christmas.merchant.dialog.owned",
+        "secondaryKey": null,
+        "primaryKey": "islandThemes.christmas.merchant.dialog.ok"
+      }
+    }
+  },
+  "transition": { "stepMs": 500 },
+  "effects": {
+    "snowFlakeSize": 24,
+    "footprintSize": 14,
+    "sleigh": { "w": 256, "h": 100, "fps": 8 },
+    "sparkleSize": 64
+  }
+}

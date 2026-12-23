@@ -29,6 +29,14 @@ public interface IslandAppearanceRepository extends JpaRepository<IslandAppearan
     @Query("SELECT a.version FROM IslandAppearance a WHERE a.islandId = :islandId")
     Optional<Long> findVersion(@Param("islandId") UUID islandId);
 
+    /**
+     * 이 사람이 켠 테마가 이 섬에 켜져 있는가 — 떠나는 경로가 외양 행을 잠글지 가르는 잠금 없는 사전 판정이다.
+     * 켠 사람을 바꾸는 writer(공동 PATCH)와 떠나는 경로는 모두 {@code islands} 행을 먼저 배타로 잡으므로,
+     * 그 잠금 아래에서 읽은 이 값은 커밋된 최신값이다. 확정 판정은 잠긴 행이 한다.
+     */
+    @Query("SELECT COUNT(a) > 0 FROM IslandAppearance a WHERE a.islandId = :islandId AND a.appliedBy = :userId")
+    boolean existsByIslandIdAndAppliedBy(@Param("islandId") UUID islandId, @Param("userId") UUID userId);
+
     /** 첫 writer 접근 때 행을 만든다 — 동시 첫 접근의 UNIQUE 오염 방지. */
     @Modifying
     @Query(value = "INSERT INTO island_appearances (island_id) VALUES (:islandId) "

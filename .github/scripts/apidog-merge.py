@@ -59,7 +59,7 @@ DOMAINS = {
     "퀘스트": ["island-quest"],
     "집중세션": ["focus-session", "island-focus-members", "island-focus-average",
              "focus-tutorial-reward", "sea"],
-    "꾸미기·상점": ["appearance", "customization-catalog", "customization", "shop",
+    "꾸미기·상점": ["appearance", "customization-catalog", "customization", "shop", "rewards",
                "customization-reward-pool-admin"],
     "친구": ["friend", "user-block"],
     "안전·신고": ["report"],

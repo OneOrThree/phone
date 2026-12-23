@@ -8,7 +8,7 @@ Codex와 그 밖의 코딩 에이전트가 따르는 저장소 규칙이다. 리
 - `CONTEXT.md` — 용어. 새 문장은 이 말을 쓴다.
 - `docs/conventions/git-pr-conventions.md` — 브랜치·커밋·PR·리뷰·머지의 정본.
 - `docs/engineering/pipeline-map.md` — 바꾼 경로가 PR·main 머지 뒤·운영에서 무엇을 부르는지.
-- 작업 폴더의 `AGENTS.md`(`app/app-dev/`, `app/legacy/app-dev/`, `backoffice/`)가 있으면 그것도 읽는다.
+- 작업 폴더의 `AGENTS.md`(`app/app-dev/`, `backoffice/`)가 있으면 그것도 읽는다.
 
 ## 금지선
 
@@ -52,4 +52,4 @@ Claude Code에서는 `.claude/settings.json`의 훅이 아래 일을 막거나 �
 - 코드 리뷰 코멘트 맨 앞에 심각도를 붙인다.
   - `[필수]` — 버그, 데이터 손실, 보안, 런타임 크래시. codex 등급의 P1이다.
   - `[제안]` — 그 외 개선 의견. codex 등급의 P2다.
-- 등급별 처리(바로 고칠 것·후속 티켓으로 뺄 것)는 `git-pr-conventions.md` §6을 따른다.
+- 등급별 처리(바로 고칠 것·후속으로 뺄 것)는 `git-pr-conventions.md` §6을 따른다.

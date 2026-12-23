@@ -27,20 +27,26 @@ export function useDeveloperLetter({
   const latest = useRef({ ready, userId });
   latest.current = { ready, userId };
   const due = useRef(true);
+  const [checked, setChecked] = useState<string | null>(null);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (next) => {
-      if (next === 'background') due.current = true;
+      if (next === 'background') {
+        due.current = true;
+        setChecked(null);
+      }
     });
     return () => subscription.remove();
   }, []);
   useEffect(() => {
     due.current = true;
+    setChecked(null);
     setShown(null);
   }, [userId]);
   useEffect(() => {
     if (!suspended) return;
     due.current = true;
+    setChecked(null);
     setShown(null);
   }, [suspended]);
   useEffect(() => {
@@ -63,6 +69,8 @@ export function useDeveloperLetter({
       } catch {
         // 실패는 조용히 넘기고 다음 게이트 변화(deps 가 바뀔 때만 effect 가 돈다 — 핫 루프 없음) 때 다시 본다
         if (latest.current.userId === userId) due.current = true;
+      } finally {
+        if (latest.current.ready && latest.current.userId === userId) setChecked(userId);
       }
     })();
   }, [ready, userId, shown]);
@@ -75,5 +83,5 @@ export function useDeveloperLetter({
     due.current = false;
     void writeLetterSeen(userId, visibleAt(notice));
   }, [notice, userId]);
-  return { notice, dismiss };
+  return { notice, dismiss, settled: !!userId && checked === userId };
 }

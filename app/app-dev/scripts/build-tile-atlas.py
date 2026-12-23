@@ -10,10 +10,15 @@
   슬롯 내부 == 원화 crop, extrusion 1px 링(4변+모서리) == 타일 가장자리 복제를 384조각 전부 단언한다.
 - 확인 컷 ``checks/dock-raft@1x.png``: 재조립 낮 원화(1x)에 뗏목 hitbox(200,815,180,110)를 빨간 테두리로.
 - 결정적: 같은 입력이면 같은 바이트 (PNG 메타데이터 없음).
+- 섬 테마(``--theme <id>``): 원화 = ``scripts/source-art/themes/<id>/home-{day,night}.png``(1536x1024). 알파(해안선)가
+  기본 원화 ``home-{day,night}.png`` 와 픽셀 하나까지 같아야 만든다. 같은 방법·같은 격자로 낮·밤 아틀라스
+  ``ota/themes/<id>/home/atlas-{day,night}.png`` 두 장만 만든다 — 격자(tileset.json·tilemap.json)는 v1 것을 그대로 쓴다.
 
 사용법:
-  python3 scripts/build-tile-atlas.py          # v1/ 에 생성
-  python3 scripts/build-tile-atlas.py --check  # 임시 경로에 만들어 v1/ 과 비교(JSON 은 바이트, PNG 는 디코드 픽셀), 다르면 exit 1
+  python3 scripts/build-tile-atlas.py                     # v1/ 에 생성
+  python3 scripts/build-tile-atlas.py --theme christmas   # 그 테마의 home/ 아틀라스만 생성
+  python3 scripts/build-tile-atlas.py --check             # v1/ 과 모든 테마를 임시 경로에 만들어 비교(JSON 은 바이트, PNG 는 디코드 픽셀), 다르면 exit 1
+  python3 scripts/build-tile-atlas.py --check --theme christmas  # 그 테마만 비교
 
 의존성: ``python3 -m pip install -r scripts/requirements-tile-atlas.txt``
 """
@@ -30,6 +35,10 @@ from PIL import Image, ImageDraw, ImageFilter
 ASSETS = Path(__file__).resolve().parents[1] / "src/assets"
 BASE = ASSETS / "backgrounds/island/ocean"
 V1 = ASSETS / "village-world/v1"
+# 섬 테마: 작업 원본(앱 번들 밖) -> 테마 팩의 home/ 아틀라스
+THEME_SOURCE = Path(__file__).resolve().parent / "source-art/themes"
+THEME_PACKS = ASSETS / "ota/themes"
+THEME_FILES = {"day": "atlas-day.png", "night": "atlas-night.png"}
 # 원화 -> 아틀라스 파일명. 낮·밤은 같은 기하라 tilemap.json 하나로 둘 다 그린다.
 SOURCES = {"day.png": "tileset@2x.png", "night.png": "tileset-night@2x.png"}
 
@@ -103,9 +112,9 @@ def same_file(a, b):
     return a.read_bytes() == b.read_bytes()
 
 
-def build_atlas(src, out_png):
-    """원화 한 장 -> 아틀라스 저장·검증. 재조립 1x(확인 컷용)를 돌려준다."""
-    base = Image.open(BASE / f"home-{src}").convert("RGBA")
+def build_atlas(src, out_png, source=None):
+    """원화 한 장 -> 아틀라스 저장·검증. 재조립 1x(확인 컷용)를 돌려준다. source 가 없으면 기본 원화 home-{src}."""
+    base = Image.open(source or BASE / f"home-{src}").convert("RGBA")
     if base.size != (COLS * TILE // 2, ROWS * TILE // 2):
         raise SystemExit(f"{src} 크기 {base.size} != {(COLS * TILE // 2, ROWS * TILE // 2)}")
     high = upscale_2x(base)
@@ -189,18 +198,56 @@ def build(out):
     save_png(cut, out / "checks/dock-raft@1x.png")
 
 
+def theme_ids():
+    """작업 원본에 홈 원화(home-day.png)가 있는 테마 ID 전부."""
+    return sorted(d.name for d in THEME_SOURCE.iterdir() if (d / "home-day.png").exists())
+
+
+def build_theme(theme, out):
+    """테마 홈 원화 낮·밤 -> out/atlas-{day,night}.png. 해안선(알파)이 기본 원화와 다르면 만들지 않는다."""
+    for time, png in THEME_FILES.items():
+        src = THEME_SOURCE / theme / f"home-{time}.png"
+        if not src.exists():
+            raise SystemExit(f"테마 {theme}: 원화 없음 {src}")
+        want = np.asarray(Image.open(BASE / f"home-{time}.png").convert("RGBA"))[..., 3]
+        got = np.asarray(Image.open(src).convert("RGBA"))[..., 3]
+        if got.shape != want.shape or not np.array_equal(got, want):
+            n = int((got != want).sum()) if got.shape == want.shape else -1
+            raise SystemExit(
+                f"테마 {theme} {src.name}: 알파(해안선)가 기본 home-{time}.png 와 다르다 (다른 픽셀 {n}개, 크기 {got.shape[::-1]}). "
+                "길·해안선·걷는 칸은 테마마다 같아야 한다"
+            )
+        print(f"테마 {theme} {src.name}: 해안선 알파 == 기본 home-{time}.png")
+        build_atlas(f"{theme}/{time}", out / png, src)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--theme", help="이 섬 테마의 home/ 아틀라스만 만든다(검사 때는 이 테마만 비교)")
     args = ap.parse_args()
+    if args.theme and not (THEME_SOURCE / args.theme).is_dir():
+        raise SystemExit(f"모르는 테마 {args.theme}: {THEME_SOURCE / args.theme} 가 없다 (있는 것: {', '.join(theme_ids())})")
     if not args.check:
-        build(V1)
+        if args.theme:
+            build_theme(args.theme, THEME_PACKS / args.theme / "home")
+        else:
+            build(V1)
         return
+    bad = []
     with tempfile.TemporaryDirectory() as tmp:
-        build(Path(tmp))
-        bad = [f for f in FILES if not same_file(V1 / f, Path(tmp) / f)]
+        if not args.theme:
+            build(Path(tmp) / "v1")
+            bad += [f"v1/{f}" for f in FILES if not same_file(V1 / f, Path(tmp) / "v1" / f)]
+        for theme in [args.theme] if args.theme else theme_ids():
+            build_theme(theme, Path(tmp) / theme)
+            bad += [
+                f"themes/{theme}/home/{f}"
+                for f in THEME_FILES.values()
+                if not same_file(THEME_PACKS / theme / "home" / f, Path(tmp) / theme / f)
+            ]
     if bad:
-        print("v1/ 이 최신이 아님: " + ", ".join(bad) + " (npm run gen:tile-atlas)", file=sys.stderr)
+        print("아틀라스가 최신이 아님: " + ", ".join(bad) + " (npm run gen:tile-atlas [-- --theme <id>])", file=sys.stderr)
         sys.exit(1)
     print("tile-atlas 산출물이 최신이다")
 

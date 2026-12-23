@@ -1,0 +1,205 @@
+.commerce fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.commerce .view-switch,
+.co-row {
+  display: flex;
+  flex-wrap: wrap;
+  width: fit-content;
+}
+.co-row {
+  align-items: end;
+  gap: 16px;
+  margin: 16px 0;
+}
+.commerce .policy-card {
+  margin-bottom: 16px;
+}
+.commerce label,
+.commerce small {
+  display: block;
+  font-size: 13px;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+.commerce input:not([type="checkbox"]),
+.commerce select {
+  display: block;
+  min-width: 0;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 8px;
+  border: 1px solid var(--color-rule);
+  border-radius: 6px;
+  background: var(--color-surface);
+  color: inherit;
+}
+.commerce input:disabled {
+  opacity: 0.52;
+}
+.co-week,
+.co-preview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+  margin: 20px 0;
+}
+.co-week > div,
+.co-preview > div {
+  padding: 12px;
+  border: 1px solid var(--color-rule);
+  border-radius: 10px;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  grid-template-columns: 100%;
+}
+.co-preview > div {
+  background: #fff7e8;
+  color: #51372c;
+  text-align: center;
+}
+.co-preview > div:last-child {
+  background: #ffe2e8;
+}
+.commerce article {
+  border-top: 1px solid var(--color-rule);
+  margin-top: 14px;
+  padding: 16px 0;
+  line-height: 1.8;
+}
+.co-product {
+  display: grid;
+  align-items: center;
+  gap: 14px;
+  grid-template-columns: 1.6fr repeat(4, 1fr) 72px 1.3fr;
+}
+.commerce .action-buttons {
+  margin-top: 10px;
+}
+@media (max-width: 1050px) {
+  .co-product {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.commerce .view-switch {
+  margin: 0;
+  max-width: 100%;
+}
+.commerce .view-switch button {
+  padding: 10px 12px;
+}
+.commerce label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  cursor: pointer;
+}
+.commerce input[type="checkbox"] {
+  margin: 0;
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  min-height: 18px;
+  accent-color: var(--color-ink);
+  cursor: pointer;
+}
+.commerce summary {
+  cursor: pointer;
+  font-size: 13px;
+}
+.commerce .co-product > * {
+  min-width: 0;
+}
+@media (max-width: 580px) {
+  .commerce .view-switch button {
+    padding: 9px 8px;
+    flex-grow: 1;
+  }
+  .commerce .co-week,
+  .commerce .co-preview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .commerce .co-week > div:last-child,
+  .commerce .co-preview > div:last-child {
+    grid-column: 1 / -1;
+  }
+}
+.co-economics .co-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  width: 100%;
+}
+.co-economics p {
+  line-height: 1.7;
+  word-break: keep-all;
+}
+.co-economics small {
+  line-height: 1.55;
+}
+.co-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  margin: 18px 0;
+}
+.co-metrics > div {
+  border: 1px solid var(--color-rule);
+  border-radius: 10px;
+  padding: 14px;
+}
+.co-metrics > div:first-child {
+  background: #fff7e8;
+}
+.co-metrics strong {
+  display: block;
+  font-size: 21px;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+.co-scenarios {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
+  gap: 6px;
+}
+.co-scenarios button {
+  background: var(--color-surface);
+  color: var(--color-muted);
+  border: 1px solid var(--color-rule);
+  border-radius: 8px;
+  padding: 10px 2px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.co-scenarios button[aria-pressed="true"] {
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+.co-scenarios b {
+  display: block;
+  font-size: 16px;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+
+.co-performance {
+  width: 100%;
+  font-size: 13px;
+  white-space: nowrap;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.co-performance td,
+.co-performance th {
+  text-align: right;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--color-rule);
+}
+.co-performance th:first-child,
+.co-performance td:first-child {
+  text-align: left;
+}

@@ -53,6 +53,29 @@ def run(env=None, fetch=None, git=None):
 
 
 class GateTest(unittest.TestCase):
+    def test_android_plan_never_releases_with_a_gap_or_missing_evidence(self):
+        for files, env in [
+            (['server/data-api/src/main/java/A.java'], {'APP_COMPATIBILITY_RUN_ID': '42', 'ALLOW_SERVER_GAP': 'test'}),
+            ([], {}),
+        ]:
+            plan = io.StringIO()
+            log = io.StringIO()
+            self.assertEqual(gate.main(env, api(), git_with(files), log, io.StringIO(),
+                                       compatibility=lambda _: self.fail('not ready'), android_plan=plan), 0)
+            self.assertEqual(plan.getvalue(), 'mode=validation\n')
+            self.assertIn('::warning::', log.getvalue())
+
+    def test_android_plan_requires_successful_production_and_compatibility_checks(self):
+        def reject(_):
+            raise gate.GateError('mismatch')
+
+        for fetch, check, code in [(failing_api, lambda _: None, 1), (api(), reject, 1), (api(), lambda _: None, 0)]:
+            plan = io.StringIO()
+            result = gate.main({'APP_COMPATIBILITY_RUN_ID': '42'}, fetch, git_with([]), io.StringIO(),
+                               io.StringIO(), compatibility=check, android_plan=plan)
+            self.assertEqual(result, code)
+            self.assertEqual(plan.getvalue(), '' if code else 'mode=release\n')
+
     def test_server_runtime_change_blocks(self):
         code, _, err = run(git=git_with(['docs/a.md', 'server/data-api/src/main/java/A.java']))
         self.assertEqual(code, 1)

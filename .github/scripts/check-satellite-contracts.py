@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A22 경계의 정적 회귀 검사. 실행·경합 보장은 각 서비스의 실제 DB/Kafka 테스트가 검증한다.
 
-앱(app/legacy/app-dev/**) 을 읽는 단언은 «의도적으로» 없다. 알림 서버 분리(GROMO-1659)는 서버만 다루고
+앱 소스를 읽는 단언은 «의도적으로» 없다. 알림 서버 분리(GROMO-1659)는 서버만 다루고
 앱 변경은 별도 PR 로 가므로, 이 스크립트가 앱 소스를 읽으면 서버 전용 브랜치에서 FileNotFoundError
 로 죽는다 — 실제로 그렇게 CI 가 멈췄다. 그래서 ㋲ 축의 앱 절반(소유권 승계·세션 승격 저장·SDK 토큰
 정리)은 여기서 검사하지 않고, 앱 PR 이 자기 CI(app-lint) 와 함께 들고 온다. 서버 절반은 그대로 남아
@@ -52,7 +52,7 @@ for kind in producer - {'ADMIN_ANNOUNCEMENT'}:
         require(f"'{kind}.{locale}','{kind}','{locale}'" in seed,
                 f'{kind}/{locale}: 템플릿 시드 없음')
 
-kafka = source('server/notification/src/main/java/com/oneorthree/notification/KafkaInbound.java')
+kafka = source('server/notification/src/main/java/com/oneorthree/notification/inbound/kafka/KafkaInbound.java')
 require('record.topic() + ".DLT"' in kafka and 'setFailIfSendResultIsError(true)' in kafka,
         'A22 ㋱: 명시 .DLT destination 또는 DLT 실패 offset 보존 설정 없음')
 relay_files = list((ROOT / 'server/data-api/src/main/java').rglob('HttpOutboxTransport.java'))
@@ -90,12 +90,12 @@ user_commands = source('server/data-api/src/main/java/com/oneorthree/phone/user/
 require('DeviceOwnershipTokens.isCanonicalOrAbsent(request.ownershipToken())' in user_commands,
         'A22 ㋗: 소유권 형식의 Data 내구 기록 전 검증 누락')
 
-device = source('server/notification/src/main/java/com/oneorthree/notification/DeviceService.java')
-inbound = source('server/notification/src/main/java/com/oneorthree/notification/InboundService.java')
+device = source('server/notification/src/main/java/com/oneorthree/notification/device/DeviceService.java')
+inbound = source('server/notification/src/main/java/com/oneorthree/notification/inbound/InboundService.java')
 require('requireCanonicalOwnership(owner)' in device and 'CANONICAL_UUID.matcher(owner).matches()' in device
         and 'rawOwnership(params)' in inbound,
         'A22 ㋗: 동기 삭제 검증 또는 잘못된 내구 소유권의 소비 경계 누락')
-store = source('server/notification/src/main/java/com/oneorthree/notification/Store.java')
+store = source('server/notification/src/main/java/com/oneorthree/notification/persistence/Store.java')
 require('intent.remove("sessionEpoch")' in device and 'registerLocked(user, body, true)' in device
         and 'revalidate.run()' in store,
         'A22 ㋲: 기기 등록 의도와 현재 세션 fencing의 분리 또는 재생 검증 누락')
@@ -123,18 +123,18 @@ require('mainIslandService.onMembershipRevoked(member)' in membership_transition
         and 'member.advanceMembershipEpoch()' in membership_transitions,
         '현재 섬 복구 또는 초대 코드 멤버십 세대 갱신 누락')
 
-fcm_transport = source('server/notification/src/main/java/com/oneorthree/notification/FcmTransport.java')
-fcm_payload = source('server/notification/src/main/java/com/oneorthree/notification/FcmPayload.java')
+fcm_transport = source('server/notification/src/main/java/com/oneorthree/notification/dispatch/fcm/FcmTransport.java')
+fcm_payload = source('server/notification/src/main/java/com/oneorthree/notification/dispatch/fcm/FcmPayload.java')
 require('return FcmPayload.create(token, push, sound, eventId);' in fcm_transport
         and 'if (push.title() != null)' in fcm_payload,
         'TemplateWrite: nullable title을 FCM 표시 payload에 안전하게 직렬화하지 않음')
 
-settings_service = source('server/notification/src/main/java/com/oneorthree/notification/SettingsService.java')
+settings_service = source('server/notification/src/main/java/com/oneorthree/notification/preferences/SettingsService.java')
 require('DateTimeFormatter.ofPattern("HH:mm")' in settings_service
         and settings_service.count('.format(API_TIME)') == 2,
         'A22 ㋕: 앱용 야간 설정 응답이 HH:mm 계약을 보존하지 않음')
 
-dispatch_service = source('server/notification/src/main/java/com/oneorthree/notification/DispatchService.java')
+dispatch_service = source('server/notification/src/main/java/com/oneorthree/notification/dispatch/DispatchService.java')
 require('AND active AND NOT transport_invalid' in dispatch_service
         and 'SET transport_invalid=true' in dispatch_service
         and 'delivery_devices WHERE delivery_id=? AND device_key=?' in dispatch_service,

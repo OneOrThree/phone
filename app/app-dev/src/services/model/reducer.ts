@@ -35,7 +35,6 @@ import {
   removeOwnMembership,
   residentCount,
   shopPrerequisitesMet,
-  shouldShowMailboxGuide,
   shouldShowShopGuide,
   targetIds,
 } from './islandPolicy';
@@ -70,6 +69,7 @@ export function reducer(state: State, a: Action): State {
     const retired = ['flag', 'sailboat', 'cabinboat', 'scarf', 'straw-hat'];
     const loadedAt = a.now ?? Date.now();
     loaded.islands.forEach((i) => {
+      if (i.theme === 'soda-theme') i.theme = 'default';
       i.formerMembers ??= [];
       // 채팅 읽음 기준이 없던 저장본은 지금까지의 글을 모두 읽은 것으로 본다
       i.chatReadAt ??= Math.max(loadedAt, ...i.messages.map((m) => m.at));
@@ -192,7 +192,6 @@ export function reducer(state: State, a: Action): State {
     'BUY',
     'TRACK',
     'THEME',
-    'CLAIM_MEMBER',
     'COMMENT_DELETE',
     'CHAT_READ',
   ];
@@ -439,6 +438,7 @@ export function reducer(state: State, a: Action): State {
       const facts = a.facts as HomeWorldFacts;
       if (facts.islandId !== snap.currentIslandId) return state;
       snap.home = facts;
+      snap.homeSeq = (snap.homeSeq ?? 0) + 1;
       if (
         snap.clientConstruction &&
         (snap.clientConstruction.islandId !== facts.islandId ||
@@ -516,6 +516,11 @@ export function reducer(state: State, a: Action): State {
       if (a.myInventory) {
         const inv = a.myInventory as PersonalInventory;
         s.owned = [...inv.clothes, ...inv.decor];
+        // 개인 보유·시즌 섬 테마 — 옛 서버면 키가 없어 비운다(방문 상인이 나오지 않는다).
+        s.islandThemes = (inv.islandThemes ?? []).filter((id) => typeof id === 'string');
+        s.seasonalIslandThemes = (inv.seasonalIslandThemes ?? []).filter(
+          (x) => typeof x?.themeId === 'string' && typeof x.claimUntil === 'string',
+        );
         s.equipped = {
           clothes: inv.equipped.clothes ?? 'default',
           decor: inv.equipped.decor ?? 'none',
@@ -722,9 +727,6 @@ export function reducer(state: State, a: Action): State {
         delete s.session.restStartedAt;
       }
       break;
-    case 'ADVANCE':
-      if (s.session?.status === 'active') s.session.seconds += a.seconds;
-      break;
     case 'TUTORIAL_FISH_CONFIRMED': {
       // 서버가 지급한 사실만 표시한다. 섬 잔액과 종료 보상을 여기서 다시 더하지 않는다.
       if (!s.session || s.session.id !== a.sessionId || s.session.version == null) return state;
@@ -926,18 +928,6 @@ export function reducer(state: State, a: Action): State {
       reward.acknowledged = true;
       break;
     }
-    case 'CLAIM_MEMBER': {
-      const q = i.quests.find((q) => q.id === a.id),
-        round = q?.rounds?.[a.day];
-      if (!round || !round.achieved.includes(a.memberId) || round.claimed.includes(a.memberId))
-        return state;
-      round.claimed.push(a.memberId);
-      i.fish = balance(i) + 10;
-      i.earned ??= {};
-      i.earned[a.memberId] = earnedBy(i, a.memberId) + 10;
-      log(t('ui.policy.resident_quest_reward_10_fish_cd037'), a.memberId);
-      break;
-    }
     case 'QUEST_SAVE': {
       // 일일 퀘스트: 방장이 만들고 수정한다(주민은 hostOnly에서 막힌다). 매일 새 회차로 평가한다
       if (!Number.isInteger(a.target) || a.target < 1 || !a.title?.trim()) return state;
@@ -1084,10 +1074,12 @@ export function reducer(state: State, a: Action): State {
       });
       break;
     }
-    case 'DECOR_POSITION':
-      return state;
     case 'THEME':
-      if (a.value === 'default' || i.sharedOwned.includes(a.value)) {
+      if (
+        a.value === 'default' ||
+        i.sharedOwned.includes(a.value) ||
+        (a.kind === 'island' && s.islandThemes?.includes(a.value))
+      ) {
         if (a.kind === 'building') {
           i.buildingThemes ??= {};
           i.buildingThemes[a.building || 'hall'] = a.value;
@@ -1152,10 +1144,6 @@ export function reducer(state: State, a: Action): State {
       i.capacity = v;
       break;
     }
-    case 'MAILBOX_GUIDE_DONE':
-      if (typeof a.userId !== 'string' || !shouldShowMailboxGuide(s, a.userId)) return state;
-      s.mailboxGuideSeenBy = [...(s.mailboxGuideSeenBy ?? []), a.userId];
-      break;
     case 'SHOP_GUIDE_DONE':
       if (typeof a.userId !== 'string' || !shouldShowShopGuide(s, a.userId)) return state;
       s.shopGuideSeenBy = [...(s.shopGuideSeenBy ?? []), a.userId];
@@ -1240,16 +1228,6 @@ export function reducer(state: State, a: Action): State {
     case 'SCREEN_TIME':
       s.screenMinutes = Math.max(0, a.value);
       break;
-    case 'SCREEN_TIME_DAY':
-      s.screenDays ??= {};
-      if (s.screenTimeUnconfirmedDays?.includes(a.day)) break;
-      s.screenDays[a.day] = Math.max(0, a.value);
-      for (const island of s.islands.filter(
-        (candidate) => candidate.joined && candidate.buildings.includes('board'),
-      ))
-        for (const quest of island.quests) ensureQuestRound(island, quest, a.day);
-      evaluateQuests(s, now);
-      break;
     case 'SCREEN_TIME_HISTORY':
       s.screenDays ??= {};
       for (const bucket of a.buckets ?? []) {
@@ -1283,6 +1261,9 @@ export function reducer(state: State, a: Action): State {
       s.tutorialRevision = (s.tutorialRevision ?? 0) + 1;
       // 서버 온보딩 스냅샷도 계정과 함께 버린다 — A 계정의 orphan 신청이 B 계정에 섞이지 않게
       s.serverIslands = null;
+      // 개인 보유·시즌 섬 테마도 계정 것이다
+      delete s.islandThemes;
+      delete s.seasonalIslandThemes;
       break;
     // ── 친구·편지 ──
     case 'FRIENDS_SYNC': {
@@ -1439,7 +1420,6 @@ export function reducer(state: State, a: Action): State {
     default:
       return state;
   }
-  if (['FINISH', 'QUEST_SAVE', 'SCREEN_TIME', 'SCREEN_TIME_DAY'].includes(a.type))
-    evaluateQuests(s, now);
+  if (['FINISH', 'QUEST_SAVE', 'SCREEN_TIME'].includes(a.type)) evaluateQuests(s, now);
   return s;
 }

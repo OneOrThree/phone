@@ -27,12 +27,13 @@ final class IslandSummaries {
 
     /**
      * @param kicked 보는 사람이 이 섬에서 강퇴돼 나가 있는가 — 가입 방식({@link #approvalRequiredFor})을 가른다
+     * @param themeId 지금 켜진 섬 테마(V18) — 구경 온 사람도 같은 테마로 섬을 그린다. 외양 행이 없으면 default
      */
     static IslandSummaryView of(Group island, boolean kicked, int memberCount, String membershipStatus,
-                                UUID joinRequestId, boolean arrivedBefore) {
+                                UUID joinRequestId, boolean arrivedBefore, String themeId) {
         return new IslandSummaryView(island.getId(), island.getName(), introOf(island),
                 visibilityOf(island), approvalRequiredFor(island, kicked), memberCount, island.getMaxMembers(),
-                membershipStatus, null, null, joinRequestId, arrivedBefore,
+                membershipStatus, null, themeId, joinRequestId, arrivedBefore,
                 greetingOf(island), island.getGreeting() == null);
     }
 

@@ -26,6 +26,15 @@ def secret(**overrides: object) -> dict[str, object]:
 
 
 class WriteComposeEnvTest(unittest.TestCase):
+    def test_commerce_worker_flag_only_reaches_business(self) -> None:
+        baseline = {key: f"fixture-{key}" for keys in MODULE.SERVICE_REQUIRED_KEYS.values() for key in keys}
+        baseline.update({key: f"fixture-{key}" for key in MODULE.TRANSITION_KEYS})
+        baseline["SVC_TOKEN_CONSOLE_TO_NOTI"] = "member-1:console"
+        baseline["COMMERCE_OPERATIONS_ENABLED"] = "true"
+        for service in ("data-api", "business-api", "notification"):
+            rendered = MODULE.render(baseline, f"example/{service}:1", service)
+            self.assertEqual("COMMERCE_OPERATIONS_ENABLED='true'" in rendered, service == "business-api")
+
     def test_data_console_tokens_are_optional_and_isolated(self) -> None:
         keys = tuple(f"SVC_TOKEN_CONSOLE_MEMBER_{number}_TO_DATA" for number in range(1, 4))
         base = {key: f"value-{key}" for key in

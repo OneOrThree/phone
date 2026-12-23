@@ -113,6 +113,7 @@ export function FocusVisit({ e, islandId, onBack }: any) {
         onRaft={close}
         raftLabel={visiting ? t('focusFlow.common.raftLabelVisiting') : undefined}
         gram={i.buildings.includes('gram')}
+        themeId={i.theme}
         inert={!!catInfo}
       >
         {(size, sizeY, zoom) => {

@@ -1,4 +1,55 @@
 {
+  "attendance": {
+    "title": "Weekly check-in",
+    "short": "Check in",
+    "available": "Claim today’s check-in reward",
+    "day": "Day {{day}}",
+    "today": "Today",
+    "received": "Claimed",
+    "fish": "{{count}} fish",
+    "progress": "Checked in {{count}} of 7 days",
+    "success": "{{count}} fish added to the island bank!",
+    "reset": "Check in daily at 00:00 UTC.\nA new board starts on Sunday."
+  },
+  "rewards": {
+    "attendanceLedger": "Check-in reward",
+    "adLedger": "Ad reward",
+    "title": "Check in and earn rewards",
+    "week": "{{count}}/7 days · Resets at 00:00 UTC daily. A new board starts on Sunday.",
+    "stored": "{{count}} fish saved until your next check-in on an island.",
+    "claim": "Check in · {{count}} island fish",
+    "done": "Checked in today",
+    "fishBalance": "Island fish",
+    "fishBuy": "Buy for {{count}} fish",
+    "fishConfirm": "Confirm {{count}} fish",
+    "moreAds": "{{count}} regular ads to cover the gap",
+    "priceAds": "Equivalent to {{count}} regular ad rewards.",
+    "double": "Check-in ad +{{count}} fish · shared limit",
+    "total": "Check-in {{base}} + ad {{bonus}} · {{count}} fish total",
+    "sharedCost": "Spend {{count}} fish from the shared island wallet. Only you own the theme, even after leaving.",
+    "unavailable": "Another ad is in progress or the reward changed. Try again later.",
+    "rejected": "This ad was not credited. Check your reward history.",
+    "cooldown": "Ad available in {{count}} min",
+    "ad": "Watch a full ad for {{count}} island fish",
+    "watched": "Ad reward received today",
+    "pending": "Verifying your ad. Check back shortly.",
+    "incomplete": "Watch the full ad to receive your reward.",
+    "error": "Could not verify your rewards. Try again shortly.",
+    "checkoutDemo": "Payments are unavailable in the web demo.",
+    "storeBuy": "Buy for {{price}}",
+    "storeUnavailable": "Store purchases are currently unavailable.",
+    "storePending": "Waiting for approval or delivery. Please do not buy again.",
+    "restore": "Restore purchases",
+    "restored": "Purchases verified.",
+    "noPurchases": "No purchases to restore for this account.",
+    "checkoutMobile": "Card payments are available on desktop browsers only.",
+    "checkoutUnavailable": "Card payments are currently unavailable.",
+    "checkoutUnsupported": "This item does not support card payments.",
+    "checkoutError": "Payment not confirmed. Check your payment history.",
+    "paid": "Paid. Check your wardrobe.",
+    "confirm": "Check payment again",
+    "buy": "{{title}} · Pay KRW {{price}} by card"
+  },
   "common": {
     "back": "Back",
     "characterLimit": "Up to {{max}} characters · {{count}}/{{max}}",
@@ -1398,6 +1449,10 @@
     "more": "Load more"
   },
   "developerLetter": {
+    "optionalTitle": "An update is available",
+    "optionalBody": "Would you like to update now? You can keep using Cattus and update later.",
+    "openStore": "Update now",
+    "storeError": "Couldn’t open the store. Please try again later.",
     "from": "A letter from the team",
     "signature": "With love, the Focus Cat team",
     "tapToOpen": "Tap to open",
@@ -2385,6 +2440,63 @@
       "THREAT": "Threats or violence",
       "PRIVACY_IMPERSONATION": "Privacy or impersonation",
       "OTHER": "Other"
+    }
+  },
+  "islandThemes": {
+    "christmas": {
+      "name": "Christmas Island",
+      "description": "Snowy island · Big tree · Fairy lights · Winter buildings",
+      "merchant": {
+        "name": "Rudolph",
+        "bubble": {
+          "sell1": "Hey there, come see the snow!",
+          "sell2": "This island would look lovely in white",
+          "sell3": "Looking is free~",
+          "sell4": "January 20 is my last day here!",
+          "owned1": "See? I've got an eye for snow!",
+          "owned2": "Your island came out nice and white~",
+          "owned3": "Merry Christmas! I'll be back"
+        },
+        "dialog": {
+          "sell": "Hey there, want to turn this island wintry?",
+          "sellLater": "Later",
+          "sellBrowse": "Take a look",
+          "done": "Deal! Your island came out nice and white~",
+          "owned": "How's the snow? I'll be around through January 20",
+          "ok": "Great"
+        }
+      }
+    },
+    "ui": {
+      "decor": "Decorate island",
+      "defaultIsland": "Soda Island",
+      "applied": "In use",
+      "apply": "Apply",
+      "themes": "Islands",
+      "buildings": "Buildings",
+      "baseInfo": "A sunny island by the sea",
+      "personal": "Personal",
+      "season": "Seasonal",
+      "base": "Free · Included",
+      "unavailable": "Sale ended",
+      "shake": "Preview island",
+      "take": "Get it",
+      "preview": "Preview",
+      "saleThrough": "On sale through {{date}} · Keep forever",
+      "buy": "Buy",
+      "previewOnly": "Preview only · Not purchased",
+      "returnHome": "Back to island",
+      "purchaseInfo": "Keep this theme and choose when to apply it.",
+      "demoComplete": "Demo purchase complete",
+      "complete": "Purchase complete",
+      "saved": "Saved {{name}} to your themes.",
+      "demoLater": "Your island is unchanged. Switch themes in the shop anytime.",
+      "hallLater": "Your island is unchanged. Switch themes at the hall anytime.",
+      "applyNow": "Apply now",
+      "later": "Apply later",
+      "paid": "Paid. Apply your theme at the hall.",
+      "claimThrough": "Free through {{date}} (Korea time)",
+      "backToShop": "Back to the market"
     }
   }
 }

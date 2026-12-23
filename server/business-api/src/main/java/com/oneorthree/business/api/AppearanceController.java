@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
@@ -28,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * 보유품·외양 4종의 공개 표면 (GROMO-1783, island-appearance LLD §3~§4).
@@ -49,6 +51,8 @@ public class AppearanceController {
             Set.of("clothes", "decor", "head", "neck", "shoes", "hull", "position");
     /** 공동 PATCH 의 외양 필드 — expectedVersion 은 외양 필드가 아니라 별도 계약이다. */
     private static final Set<String> ISLAND_FIELDS = Set.of("islandThemeId", "buildingThemes");
+    /** 섬 테마 ID — 상품 ID 형식(상점의 productId 와 같은 규칙)이라 내부 경로 한 칸에 그대로 들어간다. */
+    private static final Pattern THEME_ID = Pattern.compile("[A-Za-z0-9._-]{1,80}");
 
     private final AppearanceUseCase appearance;
     private final SettingsSessionGuard sessions;
@@ -80,6 +84,20 @@ public class AppearanceController {
         UUID key = CommandKeys.required(request);
         PatchCarrier carrier = carrier(body, PERSONAL_FIELDS);
         return appearance.patchMine(claims, carrier.fields(), carrier.values(), key, properties.deadline());
+    }
+
+    /**
+     * 시즌 섬 테마 무료 받기 — 요청자 개인 보유로 지급하고 갱신된 개인 인벤토리를 돌려준다. {@code Idempotency-Key}
+     * (UUID36) 필수, 본문 없음. 이미 가졌으면 그대로 성공한다. 형식이 상품 ID 가 아니면 상류를 부르지 않고 404 다.
+     */
+    @PostMapping("/me/island-themes/{themeId}/claim")
+    public PersonalInventoryView claimIslandTheme(@PathVariable String themeId, HttpServletRequest request) {
+        AccessTokenClaims claims = sessions.requireSession(request);
+        UUID key = CommandKeys.required(request);
+        if (!THEME_ID.matcher(themeId).matches()) {
+            throw new PublicApiException(ApiErrorCode.PRODUCT_NOT_FOUND, "themeId");
+        }
+        return appearance.claimIslandTheme(claims, themeId, key, properties.deadline());
     }
 
     /** 공동 인벤토리 (LLD §3 GET) — 활성 주민만 본다. */

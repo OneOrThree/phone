@@ -21,7 +21,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 꾸미기 아이템 현황·추첨 풀 관리 경로 5종이 <b>실제</b> {@code application-satellites.yml} 의 console-member-1/2/3 허용목록을
+ * 꾸미기 아이템 현황·추첨 풀·보상 정책 관리 경로 11종이 <b>실제</b> {@code application-satellites.yml} 의 console-member-1/2/3 허용목록을
  * 통과하고 business 에는 열리지 않는지 검증한다 (GROMO-2829, {@code InternalIslandPromotionAllowlistTest} 와 같은 방식).
  * 통합 테스트는 자기 허용목록을 따로 등록하므로 배포 파일의 오타는 여기서만 잡힌다.
  */
@@ -34,7 +34,7 @@ class InternalCustomizationRewardPoolAllowlistTest {
     @DisplayName("새 컨트롤러의 모든 매핑을 console-member-1/2/3 허용목록이 열고 business 는 열지 않는다")
     void everyRouteIsAllowedForConsoleMembersOnly() throws IOException {
         List<String> routes = routesOf(InternalCustomizationRewardPoolAdminController.class);
-        assertThat(routes).as("5종이 모두 잡혔는지 — 매핑이 늘면 허용목록도 함께 늘어야 한다").hasSize(5);
+        assertThat(routes).as("11종이 모두 잡혔는지 — 매핑이 늘면 허용목록도 함께 늘어야 한다").hasSize(11);
 
         for (String caller : List.of("console-member-1", "console-member-2", "console-member-3")) {
             List<String> allow = shippedAllowlist(caller);

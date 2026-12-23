@@ -33,6 +33,7 @@ import {
   labelBox,
   seatProblem,
 } from '@/screens/focus/FishingIsland';
+import { DailyRewards } from '@/screens/shop/DailyRewards';
 import { FocusResultSummary } from '@/screens/focus/FocusResultSummary';
 import { GoldenFishCutscene } from '@/screens/focus/GoldenFishCutscene';
 import { RestGroup } from '@/screens/focus/RestGroup';
@@ -50,7 +51,7 @@ import {
   TutorialSpotlight,
   useScreenReaderEnabled,
   useSpotlightTarget,
-} from '@/screens/island/NpcGuide';
+} from '@/components/NpcGuide';
 import { useShop } from '@/screens/island/useShop';
 import { DepartureStory } from '@/screens/world/DepartureStory';
 import { Sailing } from '@/screens/world/WorldViews';
@@ -1431,6 +1432,7 @@ export function FocusFlow({ e: environment }: any) {
         </View>
       }
     >
+      {serverQuests && result && <DailyRewards refresh={() => e.retryHome?.()} />}
       <FocusResultSummary
         subject={result?.subject ?? t('focusFlow.result.defaultSubject')}
         seconds={result?.seconds ?? 0}
@@ -1792,6 +1794,7 @@ export function FocusFlow({ e: environment }: any) {
           onSitAccessible={r === 'fishingArrival' ? selectAccessibleSpot : undefined}
           onRaft={raft}
           gram={i.buildings.includes('gram')}
+          themeId={i.theme}
           onGram={musicRoute ? () => setDialog('music') : undefined}
           seated={seated}
           focusHud={focusing}

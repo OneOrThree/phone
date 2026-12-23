@@ -407,13 +407,29 @@ test('PLAYBACK_SYNC는 서버의 null 곡을 명시적인 미선택 상태로 �
   assert.equal(currentIsland(next).track, null);
   assert.equal(currentIsland(next).playing, false);
 });
+test('이전 소다 섬은 기본 테마로 열고 구매 내역과 잔액은 유지한다', () => {
+  const saved = initialState(true);
+  const island = currentIsland(saved);
+  island.theme = 'soda-theme';
+  island.sharedOwned.push('soda-theme');
+  island.fish = 200;
+  saved.orders = [
+    { id: 'old', product: 'soda-theme', price: 1000, currency: 'fish', at: 1, islandId: island.id },
+  ];
+  const next = act(initialState(), 'LOAD', { state: saved });
+  assert.equal(currentIsland(next).theme, 'default');
+  assert.equal(balance(currentIsland(next)), 200);
+  assert.deepEqual(next.orders, saved.orders);
+  assert.deepEqual(act(next, 'BUY', { id: 'soda-theme' }), next);
+});
 test('상품은 섬 잔액으로 구매하고 중복 결제를 막으며, 탈퇴해도 개인 보유품은 남긴다', () => {
   let s = initialState(true);
   assert.ok(products.every((p) => p.kind !== 'clothes'));
-  s = act(s, 'BUY', { id: 'soda-theme' });
-  assert.equal(balance(currentIsland(s)), 200);
-  assert.ok(currentIsland(s).sharedOwned.includes('soda-theme'));
   assert.deepEqual(act(s, 'BUY', { id: 'soda-theme' }), s);
+  s = act(s, 'BUY', { id: 'strawberry-roof' });
+  assert.equal(balance(currentIsland(s)), 750);
+  assert.ok(currentIsland(s).sharedOwned.includes('strawberry-roof'));
+  assert.deepEqual(act(s, 'BUY', { id: 'strawberry-roof' }), s);
   s.owned = ['flag'];
   currentIsland(s).members = [];
   s = act(s, 'LEAVE');
@@ -1677,7 +1693,7 @@ test('탈퇴한 섬에서는 주민 전용 기록을 추가하거나 재화를 �
     ['START', { subject: '집중' }],
     ['COMMENT', { id: 'welcome', text: '댓글' }],
     ['MESSAGE', { text: '메시지' }],
-    ['BUY', { id: 'soda-theme' }],
+    ['BUY', { id: 'strawberry-roof' }],
   ] as const)
     assert.deepEqual(act(s, type, data), s);
 });

@@ -21,13 +21,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** 새 배포마다 실행하는 기본 데이터 콜백의 복구·보존·충돌·동시성 계약. */
 class V0DefaultSeedTest {
     private static final PostgreSQLContainer<?> POSTGRES;
+    // catalog_assets 는 기본 데이터 162행 + V18 마이그레이션이 넣는 개인 섬 테마 1행이다.
     private static final Map<String, Integer> DEFAULT_COUNTS = Map.ofEntries(
             Map.entry("construction_cost_policies", 7), Map.entry("construction_cost_policy_publication", 1),
-            Map.entry("focus_reward_policies", 1), Map.entry("catalog_assets", 162),
+            Map.entry("focus_reward_policies", 1), Map.entry("catalog_assets", 163),
             Map.entry("magazine_asset_meta", 64), Map.entry("audio_tracks", 3),
             Map.entry("customization_reward_policies", 2), Map.entry("customization_reward_items", 110),
-            Map.entry("shop_product_revisions", 35), Map.entry("shop_catalog_publications", 1),
-            Map.entry("shop_catalog_publication_entries", 35), Map.entry("shop_catalog_active_publication", 1));
+            Map.entry("shop_product_revisions", 61), Map.entry("shop_catalog_publications", 2),
+            Map.entry("shop_catalog_publication_entries", 71), Map.entry("shop_catalog_active_publication", 1));
 
     static {
         POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
@@ -105,13 +106,13 @@ class V0DefaultSeedTest {
         migrate();
 
         assertThat(jdbc.queryForObject("SELECT publication_version FROM shop_catalog_active_publication",
-                Long.class)).isEqualTo(1L);
+                Long.class)).isEqualTo(2L);
         assertThat(jdbc.queryForList("SELECT product_id FROM shop_catalog_publication_entries "
                 + "WHERE publication_version=1 AND category='island' ORDER BY display_order", String.class))
                 .containsExactly("strawberry-roof", "strawberry-board", "strawberry-tower", "strawberry-mail",
                         "strawberry-shop");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM shop_catalog_publication_entries e "
-                + "JOIN catalog_assets a ON a.product_id=e.product_id WHERE e.category='personal' "
+                + "JOIN catalog_assets a ON a.product_id=e.product_id WHERE e.publication_version=2 AND e.category='personal' "
                 + "AND a.kind IN ('head','neck','shoes') AND a.owner_type='user'", Integer.class)).isEqualTo(30);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM catalog_assets WHERE product_id='soda-theme'",
                 Integer.class)).isZero();
@@ -120,9 +121,9 @@ class V0DefaultSeedTest {
     @Test
     void 운영이_옮긴_상점_발행포인터와_발행본_시각은_보존한다() {
         migrate();
-        jdbc.update("INSERT INTO shop_catalog_publications(version) VALUES (2)");
+        jdbc.update("INSERT INTO shop_catalog_publications(version) VALUES (3)");
         jdbc.update("UPDATE shop_catalog_publications SET retired_at=now(), invalidated_at=now() WHERE version=1");
-        jdbc.update("UPDATE shop_catalog_active_publication SET publication_version=2, "
+        jdbc.update("UPDATE shop_catalog_active_publication SET publication_version=3, "
                 + "activated_at=now() - interval '1 day'");
         Map<String, Object> pointer = jdbc.queryForMap("SELECT * FROM shop_catalog_active_publication");
         Map<String, Object> first = jdbc.queryForMap("SELECT * FROM shop_catalog_publications WHERE version=1");
@@ -257,6 +258,6 @@ class V0DefaultSeedTest {
     private void assertVersionZero() {
         assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history", String.class))
                 .containsExactly("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17");
+                        "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29");
     }
 }

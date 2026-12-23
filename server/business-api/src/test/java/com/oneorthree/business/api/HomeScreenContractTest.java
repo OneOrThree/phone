@@ -40,7 +40,7 @@ class HomeScreenContractTest extends ScreenContractTestBase {
 
     private static final String DETAIL = "{\"id\":\"" + ISLAND + "\",\"name\":\"모래섬\",\"intro\":\"\","
             + "\"visibility\":\"public\",\"approvalRequired\":false,\"memberCount\":1,\"maxMembers\":15,"
-            + "\"membershipStatus\":\"active\",\"growthStage\":null,\"themeId\":null,"
+            + "\"membershipStatus\":\"active\",\"growthStage\":null,\"themeId\":\"xmas\","
             + "\"role\":\"host\",\"version\":3,"
             + "\"greeting\":\"모래섬에 온 걸 환영해요! 같이 집중해요 🐟\",\"greetingIsDefault\":true}";
     private static final String SUMMARY = "{\"date\":\"2026-09-17\",\"completedSeconds\":60,"
@@ -93,6 +93,8 @@ class HomeScreenContractTest extends ScreenContractTestBase {
                 .andExpect(jsonPath("$.data.island.id").value(ISLAND.toString()))
                 .andExpect(jsonPath("$.data.island.role").value("host"))
                 .andExpect(jsonPath("$.data.island.version").value(3))
+                // 지금 켜진 섬 테마(Data V18)를 그대로 싣는다 — 홈이 겨울 섬을 그린다.
+                .andExpect(jsonPath("$.data.island.themeId").value("xmas"))
                 .andExpect(jsonPath("$.data.island.greeting").value("모래섬에 온 걸 환영해요! 같이 집중해요 🐟"))
                 .andExpect(jsonPath("$.data.island.greetingIsDefault").value(true))
                 .andExpect(jsonPath("$.data.focusSummary.totalSeconds").value(90))

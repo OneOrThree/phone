@@ -1,0 +1,201 @@
+# iwinv 운영 수동 배포. 백오피스 단독 배포는 data 호스트의 기존 Compose 설정을 유지한다.
+# 환경 catus-production-iwinv 의 승인자 1명 승인 후 Tailscale OAuth(ephemeral tag:ci)로 사설망에 접속해
+# 공인 SSH 22번 포트 개방 없이 GES 시크릿을 안전 전달하고 deploy-iwinv.py를 실행한다.
+name: Cattus R2 CD (iwinv)
+on:
+  workflow_dispatch:
+    inputs:
+      role:
+        description: "app 서버 / backoffice 단독 / data 기반 서비스 포함"
+        type: choice
+        options: [app, backoffice, data]
+        required: true
+      slot:
+        description: "배포할 R2 이미지 슬롯 (a 또는 b)"
+        type: choice
+        options: [a, b]
+        default: a
+        required: true
+      canary_passive:
+        description: "카나리 패시브 모드 (백그라운드 크론·outbox·Kafka 소비·Flyway OFF, 정상 운영 배포는 false)"
+        type: boolean
+        default: false
+      enable_observability:
+        description: "app 호스트 선택형 Loki·Fluent Bit(R2) 함께 기동 (기본 Datadog Agent는 상시 기동)"
+        type: boolean
+        default: false
+      enable_backoffice:
+        description: "data 호스트 백오피스(SQLite) 함께 기동"
+        type: boolean
+        default: true
+      rollback:
+        description: "직전 정상 릴리스로 명시적 복구"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cattus-iwinv-cd-${{ inputs.role == 'backoffice' && 'data' || inputs.role }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: catus-production-iwinv
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tailscale Zero-Trust 사설망 연결 (ephemeral tag:ci)
+        uses: tailscale/github-action@v3
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
+          tags: tag:ci
+
+      - name: R2에서 슬롯 통합 manifest 다운로드 및 검증
+        env:
+          SLOT: ${{ inputs.slot }}
+          ROLLBACK: ${{ inputs.rollback }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_RELEASES_BUCKET: ${{ vars.R2_RELEASES_BUCKET || 'cattus-releases' }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_READ_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_READ_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          aws s3 cp "s3://${R2_RELEASES_BUCKET}/manifests/${SLOT}/release-iwinv.json" release-iwinv.json \
+            --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          python3 - <<'PY'
+          import json, os
+          with open("release-iwinv.json") as source:
+              manifest = json.load(source)
+          if manifest["slot"] != os.environ["SLOT"] or manifest["platform"] != "linux/amd64":
+              raise SystemExit("선택한 슬롯 또는 실행 환경과 배포 이미지가 다릅니다.")
+          if os.environ["ROLLBACK"] != "true" and manifest["revision"] != os.environ["GITHUB_SHA"]:
+              raise SystemExit("승인 대상 커밋과 R2 이미지가 다릅니다. 동일 커밋의 이미지 발행 여부를 확인하세요.")
+          print("Manifest OK:", manifest["version"], list(manifest["archives"]))
+          PY
+
+      - name: 데이터 서비스와 분리해 백오피스만 교체
+        if: inputs.role == 'backoffice'
+        env:
+          SLOT: ${{ inputs.slot }}
+          IWINV_DEPLOY_SSH_KEY: ${{ secrets.IWINV_DEPLOY_SSH_KEY }}
+          IWINV_HOSTS_JSON: ${{ secrets.IWINV_HOSTS_JSON }}
+          DISCORD_AD_WEBHOOK_URL: ${{ secrets.DISCORD_AD_WEBHOOK_URL }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_RELEASES_BUCKET: ${{ vars.R2_RELEASES_BUCKET || 'cattus-releases' }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_READ_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_READ_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$SLOT" == a || "$SLOT" == b ]]
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          printf '%s\n' "$IWINV_DEPLOY_SSH_KEY" > "$work/key"
+          printf '%s' "$DISCORD_AD_WEBHOOK_URL" > "$work/webhook"
+          host=$(jq -er '.data_tailscale_ip' <<<"$IWINV_HOSTS_JSON")
+          user=$(jq -er '.ssh_user // "ubuntu"' <<<"$IWINV_HOSTS_JSON")
+          unset IWINV_DEPLOY_SSH_KEY IWINV_HOSTS_JSON DISCORD_AD_WEBHOOK_URL
+          [[ "$host" =~ ^100\.[0-9]+\.[0-9]+\.[0-9]+$ && "$user" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          aws s3 cp "s3://${R2_RELEASES_BUCKET}/images/${SLOT}/backoffice.tar.gz" "$work/backoffice.tar.gz" \
+            --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
+          opts=(-i "$work/key" -o StrictHostKeyChecking=accept-new -o BatchMode=yes)
+          remote="$user@$host"
+          dir=$(ssh "${opts[@]}" "$remote" 'mktemp -d /tmp/cattus-bo.XXXXXXXX')
+          [[ "$dir" =~ ^/tmp/cattus-bo\.[a-zA-Z0-9]{8}$ ]]
+          trap 'ssh "${opts[@]}" "$remote" "sudo rm -rf -- $dir" || echo "::warning::원격 임시 폴더 정리 필요"; rm -rf "$work"' EXIT
+          scp "${opts[@]}" "$work/backoffice.tar.gz" "$work/webhook" release-iwinv.json \
+            .github/scripts/v2/iwinv/backoffice-only.py "$remote:$dir/"
+          ssh "${opts[@]}" "$remote" "cd $dir && sudo python3 backoffice-only.py $SLOT"
+
+      - name: GES JSON 임시 번들 조립 및 Tailscale SSH 원격 deploy-iwinv.py 실행
+        if: inputs.role != 'backoffice'
+        env:
+          ROLE: ${{ inputs.role }}
+          CANARY_PASSIVE: ${{ inputs.canary_passive }}
+          ENABLE_OBS: ${{ inputs.enable_observability }}
+          ENABLE_BO: ${{ inputs.enable_backoffice }}
+          ROLLBACK: ${{ inputs.rollback }}
+          IWINV_DEPLOY_SSH_KEY: ${{ secrets.IWINV_DEPLOY_SSH_KEY }}
+          IWINV_HOSTS_JSON: ${{ secrets.IWINV_HOSTS_JSON }}
+          CATUS_PROD_ENV_JSON: ${{ secrets.CATUS_PROD_ENV_JSON }}
+          CATUS_PROD_DB_JSON: ${{ secrets.CATUS_PROD_DB_JSON }}
+          CATUS_PROD_ORIGIN_CERT_JSON: ${{ secrets.CATUS_PROD_ORIGIN_CERT_JSON }}
+          CATUS_BACKOFFICE_ENV_JSON: ${{ secrets.CATUS_BACKOFFICE_ENV_JSON }}
+          DISCORD_AD_WEBHOOK_URL: ${{ inputs.role == 'data' && secrets.DISCORD_AD_WEBHOOK_URL || '' }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_WRITE_ACCESS_KEY_ID: ${{ secrets.R2_WRITE_ACCESS_KEY_ID }}
+          R2_WRITE_SECRET_ACCESS_KEY: ${{ secrets.R2_WRITE_SECRET_ACCESS_KEY }}
+          R2_LOGS_ACCESS_KEY_ID: ${{ secrets.R2_LOGS_ACCESS_KEY_ID }}
+          R2_LOGS_SECRET_ACCESS_KEY: ${{ secrets.R2_LOGS_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"' EXIT
+
+          printf '%s\n' "$IWINV_DEPLOY_SSH_KEY" > "$WORK/id_ed25519"
+          chmod 600 "$WORK/id_ed25519"
+
+          mkdir -p "$WORK/secrets"
+          printf '%s' "$IWINV_HOSTS_JSON" > "$WORK/secrets/hosts.json"
+          printf '%s' "$CATUS_PROD_ENV_JSON" > "$WORK/secrets/env.json"
+          printf '%s' "$CATUS_PROD_DB_JSON" > "$WORK/secrets/db.json"
+          printf '%s' "$CATUS_PROD_ORIGIN_CERT_JSON" > "$WORK/secrets/origin-cert.json"
+          python3 - <<'PY' > "$WORK/secrets/backoffice.json"
+          import json, os
+          console = json.loads(os.environ["CATUS_BACKOFFICE_ENV_JSON"])
+          console.pop("DISCORD_AD_WEBHOOK_URL", None)
+          if os.environ["ROLE"] == "data" and os.environ.get("DISCORD_AD_WEBHOOK_URL"):
+              console["DISCORD_AD_WEBHOOK_URL"] = os.environ["DISCORD_AD_WEBHOOK_URL"]
+          print(json.dumps(console))
+          PY
+          python3 - <<'PY' > "$WORK/secrets/r2.json"
+          import json, os
+          print(json.dumps({
+              "endpoint_url": os.environ["R2_ENDPOINT"],
+              "releases_bucket": "cattus-releases",
+              "backups_bucket": "cattus-backups",
+              "logs_bucket": "cattus-logs",
+              "access_key_id": os.environ["R2_WRITE_ACCESS_KEY_ID"],
+              "secret_access_key": os.environ["R2_WRITE_SECRET_ACCESS_KEY"],
+              "logs_access_key_id": os.environ.get("R2_LOGS_ACCESS_KEY_ID", ""),
+              "logs_secret_access_key": os.environ.get("R2_LOGS_SECRET_ACCESS_KEY", ""),
+          }))
+          PY
+
+          TARGET_HOST="$(python3 -c "import json; h=json.load(open('$WORK/secrets/hosts.json')); print(h['${ROLE}_tailscale_ip'])")"
+          SSH_USER="$(python3 -c "import json; h=json.load(open('$WORK/secrets/hosts.json')); print(h.get('ssh_user','ubuntu'))")"
+          VOL_UUID="$(python3 -c "import json; h=json.load(open('$WORK/secrets/hosts.json')); print(h.get('data_volume_uuid','none'))")"
+          COMPOSE_FILE="/opt/catus-V2/infra/${ROLE}/compose-${ROLE}.yml"
+
+          FLAGS=(--role "$ROLE" --manifest /tmp/cattus-cd-run/release-iwinv.json --secrets-dir /tmp/cattus-cd-run/secrets --compose-file "$COMPOSE_FILE" --volume-uuid "$VOL_UUID")
+          if [ "$CANARY_PASSIVE" = "true" ]; then FLAGS+=(--canary-passive); fi
+          if [ "$ENABLE_OBS" = "true" ]; then FLAGS+=(--enable-observability); fi
+          if [ "$ENABLE_BO" = "true" ]; then FLAGS+=(--enable-backoffice); fi
+          if [ "$ROLLBACK" = "true" ]; then FLAGS+=(--rollback); fi
+
+          SSH_OPTS=(-i "$WORK/id_ed25519" -o StrictHostKeyChecking=accept-new -o BatchMode=yes)
+          ssh "${SSH_OPTS[@]}" "${SSH_USER}@${TARGET_HOST}" "sudo rm -rf /tmp/cattus-cd-run && sudo mkdir -p /tmp/cattus-cd-run/secrets && sudo chown -R ${SSH_USER}:${SSH_USER} /tmp/cattus-cd-run && chmod 700 /tmp/cattus-cd-run /tmp/cattus-cd-run/secrets"
+          scp "${SSH_OPTS[@]}" release-iwinv.json "${SSH_USER}@${TARGET_HOST}:/tmp/cattus-cd-run/release-iwinv.json"
+          scp "${SSH_OPTS[@]}" "$WORK/secrets/"*.json "${SSH_USER}@${TARGET_HOST}:/tmp/cattus-cd-run/secrets/"
+
+          # 서버에 설치한 배포 엔진은 그대로 둔다. 명시적 롤백은 기존 엔진과 기존 템플릿을 사용한다.
+          PREPARE=""
+          ENGINE=/opt/catus-V2/infra/scripts/deploy-iwinv.py
+          if [ "$ROLLBACK" != "true" ]; then
+            scp "${SSH_OPTS[@]}" .github/scripts/v2/iwinv/{prepare-commerce.sh,base.sha256,commerce.sha256,commerce.patch} "${SSH_USER}@${TARGET_HOST}:/tmp/cattus-cd-run/"
+            PREPARE="sudo bash /tmp/cattus-cd-run/prepare-commerce.sh /opt/catus-V2/infra /tmp/cattus-cd-run/infra;"
+            ENGINE=/tmp/cattus-cd-run/infra/scripts/deploy-iwinv.py
+          fi
+
+          # 원격 실행 후 원본 JSON 번들은 성공/실패와 무관하게 즉시 삭제한다.
+          ssh "${SSH_OPTS[@]}" "${SSH_USER}@${TARGET_HOST}" \
+            "set -e; trap 'sudo rm -rf /tmp/cattus-cd-run' EXIT; ${PREPARE} sudo python3 ${ENGINE} ${FLAGS[*]}"

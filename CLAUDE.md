@@ -5,7 +5,6 @@ Rules for Claude Code in this repository. They apply everywhere. A nested guide 
 | Subtree | Nested guide |
 | --- | --- |
 | `app/app-dev/` | `app/app-dev/CLAUDE.md` (UI work: `app/app-dev/DESIGN.md`) |
-| `app/legacy/app-dev/` | `app/legacy/app-dev/.claude/CLAUDE.md` |
 | `server/data-api/` | `server/data-api/CLAUDE.md` |
 | `server/realtime/` | `server/realtime/CLAUDE.md` |
 | `backoffice/` | `backoffice/CLAUDE.md` → `backoffice/AGENTS.md` |
@@ -18,7 +17,7 @@ Cattus is the app in which users, as cats, focus together on islands and grow th
 
 - Write with the terms in [CONTEXT.md](CONTEXT.md). Its `_Avoid_` lines list the old words.
 - Keep identifiers that carry old names as they are (`GROMO-####`, `com.oneorthree.gromo`, `gromo_chat`, `catus-*`, code package `group`, …). CONTEXT.md lists them.
-- 2.0 is the generation in development and production. Gromo 1.x (`app/legacy/`) is frozen at store version 1.1.0: it takes hotfixes only, never 2.0 features.
+- 2.0 is the generation in development and production. Gromo 1.x is retired: its app code was removed from this repository on 2026-11-21 (GROMO-2906) and survives in the `OneOrThree/gromo` repository and in git history.
 
 ## Hard lines
 
@@ -36,7 +35,6 @@ Follow these in every task. An earlier approval, an open ticket or "keep going" 
 | Path | What it is |
 | --- | --- |
 | `app/app-dev/` | The 2.0 mobile app: React Native + Expo (TypeScript) with native iOS and Android projects. It calls Business API over HTTP and Realtime over `/ws/realtime`, and keeps local state on the device. Mock data runs only in demo and review modes. |
-| `app/legacy/` | The frozen Gromo 1.x app (`app-dev/`), its source art (`assets/`) and local web helpers (`scripts/`). No CI covers it. |
 | `server/business-api/` | Public HTTP API of the app, including the screen bundles `/screens/*`. |
 | `server/data-api/` | Product data and its rules. Business API calls it over `/internal/*`. |
 | `server/realtime/` | STOMP chat and presence over WebSocket, with its own database `gromo_chat`. |
@@ -51,7 +49,7 @@ Follow these in every task. An earlier approval, an open ticket or "keep going" 
 | `.github/` | Workflows and CI scripts. |
 | `.claude/` | Hooks, commands and agents for Claude Code. |
 
-Local-only, gitignored folders: `doc/` (owner's planning scratch), `logs/`, `server/data-api/docs/` except its `db/` folder, `app/app-dev/.docs/`, `app/legacy/app-dev/.docs/`. Put anything for teammates in `docs/`.
+Local-only, gitignored folders: `doc/` (owner's planning scratch), `logs/`, `server/data-api/docs/` except its `db/` folder, `app/app-dev/.docs/`. Put anything for teammates in `docs/`.
 
 ## Language
 
@@ -61,11 +59,11 @@ Write commit messages, PR text, code comments and docs in Korean. Keep code iden
 
 The canon is [docs/conventions/git-pr-conventions.md](docs/conventions/git-pr-conventions.md). When this summary and the canon disagree, the canon wins.
 
-- Create the branch before the first edit: `<area><type>/GROMO-####-<slug>`. `b` = `server/**`, `a` = `app/**`, `doc/` = `docs/**` only, no prefix for cross-cutting work (`.github/`, `.claude/`, `backoffice/`, `smoke/`, `assets-cdn/`). The settings hook pushes a new branch when you create it.
-- Title commits and PRs `[TYPE] GROMO-#### 한 줄 요약`, with TYPE one of `FEAT`, `FIX`, `CHORE`, `REFACTOR`. Write the body with the eight sections of `.github/pull_request_template.md`.
+- Create the branch before the first edit: `<area><type>/<slug>`. A Jira ticket is optional; when one exists you may put its key before the slug (`afix/GROMO-1637-focus-shield`). `b` = `server/**`, `a` = `app/**`, `doc/` = `docs/**` only, no prefix for cross-cutting work (`.github/`, `.claude/`, `backoffice/`, `smoke/`, `assets-cdn/`). The settings hook pushes a new branch when you create it.
+- Title commits and PRs `[TYPE] 한 줄 요약`, with TYPE one of `FEAT`, `FIX`, `CHORE`, `REFACTOR`. When the PR implements a ticket, put its key right after the TYPE (`[FIX] GROMO-1637 …`). Write the body with the sections of `.github/pull_request_template.md`; `## Jira` only when there is a ticket.
 - Get approval for each `git add`, `git commit` and `git push` through the permission prompt.
-- After you open a PR, post one `@claude` review request with 3–5 points for this PR. Never write `@claude` in later replies.
-- Merge only when the four merge conditions hold on the same commit. A person merges unless the owner delegated merging for the batch.
+- Review bots (`@claude`, codex) were removed on 2026-12-07; do not call them on a PR.
+- Merge only when the three merge conditions hold on the same commit. A person merges unless the owner delegated merging for the batch.
 - A same-repository `main` → `release` promotion follows [AGENTS.md](AGENTS.md) 「main → release 운영 승격」.
 
 Hooks in `.claude/settings.json` enforce part of this:
@@ -77,7 +75,7 @@ Hooks in `.claude/settings.json` enforce part of this:
 
 ## Jira
 
-The canon is [docs/conventions/jira-conventions.md](docs/conventions/jira-conventions.md) (classification, field ids) and [docs/conventions/jira-ticket-template.md](docs/conventions/jira-ticket-template.md) (body, creation gate).
+Tickets are optional: branches, commits and PRs do not need one. When you do create a ticket, the canon is [docs/conventions/jira-conventions.md](docs/conventions/jira-conventions.md) (classification, field ids) and [docs/conventions/jira-ticket-template.md](docs/conventions/jira-ticket-template.md) (body, creation gate).
 
 - Give each task exactly one `도메인`. Epics take none.
 - Create tickets with `/jira-assign` (one ticket) or `/jira-sync` (a whole PRD). Search for duplicates first.

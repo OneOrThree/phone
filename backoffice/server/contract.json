@@ -9,7 +9,8 @@
     "construction.policy.v1",
     "focus.policy.v1",
     "customization.grant.v1",
-    "customization.reward-pool.v1"
+    "customization.reward-pool.v1",
+    "commerce.policy.v1"
   ],
   "notification": [
     "notification.publication.v1",

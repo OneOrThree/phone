@@ -41,9 +41,12 @@ class V0BaselineMigrationTest {
         // V0 체인만 적용한다. 과거 V1~V138 은 섞이지 않는다.
         assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history", String.class))
                 .containsExactly("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
-                        "17");
+                        "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM pg_tables WHERE schemaname='public' "
-                + "AND tablename<>'flyway_schema_history'", Integer.class)).isEqualTo(92);
+                + "AND tablename<>'flyway_schema_history'", Integer.class)).isEqualTo(104);
+        assertThat(jdbc.queryForList("SELECT tablename FROM pg_tables WHERE schemaname='public' "
+                + "AND tablename IN ('reward_attempts', 'store_offers', 'store_purchases', 'store_refunds')", String.class))
+                .containsExactlyInAnyOrder("reward_attempts", "store_offers", "store_purchases", "store_refunds");
         assertThat(jdbc.queryForObject("SELECT to_regclass('public.islands') IS NOT NULL", Boolean.class)).isTrue();
         assertThat(jdbc.queryForObject("SELECT to_regclass('public.groups') IS NULL", Boolean.class)).isTrue();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM users", Integer.class)).isZero();

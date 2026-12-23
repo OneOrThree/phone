@@ -53,7 +53,6 @@
 | 공통 | [migration-immutable.yml](../../.github/workflows/migration-immutable.yml) | 적용된 마이그레이션 불변 | release 대상이 아닌 모든 PR. 통합 브랜치에 들어간 Flyway 파일의 수정·삭제·개명을 막는다. `db-tools` 잡(DB 전환 도구 검사)이 `server/data-api/docs/db/test-*.py` 4종을 돌린다(`test-backoffice-bridge-integration.py`는 Docker를 쓴다) |
 | 웹 | [metaverse-web-ci.yml](../../.github/workflows/metaverse-web-ci.yml) | Cattus 3D Web CI | 3D 웹과 공유 토큰 변경의 main PR·push 검사. localhost Worker만 실행하며 배포하지 않는다 |
 | 공통 | [agent-harness.yml](../../.github/workflows/agent-harness.yml) | Agent Harness | 모든 PR과 main push(경로 필터 없음). 에이전트 설정·게이트 자체 검사, 하네스 문서의 링크·경로·워크플로 언급, 이 지도에 활성 워크플로가 모두 있는지, 스킬 머리말, 루트 `CLAUDE.md` 12KB 상한, 용어집 금지어, `.claude/skills/*/scripts`의 `test_*.py` |
-| 공통 | [claude-review.yml](../../.github/workflows/claude-review.yml) | Claude PR Review | PR 댓글의 `@claude`. Claude PR 리뷰. 리뷰 줄 댓글 트리거는 잡 조건 때문에 늘 건너뛴다 |
 | 공통 | [smoke-check.yml](../../.github/workflows/smoke-check.yml) | Smoke Checks | `smoke/server/**` 변경 PR(main·release). 스모크 케이스 오프라인 검사 |
 | 공통 | [api-dog-generate.yml](../../.github/workflows/api-dog-generate.yml) | Generate OpenAPI Docs | Data·Business Java·`build.gradle` 변경 PR, main·release·`bfeat/`·`bfix/`·`brefactor/` push, 수동. OpenAPI 생성. push에서만 gh-pages 게시·Apidog 반영·Slack 알림 |
 | 공통 | [api-docs-cleanup.yml](../../.github/workflows/api-docs-cleanup.yml) | Cleanup Feature Docs | 브랜치 삭제. 지운 `bfeat/`·`bfix/`·`brefactor/`·`feat/` 브랜치의 OpenAPI 문서를 gh-pages에서 지운다 |
@@ -78,12 +77,15 @@
 | 운영 V2 | [redis-ci.prod-V2.yml](../../.github/workflows/redis-ci.prod-V2.yml) | Cattus redis CI V2 | `server/scripts/v2/prod/redis*` PR(main·release), release push, 수동. 테스트, release push에서 설정 묶음·`redis-v*-V2` 태그 발행 |
 | 운영 V2 | [redis-cd.prod-V2.yml](../../.github/workflows/redis-cd.prod-V2.yml) | Cattus redis CD V2 | 수동(release, `version`). `catus-production-V2` 승인 1회 → SSM으로 운영 Redis 배포 |
 | 운영 V2 | [satellite-ci.prod.yml](../../.github/workflows/satellite-ci.prod.yml) | Satellite CI (prod) | release 대상 PR. Business API·Notification 경계 계약 검사. 승격 PR은 기능 테스트를 건너뛴다 |
+| 운영 iwinv | [r2-ci.iwinv.yml](../../.github/workflows/r2-ci.iwinv.yml) | Cattus R2 Image CI (iwinv) | 관련 PR에서 단위 테스트·서버 4종 및 백오피스 `linux/amd64` 아카이브 빌드·로드 검증. main/release 수동 실행에서 Cloudflare R2(`cattus-releases` 2슬롯) 발행·재다운로드·SHA-256·통합 manifest 기록(기존 AWS V2 운영과 독립) |
+| 운영 iwinv | [r2-cd.iwinv.yml](../../.github/workflows/r2-cd.iwinv.yml) | Cattus R2 CD (iwinv) | main/release 수동 실행(`role`·`slot`·`rollback`). `catus-production-iwinv` 승인 후 Tailscale 사설망으로 배포한다. `app`은 API 서버, `backoffice`는 기존 설정을 사용해 관리 앱만 교체하며 실패 시 직전 Compose 설정으로 복구를 시도한다. `data`는 PostgreSQL·Kafka·Redis까지 재구성할 때만 선택한다. |
 | 백오피스 | [backoffice-ci.yml](../../.github/workflows/backoffice-ci.yml) | Backoffice CI | `backoffice/**` PR(main·release)과 main push, 수동. npm test·build와 관련 Python 테스트 |
 | 백오피스 | [backoffice-cd.prod-V2.yml](../../.github/workflows/backoffice-cd.prod-V2.yml) | Cattus backoffice CD V2 | `backoffice/**`(`.md` 제외) main push, 수동. 테스트·`backoffice-v*-V2` 발행 → `backoffice-production` 승인 1회 → SSM 운영 배포 |
 | 모바일 앱 | [app-lint.yml](../../.github/workflows/app-lint.yml) | Lint | `app/app-dev/**` PR과 main push, 다른 워크플로가 호출. ESLint·Prettier·tsc·jest |
 | 모바일 앱 | [app-android-build.yml](../../.github/workflows/app-android-build.yml) | Android Checks | Android 네이티브 입력 PR과 main push, 호출. Android 네이티브 컴파일·XML 검사 |
-| 모바일 앱 | [app-android-ci.yml](../../.github/workflows/app-android-ci.yml) | Android CI | `app/app-dev/**`(iOS 폴더 제외) PR과 main push, 수동. PR은 계약 테스트만. main은 서버 선행 게이트 뒤 운영 V2 서버용 AAB |
-| 모바일 앱 | [app-android-cd.yml](../../.github/workflows/app-android-cd.yml) | Android CD | Android CI 완료, 수동. 서명 뒤 Play internal 게시. 10-30 꺼졌다가 2026-11-02 18:08 KST 다시 켜짐 |
+| 모바일 앱 | [app-android-ci.yml](../../.github/workflows/app-android-ci.yml) | Android CI | `app/app-dev/**`(iOS 폴더 제외) PR과 main push, 수동. PR은 계약 테스트만. main은 운영 서버 코드가 다르거나 APP_COMPATIBILITY_RUN_ID가 없으면 검증용 AAB만 빌드하고 폐기한다. 배포 기록 조회 오류나 호환성 불일치는 실패한다. 두 검사를 통과해야 게시용 AAB를 만든다. 공개 SDK 설정은 GitHub 변수 POSTHOG_PROJECT_TOKEN과 POSTHOG_REGION에서 읽는다. |
+| 모바일 앱 | [app-android-cd.yml](../../.github/workflows/app-android-cd.yml) | Android CD | Android CI 완료, 수동. 서버 검사와 게시용 AAB 검증 뒤 play-internal 환경에서 서명하고 Play internal에 게시한다. 10-30 꺼졌다가 2026-11-02 18:08 KST 다시 켜짐 |
+| 모바일 앱 | [play-signing-check.yml](../../.github/workflows/play-signing-check.yml) | Play 업로드 키 검증 | main 수동 실행. play-internal의 업로드 키로 테스트 파일을 서명하고 인증서 지문을 확인한다. 앱을 빌드하거나 게시하지 않는다. |
 | 모바일 앱 | [app-ios-testflight-dev.yml](../../.github/workflows/app-ios-testflight-dev.yml) | iOS TestFlight (dev) | `app/app-dev/**`(Android·문서 제외) main push, 수동. 머지한 사람의 맥에서 dev TestFlight 업로드. 2026-11-02 현재 레포 변수 `IOS_DEV_RUNNERS`가 없어 main push 실행은 건너뛴다 |
 | 모바일 앱 | [image-cache-swift.yml](../../.github/workflows/image-cache-swift.yml) | 이미지 캐시 Swift 검사 | `modules/catus-asset-cache/**` PR과 main push. Swift 검사 |
 | 모바일 앱 | [ai-focus-integration.yml](../../.github/workflows/ai-focus-integration.yml) | AI Focus Integration Checks | AI 집중 측정 피처 브랜치(`afeat/GROMO-25*` 8개) 대상 PR. `app-lint`·`app-android-build`를 부른다 |
@@ -113,11 +115,12 @@
 
 ### 2-3 GitHub에 등록됐지만 파일이 없는 워크플로
 
-2026-11-02 GitHub 워크플로 목록 조회 기준이다. main에는 세 파일이 없다.
+2026-11-02 GitHub 워크플로 목록 조회 기준이다(마지막 항목만 2026-12-07). main에는 아래 파일이 없다.
 
 - `codex-review.yml`: PR #80(07-01, 머지 안 됨)에서 등록됐다. Codex 리뷰는 지금 `chatgpt-codex-connector` 앱이 붙인다.
 - `generate-api-docs.yml`: 05-16~05-26 `feat/mvp-core` 브랜치에서 돌았다. 표시 이름이 `api-dog-generate.yml`과 같다.
 - `link-handoff-ci.yml`: PR #736(09-11, 머지 안 됨)에서 등록됐다. `link/` 폴더는 없다.
+- `claude-review.yml`(Claude PR Review): 2026-12-07 리뷰 봇을 없애며 파일을 지웠다.
 
 ## 3. 환경
 

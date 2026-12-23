@@ -13,6 +13,7 @@ import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -38,6 +39,13 @@ public class IslandAppearance {
     /** 적용 중인 섬 테마 상품 — 해제는 {@link #THEME_DEFAULT}. */
     @Column(name = "island_theme_id", nullable = false, length = 80)
     private String islandThemeId = THEME_DEFAULT;
+
+    /**
+     * 섬 테마를 켠 사람 (V18) — 개인 보유 섬 테마로 켰을 때만 채운다. default·섬 공동 테마면 null 이다.
+     * 이 사람이 섬을 떠나면 그 섬 테마는 default 로 돌아간다({@link #revertThemeAppliedBy}).
+     */
+    @Column(name = "applied_by")
+    private UUID appliedBy;
 
     /** 완공 건물 → ThemeId|default 의 전체 맵. key 는 writer 만 늘린다. */
     @JdbcTypeCode(SqlTypes.JSON)
@@ -66,16 +74,35 @@ public class IslandAppearance {
 
     /**
      * 병합된 전체 상태를 반영한다 — 호출부는 이미 권한·건물 키·kind·소유 검증을 끝냈다.
-     * 실제 변경이 있을 때만 version 을 올린다.
+     * 실제 변경이 있을 때만 version 을 올린다. 같은 테마라도 켠 사람이 바뀌면 변경이다.
      *
+     * @param appliedBy 개인 보유 테마로 켠 사람 — default·섬 공동 테마면 null
      * @return version 이 올랐으면 {@code true}
      */
-    public boolean apply(String islandThemeId, Map<String, String> buildingThemes, Instant now) {
-        if (this.islandThemeId.equals(islandThemeId) && this.buildingThemes.equals(buildingThemes)) {
+    public boolean apply(String islandThemeId, UUID appliedBy, Map<String, String> buildingThemes, Instant now) {
+        if (this.islandThemeId.equals(islandThemeId) && Objects.equals(this.appliedBy, appliedBy)
+                && this.buildingThemes.equals(buildingThemes)) {
             return false;
         }
         this.islandThemeId = islandThemeId;
+        this.appliedBy = appliedBy;
         this.buildingThemes = new LinkedHashMap<>(buildingThemes);
+        this.version += 1;
+        this.updatedAt = now;
+        return true;
+    }
+
+    /**
+     * 켠 사람이 섬을 떠났다 — 그 사람이 켠 테마면 default 로 되돌린다. 건물 테마는 그대로 둔다.
+     *
+     * @return 되돌려서 version 이 올랐으면 {@code true} (남이 켰거나 이미 default 면 {@code false})
+     */
+    public boolean revertThemeAppliedBy(UUID userId, Instant now) {
+        if (appliedBy == null || !appliedBy.equals(userId)) {
+            return false;
+        }
+        this.islandThemeId = THEME_DEFAULT;
+        this.appliedBy = null;
         this.version += 1;
         this.updatedAt = now;
         return true;

@@ -1,13 +1,14 @@
 <!--
-제목: [TYPE] GROMO-#### 한 줄 요약   (TYPE ∈ FEAT / FIX / CHORE / REFACTOR)
-  예) [FEAT] GROMO-206 인게임 재화 관리 기능 구현
+제목: [TYPE] 한 줄 요약   (TYPE ∈ FEAT / FIX / CHORE / REFACTOR, 티켓이 있으면 [TYPE] GROMO-#### 한 줄 요약)
+  예) [FEAT] 인게임 재화 관리 기능 구현
       [FIX] GROMO-232 TAG 삭제 시 FocusSession cascade 삭제
 담당자 = 본인, 라벨 1개(FEAT→enhancement · FIX→bug · REFACTOR→refactoring · CHORE→documentation|workflow|test, 어느 것도 맞지 않으면 라벨 없음), draft 금지.
-구현 티켓만 GROMO-#### 전체 키, 참조 티켓은 「티켓 455」처럼 번호만.
+티켓은 없어도 된다. 있으면 구현 티켓만 GROMO-#### 전체 키, 참조 티켓은 「티켓 455」처럼 번호만.
 정본: docs/conventions/git-pr-conventions.md
 -->
 
 ## Jira
+<!-- 티켓이 있을 때만. 없으면 섹션 삭제 -->
 - [GROMO-####](https://romance.atlassian.net/browse/GROMO-####)
 
 ## 변경 유형

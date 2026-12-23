@@ -18,6 +18,7 @@ import java.util.UUID;
  *
  * @param maxMembers 섬 정원(1~15, GROMO-1993). {@link IslandSummaryView} 에도 같은 값이 있다 — 결정
  *     V-읽기가 정원을 방문자 열람 범위에 넣었다. 고치는 권한만 방장에게 있다
+ * @param themeId 지금 켜진 섬 테마(V18, 공동 외양의 {@code islandThemeId}) — 외양 행이 없는 섬은 {@code default}
  * @param role {@code host|member} — 저장된 {@code GroupMemberRole} 을 공개 이름으로 옮긴 값이다
  * @param version {@code (island, islandId)} 상태 축의 버전. 외양/주민 목록의 버전과 혼용하지 않는다
  * @param greeting 섬장 인사말 — 항상 채워진다(안 썼으면 기본 문구 합성, {@link IslandSummaryView#greeting()} 과 같은

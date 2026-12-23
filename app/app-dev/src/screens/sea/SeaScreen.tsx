@@ -1,3 +1,4 @@
+import { AttendanceButton } from '@/screens/attendance/AttendanceBoard';
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, View } from 'react-native';
 import { Btn, Overlay, Txt, k } from '@/design-system/patterns';
@@ -25,7 +26,7 @@ import { SeaMagazineDelivery } from './SeaMagazineDelivery';
 import { SeaRewardArt } from './seaRewardCatalog';
 import { art } from '@/constants/art';
 import { HudActions, HudAvatarButton } from '@/screens/island/HomeNavigationHud';
-import { useGowun } from '@/screens/island/sceneKit';
+import { useGowun } from '@/design-system/sceneKit';
 import { CatInfoPopup } from '@/screens/island/CatInfoPopup';
 import type { Route } from '@/services/model';
 
@@ -303,7 +304,10 @@ export function SeaScreen(props: SeaScreenProps) {
               },
             ]}
           >
-            <HudAvatarButton color={self.color} outfit={self.outfit} go={props.hud.go} />
+            <View>
+              <HudAvatarButton color={self.color} outfit={self.outfit} go={props.hud.go} />
+              <AttendanceButton />
+            </View>
             <HudActions requests={props.hud.requests} go={props.hud.go} font={gowun} />
           </View>
         )}
@@ -542,7 +546,7 @@ const styles = StyleSheet.create({
   topHud: {
     position: 'absolute',
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
   },
   compactHud: {

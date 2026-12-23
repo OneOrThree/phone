@@ -27,4 +27,18 @@ public interface IslandAppearancePort {
      * @param actorId    사건의 주체로 기록할 유저 — 완공 시설을 시작한 주민
      */
     void buildingCompleted(UUID islandId, String buildingId, UUID actorId);
+
+    /**
+     * 주민이 섬을 떠났다(스스로 나가기·강퇴·계정 탈퇴·운영 정리) — 그 사람이 개인 보유 섬 테마로 켠 테마가 이 섬에
+     * 켜져 있으면 default 로 되돌리고 외양 버전을 올려 island.appearance.updated 를 낸다. 그 사람이 다른 섬에 켠
+     * 테마는 건드리지 않는다.
+     *
+     * <p>떠나는 경로는 모두 {@code group} 의 멤버십 회수 지점({@code IslandMembershipTransitions})을 지나므로 거기서
+     * 부른다. 호출 시점에 그 섬의 {@code islands} 행이 이미 배타로 잠겨 있어야 한다 — 공동 외양 PATCH 도 같은 행을
+     * 먼저 잡아 켠 사람을 바꾸는 쓰기와 직렬화된다.
+     *
+     * @param islandId 떠난 섬
+     * @param userId   떠난 사람 — 되돌림 사건의 주체로도 적는다
+     */
+    void memberLeft(UUID islandId, UUID userId);
 }

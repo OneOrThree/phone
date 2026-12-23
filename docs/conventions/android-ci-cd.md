@@ -1,6 +1,6 @@
 # Android CI와 Play 내부 테스트 CD
 
-CI 성공은 검사와 AAB 생성 성공을 뜻한다. Play 게시 결과는 별도의 Android CD 실행에서 확인한다. 운영 V2 서버(`https://catus-api-v2.oneorthree.world`)용 `com.oneorthree.gromo` 앱을 대상으로 한다. 자동 게시는 internal 트랙까지이고, 프로덕션 출시는 Play 콘솔에서 승격한다.
+CI 성공만으로 게시용 AAB가 만들어졌다고 판단할 수 없다. Play 게시 결과는 별도의 Android CD 실행에서 확인한다. 운영 V2 서버(`https://catus-api-v2.oneorthree.world`)용 `com.oneorthree.gromo` 앱을 대상으로 한다. 자동 게시는 internal 트랙까지이고, 프로덕션 출시는 Play 콘솔에서 승격한다.
 
 ```text
 PR → Android CI → CI/CD 계약 테스트 (AAB 없음)
@@ -22,24 +22,20 @@ CI가 Play에 올린 뒤에는 `build.gradle` 값 그대로 로컬에서 올리�
 
 버전 이름(versionName)은 git 태그로 정한다(GROMO-2731). Android CD가 Play internal 게시에 성공하면 「앱 버전 태그」 잡이 게시한 커밋에 `app-<버전>-android-<versionCode>` 주석 태그를 단다. 태그 메시지는 그때 운영 서버 태그(`server: catus-vX.Y.Z-V2`)다. main CI의 설정 잡은 그 태그 중 최대 버전의 patch + 1을 다음 버전으로 정해 Gradle에 넘긴다(`.github/ci/app-version.py`, `.github/ci/android-version-code.gradle`). `build.gradle`의 `versionName`은 하한이라, minor·major를 올릴 때만 PR로 고친다. 게시할 빌드는 진행 중인 Android CD가 끝나 직전 태그가 붙은 뒤에 버전을 정한다(최대 15분 대기). CD는 서명 전에 버전 이름이 직전 태그보다 큰지 확인하고, 같거나 낮으면 실패해 업로드하지 않는다. 같은 버전·versionCode 태그가 이미 있으면 같은 게시의 재실행으로 보고 통과한다.
 
-main CI 산출물 `android-ci-<run_id>-<run_attempt>`에는 `app-release.aab`와 `metadata.json`이 들어간다. 메타데이터(schema 4)는 소스 SHA·CI run ID·attempt·versionCode·버전 이름·청중·AAB SHA-256을 연결한다. 14일 보관하며 만료된 경우 새 CI가 필요하다.
+게시용 main CI 산출물 `android-ci-<run_id>-<run_attempt>`에는 `app-release.aab`와 `metadata.json`이 들어간다. 메타데이터(schema 4)는 소스 SHA·CI run ID·attempt·versionCode·버전 이름·청중·AAB SHA-256을 연결한다. 14일 보관하며 만료된 경우 새 CI가 필요하다.
 
 ## 서버 선행 게이트
 
-main CI는 `server-gate` 잡에서 `.github/scripts/app-server-gate.py`를 실행한다. 운영 V2에 배포되지 않은 서버 실행 코드가 main에 있으면 이 잡이 실패한다.
+main CI의 `server-gate` 잡은 `.github/scripts/app-server-gate.py --android-build-plan`으로 빌드 범위를 정한다.
 
-2026-11-02부터 이 잡은 `continue-on-error`라 실패해도 AAB와 CD가 이어진다. 앱이 쓰지 않는 서버 변경에도 막혀 첫 Play 업로드가 밀렸기 때문이다. 결과는 실행 요약의 잡 경고로 본다. Play 콘솔에서 프로덕션으로 승격하기 전에 이 잡의 결과를 직접 확인한다. 앱이 실제로 부르는 API만 보는 게이트가 생기면 다시 막는다.
+- 배포 기록과 서버 실행 코드가 다르거나 `APP_COMPATIBILITY_RUN_ID`가 없으면 검증용 AAB와 일회용 서명만 검사하고 폐기한다. 이 실행 ID로 CD를 수동 실행해도 게시용 산출물이 없다.
+- 배포 기록을 조회하지 못하거나 지정한 호환성 검사 근거가 일치하지 않으면 CI가 실패한다.
+- 서버 검사와 앱 필수 검사를 모두 통과해야 게시용 AAB를 만들 수 있다. CD도 원본 CI의 동일 시도에서 서버 검사가 성공했는지 확인한다.
 
 PR과 main 외 브랜치의 수동 실행은 게시하지 않으므로 게이트를 실행하지 않는다.
-
-Gradle은 `.github/ci/android-build-gate.py`를 거친다. `GROMO_ANDROID_CI_ARTIFACT=1`은
-같은 저장소의 `Android CI` → `build` 잡에서 `ci-throwaway` 키로 만드는 AAB에만 허용한다.
-이 경우 서버 검사를 중복 실행하지 않고 위 경고 정책을 따른다. `ALLOW_SERVER_GAP`을 빌드 잡에
-설정하지 않는다. CI 환경값은 로컬 오설정 방지이며, CD의 원본 실행·산출물 검증을 대체하지 않는다.
+Gradle은 `.github/ci/android-build-gate.py`에서 같은 저장소 Android CI의 `build`와 `validation-build` 잡이
+`ci-throwaway` 키를 쓸 때만 서버 검사 중복 실행을 생략한다.
 로컬 운영 빌드는 기존 `app-server-gate.py`의 버전·실제 응답 검사를 수행한다.
-
-CD는 원본 CI의 같은 attempt에 서버 검사 결과가 있어야 진행한다. 실패는 CD 경고와 실행 요약에도
-표시하며 누락·취소·생략은 거부한다. internal 게시 성공을 운영 서버 호환성 검증 성공으로 간주하지 않는다.
 
 ## 독립 CD와 신뢰 경계
 
@@ -47,11 +43,20 @@ CD는 원본 CI의 같은 attempt에 서버 검사 결과가 있어야 진행한
 
 CD는 현재 main의 검증 코드만 checkout한다. 다운로드한 AAB나 메타데이터 안의 코드는 실행하지 않는다. 읽기 전용 source 잡에서 검증한 뒤 별도 sign 잡이 메타데이터를 다시 검증하고 업로드 키를 사용한다. 빌드 의존성 설치·Gradle 실행과 서명 키 사용은 별도 VM에 남는다.
 
-Play 게시 잡은 `play-internal` 환경과 기존 OIDC 역할을 유지한다. 서명된 AAB checksum을 확인하고, 게시 전 Play 버전·AAB SHA-256과 게시 후 internal 트랙 상태·AAB SHA-256을 재조회한다. Play 실패가 이미 성공한 CI 실행의 결과를 바꾸지 않는다.
+서명과 게시 잡은 GitHub `play-internal` 환경을 사용한다.
+서명 잡은 `ANDROID_UPLOAD_KEYSTORE_B64`, `ANDROID_UPLOAD_STORE_PASSWORD`, `ANDROID_UPLOAD_KEY_ALIAS`, `ANDROID_UPLOAD_KEY_PASSWORD`를 읽는다.
+업로드 키를 교체할 때는 Play Console의 새 키 유효 시각을 확인하고, 공개 인증서의 SHA-1 지문을 `app-android-cd.yml`과 `play-signing-check.yml`의 `ANDROID_UPLOAD_CERT_SHA1`, `kakaoAndroidConfig.test.js`에 함께 반영한다.
+사용자 기기에 전달하는 앱 서명 키는 그대로 유지한다.
+
+Play 게시 잡은 별도의 `PLAY_SERVICE_ACCOUNT_JSON`이 필요하다. 서명된 AAB checksum을 확인하고, 게시 전 Play 버전·AAB SHA-256과 게시 후 internal 트랙 상태·AAB SHA-256을 재조회한다. Play 실패가 이미 성공한 CI 실행의 결과를 바꾸지 않는다.
 
 CI와 CD는 진행 중 실행을 유지하고 대기를 최신 하나만 남긴다. main의 앱 변경 판정은 마지막 실제 게시 SHA부터 누적하므로, 테스트·도구 push가 대기 실행을 대체해도 미게시 런타임 변경은 최신 실행에서 다시 빌드·게시한다. 수동 CI 검증의 완료 이벤트는 Play 자동 게시와 별도 그룹을 사용한다.
 
 ## 수동 실행·재시도
+
+키를 교체한 뒤에는 `gh workflow run play-signing-check.yml --ref main`으로 GitHub 환경에 등록한 키를 확인한다.
+러너에서 고정된 테스트 파일을 서명하고 Android CD와 같은 인증서 지문을 대조한 뒤 임시 파일을 삭제한다.
+실제 AAB나 Play 서비스 계정을 사용하지 않는다. Play Console의 키 활성화 상태와 게시 권한은 따로 확인한다.
 
 PR에서는 AAB를 만들지 않는다. R8·JS 번들링·운영 가드처럼 릴리스 빌드에서만 드러나는 문제는 main CI에서 확인한다. 네이티브 라이브러리 추가처럼 위험한 변경은 그 브랜치에서 Android CI를 수동 실행해 머지 전에 빌드한다.
 
@@ -80,7 +85,7 @@ Android CI 수동 실행은 빌드까지이며 자동 게시하지 않는다. �
 검증하되 Play에는 자동 게시하지 않는다. 이전 취소·실패 실행의 미게시 런타임 변경이 있으면 함께 게시 대상으로 선택한다. 플랫폼별 네이티브 입력은 해당 플랫폼만,
 공유 소스·asset·의존성·`ios/release-config.sh`는 두 플랫폼의 게시 입력이다.
 
-Android CI 산출물의 schema 3 메타데이터에는 `publish`와 `audience`가 포함된다. `audience`가
+Android CI 산출물의 schema 4 메타데이터에는 `publish`와 `audience`가 포함된다. `audience`가
 `prod`가 아니면 수동 실행을 포함해 CD가 서명·게시하지 않는다. CD는 checksum과
 원본 실행을 검증한 뒤 `publish`가 true인 경우에만 자동 서명·게시한다. CI를 수동 실행한
 경우에도 자동 게시하지 않으며, 실제 게시 시험은 성공한 main CI 실행 ID로 Android CD를

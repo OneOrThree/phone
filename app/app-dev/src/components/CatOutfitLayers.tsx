@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, type ImageSourcePropType, StyleSheet, View } from 'react-native';
 import {
   BlendMode,
   Canvas,
@@ -12,6 +12,7 @@ import {
   type SkPicture,
 } from '@shopify/react-native-skia';
 import type { CatalogEntry, CatalogTable, CatFit } from '@/services/customizationCatalog';
+import { outfitImageUri, rejectOutfitFile, useOutfitImage } from '@/services/outfitImage';
 import { useCustomizationCatalog } from '@/services/customizationCatalog';
 import type { CatFitView } from '@/services/customizationCatalog';
 import {
@@ -111,13 +112,7 @@ export function CatOutfitLayers({ outfit, pose }: { outfit: Outfit; pose?: Outfi
       onLayout={pose?.size ? undefined : (e) => setMeasured(e.nativeEvent.layout.width)}
     >
       {statics.map((entry) => (
-        <Image
-          key={entry.productId}
-          testID={`outfit-${entry.slot}`}
-          accessible={false}
-          source={{ uri: entry.imageUrl }}
-          style={[styles.layer, outfitRect(entry)]}
-        />
+        <StaticOutfit key={entry.productId} entry={entry} />
       ))}
       {pose && fits.length > 0 && size > 0 && (
         <Canvas testID="outfit-fit" style={[styles.fit, { width: size, height: size }]}>
@@ -135,6 +130,19 @@ export function CatOutfitLayers({ outfit, pose }: { outfit: Outfit; pose?: Outfi
       )}
     </View>
   );
+}
+
+function StaticOutfit({ entry }: { entry: CatalogEntry }) {
+  const { uri, onError } = useOutfitImage(entry.imageUrl);
+  return uri ? (
+    <Image
+      testID={`outfit-${entry.slot}`}
+      accessible={false}
+      source={{ uri }}
+      onError={onError}
+      style={[styles.layer, outfitRect(entry)]}
+    />
+  ) : null;
 }
 
 /**
@@ -170,12 +178,23 @@ const loadRig = (url: string): Promise<unknown> =>
     if (!res.ok) throw new Error(`rig ${res.status}`);
     return res.json();
   });
-const loadImage = (url: string): Promise<SkImage> =>
+const decodeImage = (url: string): Promise<SkImage> =>
   Skia.Data.fromURI(url).then((data) => {
     const image = Skia.Image.MakeImageFromEncoded(data);
     if (!image) throw new Error(`image ${url}`);
     return image;
   });
+
+async function loadImage(url: string) {
+  const uri = await outfitImageUri(url);
+  if (uri === url) return decodeImage(url);
+  try {
+    return await decodeImage(uri);
+  } catch {
+    rejectOutfitFile(url);
+    return decodeImage(url);
+  }
+}
 
 const rect = ([x, y, w, h]: readonly number[]) => Skia.XYWHRect(x, y, w, h);
 
@@ -332,17 +351,50 @@ export function OutfitItemArt({
   size: number;
   testID?: string;
 }) {
+  const { uri, onError } = useOutfitImage(entry.imageUrl);
+  if (!uri) return <View style={{ width: size, height: size }} />;
   if (!entry.catFit)
     return (
       <Image
         accessible={false}
         testID={testID}
-        source={{ uri: entry.imageUrl }}
+        source={{ uri }}
+        onError={onError}
         style={{ width: size, height: size }}
         resizeMode="contain"
       />
     );
-  const [l, t, r, b] = catFitArtBox(entry.catFit);
+  return (
+    <CroppedItemArt
+      source={{ uri }}
+      onError={onError}
+      box={catFitArtBox(entry.catFit)}
+      width={entry.catFit.width}
+      height={entry.catFit.height}
+      size={size}
+      testID={testID}
+    />
+  );
+}
+
+export function CroppedItemArt({
+  onError,
+  source,
+  box,
+  width,
+  height,
+  size,
+  testID,
+}: {
+  onError?: () => void;
+  source: ImageSourcePropType;
+  box: ReturnType<typeof catFitArtBox>;
+  width: number;
+  height: number;
+  size: number;
+  testID?: string;
+}) {
+  const [l, t, r, b] = box;
   const scale = Math.min(size / (r - l), size / (b - t));
   return (
     <View
@@ -351,12 +403,13 @@ export function OutfitItemArt({
       style={[styles.crop, { width: (r - l) * scale, height: (b - t) * scale }]}
     >
       <Image
-        source={{ uri: entry.imageUrl }}
+        onError={onError}
+        source={source}
         style={[
           styles.layer,
           {
-            width: entry.catFit.width * scale,
-            height: entry.catFit.height * scale,
+            width: width * scale,
+            height: height * scale,
             left: -l * scale,
             top: -t * scale,
           },

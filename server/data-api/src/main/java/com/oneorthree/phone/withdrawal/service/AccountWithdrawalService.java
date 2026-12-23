@@ -26,6 +26,7 @@ import com.oneorthree.phone.user.repository.domain.User;
 import com.oneorthree.phone.user.service.UserSatelliteCommandService;
 import com.oneorthree.phone.user.service.UserService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,6 +63,7 @@ public class AccountWithdrawalService {
     private final PublicCommandService publicCommandService;
     private final AppearanceService appearanceService;
     private final SeaRemarkService seaRemarkService;
+    private final JdbcTemplate rewardJdbc;
     private final IslandQuestService islandQuestService;
 
     /**
@@ -109,6 +111,11 @@ public class AccountWithdrawalService {
         seaRemarkService.eraseWithdrawnUser(userId);
         islandQuestService.eraseWithdrawnUser(userId);
 
+        rewardJdbc.update("delete from reward_attempts where user_id = ?", userId);
+        rewardJdbc.update("delete from reward_visits where user_id = ?", userId);
+        rewardJdbc.update("delete from attendance_views where user_id = ?", userId);
+        rewardJdbc.update("delete from daily_rewards where user_id = ?", userId);
+        rewardJdbc.update("delete from web_orders where user_id = ? and payment_key is null", userId);
         fishWallets.deleteById(userId);
         userService.deleteSettings(userId);
 

@@ -81,11 +81,16 @@ public class AppearanceEvents {
         return envelopes;
     }
 
-    /** 공동 외양 변경 — 해당 섬에 1건 적는다. */
+    /**
+     * 공동 외양 변경 — 해당 섬에 1건 적는다. params 는 공개 전체 외양과 같은 모양이라 켠 사람(V18,
+     * {@code islandThemeAppliedBy}, 없으면 null)도 싣는다.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public EventEnvelope islandChanged(UUID islandId, UUID actorId, IslandAppearance appearance) {
         Map<String, Object> params = new LinkedHashMap<>();
         params.put("islandThemeId", appearance.getIslandThemeId());
+        params.put("islandThemeAppliedBy",
+                appearance.getAppliedBy() == null ? null : appearance.getAppliedBy().toString());
         params.put("buildingThemes", new LinkedHashMap<>(appearance.getBuildingThemes()));
         params.put("version", appearance.getVersion());
         return append(EVENT_ISLAND_APPEARANCE, actorId, islandId,

@@ -171,6 +171,11 @@ test('Android CI builds the prod V2 AAB and independent CD publishes only verifi
   };
   const settings = job(ci, 'settings');
   const build = job(ci, 'build');
+  const validation = job(ci, 'validation-build');
+  expect(validation).toContain("needs.settings.result == 'skipped'");
+  expect(validation).toContain('steps: *aab_steps');
+  expect(validation).not.toContain('id-token: write');
+  expect(settings).toContain("needs.server-gate.outputs.mode == 'release'");
   const source = job(cd, 'source');
   const sign = job(cd, 'sign');
   const deploy = job(cd, 'play-internal');
@@ -193,7 +198,7 @@ test('Android CI builds the prod V2 AAB and independent CD publishes only verifi
   expect(source).toContain('android-artifact.py verify');
   expect(sign).toContain('needs: source');
   expect(sign.indexOf('android-artifact.py verify')).toBeLessThan(
-    sign.indexOf('uses: aws-actions/configure-aws-credentials@'),
+    sign.indexOf('ANDROID_UPLOAD_KEYSTORE_B64:'),
   );
   expect(deploy).toContain('needs: [source, sign]');
   expect(deploy).toContain('needs.source.outputs.version-code');
@@ -202,7 +207,7 @@ test('Android CI builds the prod V2 AAB and independent CD publishes only verifi
   expect(build).toContain('./gradlew');
   expect(build).not.toMatch(/id-token|aws-actions|RELEASE_SECRET_ID/);
   for (const keyJob of [settings, sign]) {
-    expect(keyJob).toContain('id-token: write');
+    expect(keyJob).not.toContain('id-token: write');
     expect(keyJob).not.toMatch(/npm |pip |gradlew|setup-node|setup-python/);
   }
   expect(cd).not.toMatch(/pip |setup-python/);
@@ -212,16 +217,16 @@ test('Android CI builds the prod V2 AAB and independent CD publishes only verifi
   expect(cd).toContain('run: python3 .github/ci/play-verify-bundle.py');
   expect(cd).toContain("REQUIRE_PRESENT: '1'");
   expect(cd).toContain("if: steps.pre.outputs.present != 'true'");
-  // 키 잡·CD 의 액션은 커밋 SHA 고정, 키 쓴 뒤 AWS 자격 증명 비움
+  // 키 잡·CD의 액션은 커밋 SHA 고정, GitHub 환경 시크릿만 사용
   for (const keyJob of [settings, sign, cd]) {
     expect(keyJob).not.toMatch(/uses: [^\n]*@v\d/);
-    expect(keyJob).toContain('AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN');
+    expect(keyJob).not.toMatch(/aws-actions|aws secretsmanager|AWS_ROLE_ARN|id-token: write/);
   }
   // 서명 검증은 jarsigner 출력으로. 업로드 키 지문 대조는 sign 잡
   expect(build).toContain("grep -q '^jar verified\\.'");
   expect(sign).toContain('"$ANDROID_UPLOAD_CERT_SHA1"');
   expect(cd).toContain(
-    'ANDROID_UPLOAD_CERT_SHA1: 85:DF:F5:E4:96:1A:A2:32:88:E0:CF:B7:48:47:F0:55:9A:77:02:37',
+    'ANDROID_UPLOAD_CERT_SHA1: F0:05:CF:92:C2:87:CC:50:54:44:2C:8B:4E:C4:DF:97:64:27:EC:A3',
   );
   // CD: 업로드 → 트랙 재조회 → 그다음 PR 표시
   expect(cd).toMatch(/업로드 확인 \(internal 트랙 재조회\)[\s\S]*배포된 PR 에 표시/);
@@ -232,22 +237,31 @@ test('Android CI builds the prod V2 AAB and independent CD publishes only verifi
   expect(cd).toContain('branches: [main]');
   expect(cd).not.toMatch(/^\s+workflow_call:/m);
   expect(cd).toContain('ci-run-id:');
-  // Play·서명 키는 Secrets Manager 에서만. 분석(PostHog)·크래시(Sentry, GROMO-2739) 업로드 키만 main 빌드에 허용한다.
+  // Play·서명 키는 play-internal 환경에서만. 분석(PostHog)·크래시(Sentry, GROMO-2739) 업로드 키만 main 빌드에 허용한다.
   expect(ci.match(/\bsecrets\.[A-Za-z_][A-Za-z0-9_]*/g)).toEqual([
     'secrets.POSTHOG_CLI_API_KEY',
     'secrets.SENTRY_AUTH_TOKEN',
   ]);
   expect(build).toContain(
-    "POSTHOG_CLI_API_KEY: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.POSTHOG_CLI_API_KEY || '' }}",
+    "POSTHOG_CLI_API_KEY: ${{ github.event_name != 'pull_request' && needs.settings.result == 'success' && github.ref == 'refs/heads/main' && secrets.POSTHOG_CLI_API_KEY || '' }}",
   );
   expect(build).toContain(
-    "SENTRY_AUTH_TOKEN: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.SENTRY_AUTH_TOKEN || '' }}",
+    "SENTRY_AUTH_TOKEN: ${{ github.event_name != 'pull_request' && needs.settings.result == 'success' && github.ref == 'refs/heads/main' && secrets.SENTRY_AUTH_TOKEN || '' }}",
   );
-  for (const keyJob of [settings, sign]) {
-    expect(keyJob).not.toMatch(/secrets\./);
-  }
-  expect(cd).not.toMatch(/secrets\./);
-  expect(ci).toContain('RELEASE_SECRET_ID: gromo/prod/android');
+  expect(settings).not.toMatch(/secrets\./);
+  expect(settings).toContain('vars.POSTHOG_PROJECT_TOKEN');
+  expect(settings).toContain('vars.POSTHOG_REGION');
+  expect(sign).toContain('environment: play-internal');
+  expect(deploy).toContain('name: play-internal');
+  expect(sign.match(/\bsecrets\.[A-Za-z_][A-Za-z0-9_]*/g)).toEqual([
+    'secrets.ANDROID_UPLOAD_KEYSTORE_B64',
+    'secrets.ANDROID_UPLOAD_STORE_PASSWORD',
+    'secrets.ANDROID_UPLOAD_KEY_ALIAS',
+    'secrets.ANDROID_UPLOAD_KEY_PASSWORD',
+  ]);
+  expect(deploy.match(/\bsecrets\.[A-Za-z_][A-Za-z0-9_]*/g)).toEqual([
+    'secrets.PLAY_SERVICE_ACCOUNT_JSON',
+  ]);
   // draft 는 배포 완료로 표시 안 함
   expect(cd).toContain('if [ "$STATUS" != completed ]; then');
 });

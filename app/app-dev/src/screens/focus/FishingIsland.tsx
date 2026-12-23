@@ -14,6 +14,7 @@ import {
   LAB_CAT_PX,
   useFishingPose,
 } from '@/screens/focus/FishingSceneMotion';
+import { getIslandThemePack } from '@/assets/ota/themes';
 import { catchAssetPath } from '@/screens/focus/catchAssets';
 import { IslandOcean } from '@/screens/island/IslandOcean';
 import { NATIVE, useMapGesture, viewportShift } from '@/screens/island/mapGesture';
@@ -40,6 +41,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Ellipse, Path } from 'react-native-svg';
+import { FishingThemeProps } from './FishingThemeProps';
 import { FocusEmoteBubble } from './FocusEmoteBubble';
 
 // v2 시안 낚시섬(focus-island-flow): 좌표는 지도 가로·세로 % (0~100). 지도는 섬 그림(1536×1024) 비율 그대로.
@@ -514,6 +516,7 @@ export function FishingIsland({
   overlay,
   overlayBlocksMap = true,
   goldenFish = false,
+  themeId = null,
 }: {
   focus: Point;
   ratio?: number;
@@ -538,8 +541,12 @@ export function FishingIsland({
   overlayBlocksMap?: boolean;
   /** 황금 물고기 컷신 재생이 끝난 뒤 섬에 남는 에셋. */
   goldenFish?: boolean;
+  /** 이 섬에 켜진 섬 테마 ID. 팩에 집중섬(focus)이 있으면 땅·소품을 바꾼다. 없거나 모르는 ID 면 기본 섬. */
+  themeId?: string | null;
 }) {
   const L = useAppLayout();
+  const themePack = getIslandThemePack(themeId);
+  const themeFocus = themePack?.focus ? themePack : null;
   const reduceMotion = useContext(MotionContext);
   const [cam, setCam] = useState({ zoom: 1, x: focus.x, y: focus.y, upperOcean: false });
   // 상태가 바뀌면(도착·준비·집중·결과) 다시 내 자리를 보여 준다. 확대 배율은 유지.
@@ -719,11 +726,24 @@ export function FishingIsland({
             }}
           >
             <Image
-              source={require('@/assets/backgrounds/island/ocean/focus-day.png')}
+              testID="fishing-ground"
+              source={
+                themeFocus?.focus
+                  ? themeFocus.focus.ground
+                  : require('@/assets/backgrounds/island/ocean/focus-day.png')
+              }
               style={{ width: '100%', height: '100%' }}
               resizeMode="stretch"
             />
           </Pressable>
+          {themeFocus?.focus && (
+            <FishingThemeProps
+              layout={themeFocus.focus.layout}
+              props={themeFocus.props}
+              size={size}
+              sizeY={sizeY}
+            />
+          )}
           {spots
             .filter((s) => s.bx != null)
             .map((s, n) => {

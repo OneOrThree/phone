@@ -1,0 +1,20 @@
+{
+  "//": "홈 섬 소품 배치(출시안 = 시안 mock-config.json 의 layout.common + layout.tree.B). x·y 는 발밑 가운데, w·h 는 그리는 크기 — 모두 1536×1024 섬 그림 px. glow 는 밤에 빛 그림을 더할지. 작은 소품은 걷는 칸을 막지 않고 발밑 y 로 고양이와 앞뒤만 정한다(트리 화분 칸은 nav.json 작업 K).",
+  "props": [
+    { "kind": "snow-cat", "x": 590, "y": 392, "w": 64, "h": 72, "glow": false },
+    { "kind": "lamp-post", "x": 600, "y": 300, "w": 64, "h": 116, "glow": true },
+    { "kind": "lamp-post", "x": 742, "y": 590, "w": 64, "h": 116, "glow": true },
+    { "kind": "lamp-post", "x": 1010, "y": 420, "w": 64, "h": 116, "glow": true },
+    { "kind": "lantern", "x": 372, "y": 700, "w": 48, "h": 38, "glow": true },
+    { "kind": "lantern", "x": 430, "y": 612, "w": 48, "h": 38, "glow": true },
+    { "kind": "gift-box", "x": 880, "y": 800, "w": 30, "h": 30, "glow": false },
+    { "kind": "cocoa-mug", "x": 410, "y": 467, "w": 17, "h": 21, "glow": false },
+    { "kind": "cookie-plate", "x": 397, "y": 492, "w": 17, "h": 11, "glow": false },
+    { "kind": "cookie-plate", "x": 522, "y": 465, "w": 17, "h": 11, "glow": false },
+    { "kind": "cocoa-mug", "x": 553, "y": 498, "w": 17, "h": 21, "glow": false },
+    { "kind": "marshmallow-stick", "x": 446, "y": 530, "w": 18, "h": 24, "glow": false },
+    { "kind": "xmas-tree", "x": 772, "y": 470, "w": 165, "h": 316, "glow": true },
+    { "kind": "gift-stack", "x": 728, "y": 484, "w": 64, "h": 56, "glow": false },
+    { "kind": "gift-box", "x": 814, "y": 486, "w": 30, "h": 30, "glow": false }
+  ]
+}

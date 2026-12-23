@@ -11,11 +11,11 @@ import java.util.UUID;
  * <p>{@code intro} 는 {@code Group.description} 의 공개 projection 이다. 기존 행의 null 을
  * {@code ""} 로 매핑할 뿐 DB 값을 바꾸지 않는다(LLD §2).
  *
- * <p><b>{@code growthStage}·{@code themeId} 는 아직 항상 null 이다.</b> 이 두 값의 정본은 건설·외양
- * 도메인이 소유하는데(HLD §1 소유 표) data-api 에 그 도메인이 <b>존재하지 않는다</b> — 시설·성장·테마
- * 테이블도 엔티티도 없다(2026-09-17 실측). LLD §2 가 "필요한 설정/자산 projection 이 없으면 예시
- * 숫자로 대체하지 않고 해당 기능 준비 상태를 드러낸다"고 못 박았으므로 임의의 기본 단계/테마를
- * 지어내지 않는다. island-construction 이 합류하면 그때 실제 projection 을 채운다.
+ * <p><b>{@code growthStage} 는 아직 항상 null 이다.</b> LLD §2 가 "필요한 설정/자산 projection 이 없으면 예시
+ * 숫자로 대체하지 않고 해당 기능 준비 상태를 드러낸다"고 못 박았으므로 임의의 기본 단계를 지어내지 않는다.
+ *
+ * <p>{@code themeId} 는 지금 켜진 섬 테마다(V18, 공동 외양의 {@code islandThemeId}) — 구경 온 사람도 같은 테마로
+ * 섬을 그린다. 외양 행이 없는 섬은 {@code default} 다.
  *
  * @param maxMembers 섬 정원(1~15, GROMO-1993). <b>방문자에게도 준다</b> — 2026-09-19 결정 V-읽기가
  *     「마을회관 섬 정보 등록증(이름·소개·주민 수/정원)」을 방문자 열람 범위로 확정했다. 주민 수만 주고
