@@ -79,7 +79,7 @@ class WorkflowRefactorTests(unittest.TestCase):
         android = workflow('app-android-ci')
         gate = android['jobs']['server-gate']
         self.assertEqual(gate['steps'][0]['with']['fetch-depth'], '0')
-        self.assertEqual(gate['steps'][-1]['run'], 'python3 .github/scripts/app-server-gate.py')
+        self.assertEqual(gate['steps'][-1]['run'], 'python3 .github/scripts/app-server-gate.py --android-build-plan')
         self.assertIn('GH_TOKEN', gate['steps'][-1]['env'])
         self.assertIn('server-gate', android['jobs']['settings']['needs'])
         self.assertIn("needs.server-gate.result == 'success'", android['jobs']['settings']['if'])
@@ -91,6 +91,24 @@ class WorkflowRefactorTests(unittest.TestCase):
         self.assertEqual(android['jobs']['build']['env']['GROMO_ANDROID_CI_ARTIFACT'], '1')
         self.assertNotIn('GROMO_ANDROID_CI_ARTIFACT', android.get('env', {}))
         self.assertNotIn('GROMO_ANDROID_CI_ARTIFACT', gate['steps'][-1]['env'])
+
+    def test_android_validation_build_cannot_export_an_artifact_or_use_upload_tokens(self):
+        jobs = workflow('app-android-ci')['jobs']
+        self.assertNotIn('continue-on-error', jobs['server-gate'])
+        self.assertIn("needs.server-gate.outputs.mode == 'release'", jobs['settings']['if'])
+        validation = jobs['validation-build']
+        self.assertIn("needs.server-gate.outputs.mode == 'validation'", validation['if'])
+        self.assertIn("needs.settings.result == 'skipped'", validation['if'])
+        self.assertIn("needs.quality-gate.result == 'success'", validation['if'])
+        self.assertEqual(validation['permissions'], {'contents': 'read'})
+        self.assertEqual(validation['steps'], jobs['build']['steps'])
+        self.assertIn("needs.settings.result == 'success'", validation['env']['IS_RELEASE'])
+        for step in validation['steps']:
+            if 'upload-artifact' in step.get('uses', '') or 'android-artifact.py pack' in step.get('run', ''):
+                self.assertEqual(step['if'], "env.IS_RELEASE == 'true'")
+            for value in step.get('env', {}).values():
+                if 'secrets.' in value:
+                    self.assertIn("needs.settings.result == 'success'", value)
 
     def test_android_pr_runs_contract_tests_without_building_aab(self):
         android = workflow('app-android-ci')
