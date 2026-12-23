@@ -29,6 +29,13 @@ class AndroidBuildGateTests(unittest.TestCase):
         result = self.invoke()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_validation_job_only_accepts_non_release_throwaway_builds(self):
+        env = {'GITHUB_JOB': 'validation-build', 'IS_RELEASE': 'false'}
+        self.assertEqual(self.invoke(env).returncode, 0)
+        self.assertNotEqual(self.invoke(env, alias='upload').returncode, 0)
+        self.assertNotEqual(self.invoke({**env, 'IS_RELEASE': 'true'}).returncode, 0)
+        self.assertNotEqual(self.invoke({'GITHUB_JOB': 'validation-build'}).returncode, 0)
+
     def test_local_release_still_requires_compatibility_evidence(self):
         result = self.invoke({'GROMO_ANDROID_CI_ARTIFACT': '', 'GITHUB_ACTIONS': ''}, alias='upload')
         self.assertNotEqual(result.returncode, 0)

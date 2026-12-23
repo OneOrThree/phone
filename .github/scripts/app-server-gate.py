@@ -104,7 +104,7 @@ def release_check(env):
     except (ValueError,KeyError,IndexError,OSError,TypeError):raise GateError('dev 검증과 운영 서비스 버전 대조 실패. APP_COMPATIBILITY_RUN_ID·배포 기록을 확인하세요.') from None
 
 
-def main(env=None, fetch=fetch_json, git=run_git, out=sys.stdout, err=sys.stderr, compatibility=release_check):
+def main(env=None, fetch=fetch_json, git=run_git, out=sys.stdout, err=sys.stderr, compatibility=release_check, *, android_plan=None):
     env = os.environ if env is None else env
     try:
         dirty = git('status', '--porcelain', '--untracked-files=all', '--', 'app/app-dev')
@@ -116,7 +116,7 @@ def main(env=None, fetch=fetch_json, git=run_git, out=sys.stdout, err=sys.stderr
               '변경을 커밋하거나 정리한 뒤 다시 실행하세요.', file=err)
         return 1
     reason = env.get('ALLOW_SERVER_GAP', '').strip()
-    if reason:
+    if reason and android_plan is None:
         print(f'app-server-gate: 서버 선행 검사를 건너뜁니다. 사유: {reason}', file=out)
         try:compatibility(env)
         except GateError as error:
@@ -132,6 +132,11 @@ def main(env=None, fetch=fetch_json, git=run_git, out=sys.stdout, err=sys.stderr
               '서버 선행 여부를 직접 확인했다면 ALLOW_SERVER_GAP="사유" 를 설정해 다시 실행하세요.', file=err)
         return 1
     if changed:
+        if android_plan is not None:
+            print('mode=validation', file=android_plan)
+            print(f'::warning::운영 서버({tag}, {sha[:7]})와 실행 코드 {len(changed)}개가 다릅니다. '
+                  'AAB 빌드와 서명만 검증합니다. 서버 배포 후 main CI를 다시 실행하세요.', file=out)
+            return 0
         listed = '\n'.join(f'  {name}' for name in changed[:MAX_LISTED])
         more = f'\n  … 외 {len(changed) - MAX_LISTED}개' if len(changed) > MAX_LISTED else ''
         print(f'app-server-gate: 운영 서버({tag}, {sha[:7]})에 없는 서버 실행 코드 변경 {len(changed)}파일이 있어 앱 출시를 차단합니다.\n'
@@ -139,12 +144,22 @@ def main(env=None, fetch=fetch_json, git=run_git, out=sys.stdout, err=sys.stderr
               '조치: 서버를 먼저 release 로 승격·배포한 뒤 다시 실행하세요. 의도한 예외라면 '
               'ALLOW_SERVER_GAP="사유" 를 설정하세요.', file=err)
         return 1
+    if android_plan is not None and not env.get('APP_COMPATIBILITY_RUN_ID'):
+        print('mode=validation', file=android_plan)
+        print('::warning::APP_COMPATIBILITY_RUN_ID가 없어 AAB만 검증합니다. 게시용 산출물은 만들지 않습니다.', file=out)
+        return 0
     try:compatibility(env)
     except GateError as error:
         print(str(error),file=err);return 1
+    if android_plan is not None:
+        print('mode=release', file=android_plan)
     print(f'app-server-gate: 통과 (운영 {tag}, 커밋 {sha[:7]})', file=out)
     return 0
 
 
 if __name__ == '__main__':
+    # 일반 출시 명령은 기존대로 차단한다. CI 전용 판정은 게시 불가와 조회 오류를 구별한다.
+    if sys.argv[1:] == ['--android-build-plan']:
+        with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+            sys.exit(main(android_plan=output))
     sys.exit(main())

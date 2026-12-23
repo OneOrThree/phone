@@ -83,8 +83,8 @@
 | 백오피스 | [backoffice-cd.prod-V2.yml](../../.github/workflows/backoffice-cd.prod-V2.yml) | Cattus backoffice CD V2 | `backoffice/**`(`.md` 제외) main push, 수동. 테스트·`backoffice-v*-V2` 발행 → `backoffice-production` 승인 1회 → SSM 운영 배포 |
 | 모바일 앱 | [app-lint.yml](../../.github/workflows/app-lint.yml) | Lint | `app/app-dev/**` PR과 main push, 다른 워크플로가 호출. ESLint·Prettier·tsc·jest |
 | 모바일 앱 | [app-android-build.yml](../../.github/workflows/app-android-build.yml) | Android Checks | Android 네이티브 입력 PR과 main push, 호출. Android 네이티브 컴파일·XML 검사 |
-| 모바일 앱 | [app-android-ci.yml](../../.github/workflows/app-android-ci.yml) | Android CI | `app/app-dev/**`(iOS 폴더 제외) PR과 main push, 수동. PR은 계약 테스트만. main은 서버 선행 게이트 뒤 운영 V2 서버용 AAB |
-| 모바일 앱 | [app-android-cd.yml](../../.github/workflows/app-android-cd.yml) | Android CD | Android CI 완료, 수동. 서명 뒤 Play internal 게시. 10-30 꺼졌다가 2026-11-02 18:08 KST 다시 켜짐 |
+| 모바일 앱 | [app-android-ci.yml](../../.github/workflows/app-android-ci.yml) | Android CI | `app/app-dev/**`(iOS 폴더 제외) PR과 main push, 수동. PR은 계약 테스트만. main은 운영 서버 코드가 다르거나 APP_COMPATIBILITY_RUN_ID가 없으면 검증용 AAB만 빌드하고 폐기한다. 배포 기록 조회 오류나 호환성 불일치는 실패한다. 두 검사를 통과해야 게시용 AAB를 만든다. 공개 SDK 설정은 GitHub 변수 POSTHOG_PROJECT_TOKEN과 POSTHOG_REGION에서 읽는다. |
+| 모바일 앱 | [app-android-cd.yml](../../.github/workflows/app-android-cd.yml) | Android CD | Android CI 완료, 수동. 서버 검사와 게시용 AAB 검증 뒤 play-internal 환경에서 서명하고 Play internal에 게시한다. 10-30 꺼졌다가 2026-11-02 18:08 KST 다시 켜짐 |
 | 모바일 앱 | [app-ios-testflight-dev.yml](../../.github/workflows/app-ios-testflight-dev.yml) | iOS TestFlight (dev) | `app/app-dev/**`(Android·문서 제외) main push, 수동. 머지한 사람의 맥에서 dev TestFlight 업로드. 2026-11-02 현재 레포 변수 `IOS_DEV_RUNNERS`가 없어 main push 실행은 건너뛴다 |
 | 모바일 앱 | [image-cache-swift.yml](../../.github/workflows/image-cache-swift.yml) | 이미지 캐시 Swift 검사 | `modules/catus-asset-cache/**` PR과 main push. Swift 검사 |
 | 모바일 앱 | [ai-focus-integration.yml](../../.github/workflows/ai-focus-integration.yml) | AI Focus Integration Checks | AI 집중 측정 피처 브랜치(`afeat/GROMO-25*` 8개) 대상 PR. `app-lint`·`app-android-build`를 부른다 |
