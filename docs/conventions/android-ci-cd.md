@@ -45,7 +45,7 @@ CD는 현재 main의 검증 코드만 checkout한다. 다운로드한 AAB나 메
 
 서명과 게시 잡은 GitHub `play-internal` 환경을 사용한다.
 서명 잡은 `ANDROID_UPLOAD_KEYSTORE_B64`, `ANDROID_UPLOAD_STORE_PASSWORD`, `ANDROID_UPLOAD_KEY_ALIAS`, `ANDROID_UPLOAD_KEY_PASSWORD`를 읽는다.
-업로드 키를 교체할 때는 Play Console의 새 키 유효 시각을 확인하고, 공개 인증서의 SHA-1 지문을 워크플로의 `ANDROID_UPLOAD_CERT_SHA1`과 `kakaoAndroidConfig.test.js`에 함께 반영한다.
+업로드 키를 교체할 때는 Play Console의 새 키 유효 시각을 확인하고, 공개 인증서의 SHA-1 지문을 `app-android-cd.yml`과 `play-signing-check.yml`의 `ANDROID_UPLOAD_CERT_SHA1`, `kakaoAndroidConfig.test.js`에 함께 반영한다.
 사용자 기기에 전달하는 앱 서명 키는 그대로 유지한다.
 
 Play 게시 잡은 별도의 `PLAY_SERVICE_ACCOUNT_JSON`이 필요하다. 서명된 AAB checksum을 확인하고, 게시 전 Play 버전·AAB SHA-256과 게시 후 internal 트랙 상태·AAB SHA-256을 재조회한다. Play 실패가 이미 성공한 CI 실행의 결과를 바꾸지 않는다.
@@ -53,6 +53,10 @@ Play 게시 잡은 별도의 `PLAY_SERVICE_ACCOUNT_JSON`이 필요하다. 서명
 CI와 CD는 진행 중 실행을 유지하고 대기를 최신 하나만 남긴다. main의 앱 변경 판정은 마지막 실제 게시 SHA부터 누적하므로, 테스트·도구 push가 대기 실행을 대체해도 미게시 런타임 변경은 최신 실행에서 다시 빌드·게시한다. 수동 CI 검증의 완료 이벤트는 Play 자동 게시와 별도 그룹을 사용한다.
 
 ## 수동 실행·재시도
+
+키를 교체한 뒤에는 `gh workflow run play-signing-check.yml --ref main`으로 GitHub 환경에 등록한 키를 확인한다.
+러너에서 고정된 테스트 파일을 서명하고 Android CD와 같은 인증서 지문을 대조한 뒤 임시 파일을 삭제한다.
+실제 AAB나 Play 서비스 계정을 사용하지 않는다. Play Console의 키 활성화 상태와 게시 권한은 따로 확인한다.
 
 PR에서는 AAB를 만들지 않는다. R8·JS 번들링·운영 가드처럼 릴리스 빌드에서만 드러나는 문제는 main CI에서 확인한다. 네이티브 라이브러리 추가처럼 위험한 변경은 그 브랜치에서 Android CI를 수동 실행해 머지 전에 빌드한다.
 
