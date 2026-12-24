@@ -88,7 +88,7 @@ public class ApnsLiveActivityClient implements LiveActivityPushClient {
             HttpRequest request = HttpRequest.newBuilder(URI.create("https://" + host + "/3/device/" + token))
                     .timeout(Duration.ofSeconds(5))
                     .header("authorization", "bearer " + authorization())
-                    .header("apns-topic", "com.oneorthree.focuscat.push-type.liveactivity")
+                    .header("apns-topic", "com.oneorthree.gromo.push-type.liveactivity")
                     .header("apns-push-type", "liveactivity")
                     .header("apns-priority", "10")
                     .header("apns-expiration", expiration)

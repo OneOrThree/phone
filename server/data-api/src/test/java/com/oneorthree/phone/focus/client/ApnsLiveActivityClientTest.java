@@ -43,7 +43,8 @@ class ApnsLiveActivityClientTest {
         var end = capture.getAllValues().get(1);
         assertThat(update.uri().getHost()).isEqualTo("api.sandbox.push.apple.com");
         assertThat(end.uri().getHost()).isEqualTo("api.push.apple.com");
-        assertThat(update.headers().firstValue("apns-topic")).contains("com.oneorthree.focuscat.push-type.liveactivity");
+        assertThat(update.headers().firstValue("apns-topic")).contains("com.oneorthree.gromo.push-type.liveactivity");
+        assertThat(end.headers().firstValue("apns-topic")).contains("com.oneorthree.gromo.push-type.liveactivity");
         assertThat(update.headers().firstValue("apns-expiration")).contains("0");
         assertThat(end.headers().firstValue("apns-expiration")).isNotEqualTo(java.util.Optional.of("0"));
         String jwt = update.headers().firstValue("authorization").orElseThrow().substring(7);

@@ -8,8 +8,11 @@ import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.mock.env.MockEnvironment;
 
 import java.security.KeyPair;
 import java.time.Instant;
@@ -26,6 +29,17 @@ class AppleTokenRevokerTest {
     private static final KeyPair KEY = AppleKeys.generate();
     private static final String PEM = AppleKeys.pem(KEY);
     private static final UUID USER = UUID.randomUUID();
+
+    @Test
+    void revokeDefaultsToStoreBundleAndHonorsExplicitOverrideIndependentlyOfLoginAudiences() throws Exception {
+        var env = new MockEnvironment().withProperty("APPLE_CLIENT_ID", "first.app,second.app");
+        new YamlPropertySourceLoader().load("application", new ClassPathResource("application.yml"))
+                .forEach(env.getPropertySources()::addLast);
+
+        assertThat(env.getRequiredProperty("apple.revoke.client-id")).isEqualTo("com.oneorthree.gromo");
+        env.setProperty("APPLE_REVOKE_CLIENT_ID", "com.example.other");
+        assertThat(env.getRequiredProperty("apple.revoke.client-id")).isEqualTo("com.example.other");
+    }
 
     @BeforeEach
     void reset() {
