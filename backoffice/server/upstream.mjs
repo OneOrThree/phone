@@ -36,7 +36,7 @@ export class Upstream {
   async iosStoreVersion() {
     if (this.mode === "local") return { version: null, status: "local" };
     try {
-      const response = await this.fetchImpl("https://itunes.apple.com/lookup?id=6813004121&country=kr",
+      const response = await this.fetchImpl("https://itunes.apple.com/lookup?id=6774498679&country=kr",
         { redirect: "error", signal: AbortSignal.timeout(5000) });
       if (!response.ok) return { version: null, status: "unavailable" };
       const body = await response.json();

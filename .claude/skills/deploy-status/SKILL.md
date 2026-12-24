@@ -1,57 +1,66 @@
 ---
 name: deploy-status
-description: PR 이나 커밋이 dev·운영 어디까지 배포됐는지 물을 때 쓴다. where_is.py 가 deployment-status 기록과 비교해 단위별로 답한다.
+description: PR 이나 커밋이 어디까지 배포됐는지 물을 때 쓴다. 현행 iwinv R2 수동 실행 이력과 기존 deployment-status(미사용 dev·AWS V2) 기록을 구분해 확인한다.
 ---
 
 # deploy-status — 이 변경은 어디까지 갔나
 
-경로별 흐름의 정본은 [파이프라인 지도](../../../docs/engineering/pipeline-map.md)다. 이 스킬은 배포 기록을 읽어 답하는 방법만 담는다.
+경로별 흐름의 정본은 [파이프라인 지도](../../../docs/engineering/pipeline-map.md)다.
 
-## 1. 스크립트로 본다
+**중요 구분 (2026-12-24 기준)**:
+- 현행 운영은 **iwinv R2 수동 CI/CD**(`r2-ci.iwinv.yml`·`r2-cd.iwinv.yml`)이며 `deployment-status` 브랜치에 기록하지 않는다.
+- 기존 **AWS 운영 V2 워크플로 7종**과 **dev Auto CD(`cd-auto.dev-v2.yml`)** 는 현재 수동 비활성(`disabled_manually`, 미사용)이다.
+- 옵션 없이 실행한 `where_is.py` 는 기존 `deployment-status` 브랜치(`state.json`, `prod-V2/*.json`)를 읽는다. 이 기록은 앱 출시 게이트(`app-server-gate.py`)가 아직 참조하는 기준이므로 게이트 차단 원인을 볼 때 유용하지만, **현행 iwinv 운영 반영 여부로 오해하면 안 된다**.
+
+## 1. 현행 iwinv 운영 반영 확인 (조회만)
+
+```sh
+gh run list --workflow r2-ci.iwinv.yml --event workflow_dispatch -L 5
+gh run list --workflow r2-cd.iwinv.yml -L 5
+# 승인된 R2 읽기 권한과 Wrangler가 있는 로컬 환경에서 실행한다.
+target=1701  # 확인할 PR 번호 또는 SHA로 바꾼다
+record=$(mktemp)
+npx --offline wrangler r2 object get cattus-releases/deployments/app/current-iwinv.json --remote --file "$record" &&
+  python3 .claude/skills/deploy-status/scripts/where_is.py "$target" --iwinv-record "$record"
+```
+
+- 배포 기록에서 `linux/amd64` 플랫폼과 릴리스 ID(`<SHA>-<실행 번호>-<시도 번호>`)를 검사한다. 서버 4종의 이미지 이름과 태그는 서비스명·버전·발행 실행 번호로 다시 구성해 발행 목록과 배포 기록 양쪽에 대조한다. 발행한 이미지의 SHA와 슬롯을 실제 배포에 사용한 SHA와 슬롯과 대조한다. `main`과 `release`의 병합 커밋이 다르면 트리도 비교한다.
+- `manifests/<slot>/release-iwinv.json`은 이미지 발행 목록이다. 위 명령은 앱 서버 4종의 **배포 기록**만 비교한다. 명령이 성공해도 출력의 포함 여부와 시각을 읽는다.
+- 승인 뒤 SSH 연결 실패 등으로 직접 복구한 경우에는 GitHub 실행 결과와 운영 상태가 다를 수 있다. 호스트의 `current-app-iwinv.json`, 컨테이너 이미지·상태, 운영 API를 대조한다. 백오피스는 데이터 호스트에서 별도로 확인한다.
+
+## 2. 기존 deployment-status 조회 (`where_is.py`, 미사용 dev·AWS V2 및 앱 게이트 기준)
 
 ```sh
 python3 .claude/skills/deploy-status/scripts/where_is.py <PR번호|SHA>
 ```
 
-단위 8개(dev data-api·realtime·business-api·notification, 운영 서버, 백오피스, Kafka, Redis)마다 한 줄을 낸다. 머지되지 않은 PR 은 머리 줄과 닿는 단위만 낸다. 조회만 한다. 완료 조건: exit 0 이고, 머지된 변경이면 단위 8줄이 다 나왔다. 「확인 못 함」이나 「닿음 판정 못 함」 줄이 있으면 exit 1 이다. 그 단위는 4절로 더 본다.
+기존 단위 8개(dev data-api·realtime·business-api·notification, AWS 운영 서버, 백오피스, Kafka, Redis)마다 한 줄을 내고, 끝에 현행 iwinv 와 구분하라는 안내 한 줄을 붙인다. 머지되지 않은 PR 은 머리 줄과 닿는 단위만 낸다. 조회만 한다. 완료 조건: exit 0 이고, 머지된 변경이면 단위 8줄이 다 나왔다. 「확인 못 함」이나 「닿음 판정 못 함」 줄이 있으면 exit 1 이다.
 
 | 판정 | 뜻 |
 | --- | --- |
-| 반영됨 | 이 변경이 그 단위의 빌드 입력이고, 기록된 배포 커밋에 들어 있다 |
-| 아직 안 감 | 빌드 입력인데 기록된 배포 커밋에 없다. 2절의 다음 단계가 남았다 |
+| 반영됨 | 이 변경이 그 단위의 빌드 입력이고, `deployment-status` 기록 커밋에 들어 있다 |
+| 아직 안 감 | 빌드 입력인데 `deployment-status` 기록 커밋에 없다 |
 | 해당 없음 | 그 단위의 빌드 입력이 아니다. 뒤의 「포함」은 기록 커밋에 들어 있다는 뜻일 뿐이다 |
 | 확인 못 함 | 기록이나 비교를 읽지 못했다. 이유가 같은 줄에 있다 |
 
 - 빌드 입력(닿음) 판정: dev 4종은 `.github/scripts/v2/dev/dev-fingerprint-V2.py` 의 입력 목록, 운영 서버는 `.claude/prod-impact.py` 의 `build_inputs`(운영 지문 조건)를 쓴다. 백오피스·Kafka·Redis 는 prod-impact 규칙 3·4 와 같은 경로 조건이다.
 - 포함 판정: GitHub compare `<커밋>...<기록 커밋>` 의 status 가 `ahead`·`identical` 이다.
-- 기록: `deployment-status` 브랜치의 `state.json`(dev, 성공 기록만 믿는다)과 `prod-V2/<역할>.json`(마지막 성공 태그). 운영 단위 줄 끝에는 그 CD 워크플로의 최근 실행이 붙는다.
-- PR 은 머지 커밋으로 본다. SHA 를 주면 그 커밋의 변경 파일로 닿음을 본다.
+- 기록: `deployment-status` 브랜치의 `state.json`(dev, 성공 기록만 믿는다)과 `prod-V2/<역할>.json`(마지막 AWS 운영 V2 성공 태그).
 
-## 2. 아직 안 갔으면
+## 3. 아직 안 갔으면
 
 | 단위 | 다음 단계 |
 | --- | --- |
-| dev 4종 | main 머지 뒤 `Auto CD (dev)-v2` 가 배포한다. 머지했는데 안 갔으면 4절로 본다 |
-| 운영 서버·Kafka·Redis | main 머지만으로는 가지 않는다. 사람이 release 승격과 운영 CD 를 돌린다(`/prod-release`) |
-| 백오피스 | `.md` 가 아닌 파일의 main 머지가 운영 배포를 시작한다. `backoffice-production` 승인 1회가 남아 있을 수 있다 |
-| 앱 | 이 표에 없다. 스토어·OTA 로만 사용자에게 간다. Android 는 main 머지 → Play internal 자동 게시다(`/app-release`) |
+| 현행 iwinv 서버 4종 | main(또는 release 승격) 커밋으로 `r2-ci.iwinv.yml` 수동 발행 → 같은 SHA·슬롯으로 `r2-cd.iwinv.yml`(`role=app`) 수동 실행 + 소유자 `catus-production-iwinv` 승인(`/prod-release`) |
+| 현행 iwinv 백오피스 | `role=app` 반영 확인 후 같은 SHA·슬롯으로 `r2-cd.iwinv.yml`(`role=backoffice`) 수동 실행 + 소유자 승인(`data` 기반 서비스 재시작 없음) |
+| 기존 dev 4종 · AWS V2 | 현재 미사용(`cd-auto.dev-v2.yml` 및 AWS V2 7종 `disabled_manually`). main 머지로 자동 배포되지 않는다 |
+| 앱 | 스토어·OTA 로만 사용자에게 간다. 현재 main Android CI 는 기존 `prod-V2`/dev 호환성 게이트 미충족으로 검증용 AAB 만 빌드·폐기해 Play 게시가 차단된다(`/app-release`) |
 
-## 3. 함정
+## 4. 함정
 
-- `Auto CD (dev)-v2` 실행이 success 여도 `app` 잡은 skipped 일 수 있다. dev 반영은 실행 결론이 아니라 `state.json` 의 revision 으로 본다. 스크립트는 그렇게 본다.
-- `state.json` 의 dev 기록이 `result: failure` 면 revision 은 실패한 배포다. 마지막 성공은 그 파일로 알 수 없다. 4절로 본다.
-- 서버 문서(`.md`)만 바꾼 머지는 서버마다 다르다. data-api·business-api·notification 문서는 dev 에 다시 배포된다(data-api 면 Realtime 도). realtime 문서는 도는 dev CI 가 없어, 다음 realtime 배포까지 realtime 이 「아직 안 감」으로 남는다. 정상이다([파이프라인 지도](../../../docs/engineering/pipeline-map.md) 1절).
-- `state.json` 의 `prod/catus` 와 `prod.json` 은 운영 V1 기록이다. 운영 V2 는 `prod-V2/<역할>.json` 이다.
-- 운영 기록은 성공한 배포만 남긴다. 승인 대기·거부·실패·취소된 실행은 줄 끝의 「최근 실행」으로만 보인다. release 의 최근 `prod-cd-V2` 실행이 `completed`·`success` 가 아니면 다음 성공 실행까지 앱 출시 게이트(`app-server-gate.py`)가 막는다. 거부로는 풀리지 않는다.
-- 운영 단위의 기록 시각은 그 태그가 기록 파일에 들어간 때다. 같은 태그를 다시 배포하면 바뀌지 않는다. 다시 배포한 때는 「최근 실행」으로 본다.
+- `where_is.py` 의 「운영 서버 — 아직 안 감」은 AWS `prod-V2/app.json` 기준이다. iwinv 에 이미 배포됐더라도 이 줄은 바뀌지 않는다.
+- 반대로 `app-server-gate.py` 와 백오피스 「출시 현황」은 여전히 `prod-V2/app.json`·`prod-cd-V2.yml`·dev smoke(`APP_COMPATIBILITY_RUN_ID`)를 본다.
+- `state.json` 의 `prod/catus` 와 `prod.json` 은 운영 V1 기록이다.
 - 피처 브랜치(에픽)로 머지한 PR 은 그 커밋이 main 에 스쿼시돼 기록에 들어가지 않는다. 그 브랜치를 main 에 넣은 PR 번호로 본다.
-- release 대상 PR(승격)은 운영 단위만 본다. dev·백오피스는 main 머지로 배포되므로 main 쪽 PR 로 본다.
-- 태그 숫자 크기로 최신을 판단하지 않는다(파이프라인 지도 「버전 축」).
-
-## 4. 더 깊게 (조회만)
-
-- dev 호스트 저널: `gcloud compute ssh catus-dev-v2-app --project oneorthree2 --zone asia-northeast3-a --tunnel-through-iap --command 'cat /opt/catus-dev-v2/app/deployment-journal.json'`
-- dev 성공 기록 원본: `gcloud storage cat gs://catus-dev-v2-deploy-263851348176/deployments/app/current.json`
-- dev V2 는 Datadog 에 보고하지 않는다. `env:dev` 는 옛 dev VM 이다.
-- 운영 성공 기록 원본은 S3 `deployments/<역할>/current-V2.json` 이다(파이프라인 지도 「환경」).
-- 운영 CD 실행: `gh run list --workflow prod-cd-V2.yml --branch release -L 3`
+- release 대상 PR(승격)은 main 머지 단위와 별개로 본다.
+- 태그 숫자 크기로 최신을 판단하지 않는다([파이프라인 지도](../../../docs/engineering/pipeline-map.md) 「버전 축」).

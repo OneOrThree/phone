@@ -41,7 +41,7 @@ main에 `app/app-dev/**` 변경이 머지되면, **머지 버튼을 누른 사�
 
 2.0 iOS 빌드는 서버 환경별 Firebase 설정 파일을 앱에 넣는다(Xcode 빌드 단계 `[Firebase] Copy GoogleService-Info.plist` → `app/app-dev/scripts/firebase-plist-xcode.sh`). 파일은 레포에 없으니 러너 맥마다 한 번 둔다.
 
-- **레포 밖** 디렉터리 하나에 `dev/GoogleService-Info.plist`·`prod/GoogleService-Info.plist`를 둔다(예 `/Users/<나>/.gromo/ios-credentials/dev/GoogleService-Info.plist`). 러너는 실행마다 체크아웃을 정리하면서 레포 안의 무시된 파일까지 지우므로 `app/app-dev/ios/credentials/`에 두면 사라진다. 파일은 Firebase 콘솔(iOS 앱 `com.oneorthree.focuscat`)에서 받거나 조재영에게 받는다.
+- **레포 밖** 디렉터리 하나에 `dev/GoogleService-Info.plist`·`prod/GoogleService-Info.plist`를 둔다(예 `/Users/<나>/.gromo/ios-credentials/dev/GoogleService-Info.plist`). 러너는 실행마다 체크아웃을 정리하면서 레포 안의 무시된 파일까지 지우므로 `app/app-dev/ios/credentials/`에 두면 사라진다. 파일은 Firebase 콘솔(iOS 앱 `com.oneorthree.gromo`)에서 받거나 조재영에게 받는다.
 - `~/actions-runner/.env`에 `GROMO_IOS_CREDENTIALS_DIR=<그 디렉터리의 절대 경로>` 한 줄을 넣고 `./svc.sh stop && ./svc.sh start`(서비스는 시작할 때 .env를 읽는다). 등록 스크립트가 ASC 값을 물어 `.env`를 새로 적으면 이 줄도 지워지니 다시 넣는다.
 - **GROMO-2518 에픽이 main에 머지된 뒤 이 설정이 없는 맥의 dev TestFlight 빌드는 실패한다.** Release 빌드는 plist가 없거나 `BUNDLE_ID`·`PROJECT_ID`가 맞지 않으면(`app/app-dev/ios/release-config.sh`의 `GROMO_FIREBASE_PROJECT_ID_*`) 막는다 — 푸시를 못 받는 빌드가 조용히 올라가지 않게 하는 의도된 차단이다.
 
@@ -66,7 +66,7 @@ main에 `app/app-dev/**` 변경이 머지되면, **머지 버튼을 누른 사�
 | "러너 .env 에 ASC_… 가 없다" | `~/actions-runner/.env`에 세 줄이 있는지 확인하고 `svc.sh stop && svc.sh start` (서비스는 시작할 때 .env를 읽는다) |
 | `errSecInternalComponent`로 CodeSign 실패 | 둘 중 하나다. ① 키체인이 백그라운드 서명을 허용하지 않음 → 위 4번 명령. ② 러너 서비스 설정(`~/Library/LaunchAgents/actions.runner.*.plist`)에 `SessionCreate`가 남아 있음 → 러너가 로그인 세션과 분리돼 키체인을 못 쓴다. 등록 스크립트를 다시 돌리면 빼고 재설치한다 |
 | 업로드가 "build number already used" 류로 거절됨 | 같은 시간에 누군가 로컬에서 수동 운영 빌드(`testflight.sh`)를 올린 것. 빌드 번호는 `beta`·`beta_dev`가 같은 규칙(같은 마케팅 버전의 TestFlight 최대 + 1)을 쓰므로 겹칠 수 있다(`concurrency`는 Actions 안의 실행만 직렬화한다). Run workflow로 다시 올리면 된다 |
-| 서명·프로비저닝 실패 | fastlane이 ASC API 키로 프로파일을 받는다. 키의 역할이 App Manager 이상인지, 번들 id `com.oneorthree.focuscat`에 접근 권한이 있는지, 키체인에 팀 인증서가 있는지 확인 |
+| 서명·프로비저닝 실패 | fastlane이 ASC API 키로 프로파일을 받는다. 키의 역할이 App Manager 이상인지, 번들 id `com.oneorthree.gromo`에 접근 권한이 있는지, 키체인에 팀 인증서가 있는지 확인 |
 | `error: iOS release 차단: …/GoogleService-Info.plist 없음` | `~/actions-runner/.env`에 `GROMO_IOS_CREDENTIALS_DIR`가 없거나 그 아래 `dev/`·`prod/` 파일이 없다. 위 「푸시 설정 파일」대로 두고 서비스를 재시작한다 |
 | `pod install`에서 죽음 | 맥의 CocoaPods·Ruby 버전. 로컬에서 `cd app/app-dev/ios && pod install`이 되는지 먼저 본다 |
 | 링크 에러 `Sealable` 또는 즉시 크래시 | `ios/Pods`의 미리 빌드된 프레임워크 Debug/Release 표시가 어긋난 것. 러너 작업 폴더(`~/actions-runner/_work`)는 개발 폴더와 분리돼 있으니 그 안의 Pods를 지우고 다시 돌린다 |

@@ -21,8 +21,8 @@ Claude Code에서는 `.claude/settings.json`의 훅이 아래 일을 막거나 �
 | Claude Code의 장치 | Codex가 직접 할 일 |
 | --- | --- |
 | `.claude/pr-gate.py` — 규약을 어긴 `gh pr create`를 거부한다 | PR을 열기 전에 제목·본문·담당자·라벨을 `git-pr-conventions.md` §2~§5와 대조한다 |
-| `.claude/prod-impact.py` — 운영에 닿는 편집을 알리고, 운영에 닿는 PR 머지와 운영 CD 재실행 전에 확인을 받는다 | 바꾼 경로를 `pipeline-map.md`의 「운영까지」 열과 대조한다. 운영에 닿으면 PR 머지와 운영 CD 재실행 전에 소유자 확인을 받는다 |
-| `permissions.ask` — 운영 워크플로 수동 실행 전에 확인을 받는다 | 소유자가 시킨 배포가 아니면 운영 워크플로를 실행하지 않는다 |
+| `.claude/prod-impact.py` — 운영에 닿는 편집을 알리고, 운영에 닿는 PR 머지와 운영 CD·iwinv R2 발행 재실행 전에 확인을 받는다 | 바꾼 경로를 `pipeline-map.md`의 「운영까지」 열과 대조한다. 운영에 닿으면 PR 머지와 운영 CD·R2 발행 재실행 전에 소유자 확인을 받는다 |
+| `permissions.ask` — 운영 워크플로 수동 실행(`r2-ci.iwinv`, `r2-cd.iwinv`, `prod*`, `android-cd` 등) 전에 확인을 받는다 | 소유자가 시킨 배포가 아니면 운영 워크플로를 실행하지 않는다. GitHub 환경 승인과 PR 머지는 소유자가 직접 처리한다 |
 | `.claude/jira_gate.py` — 완료 조건·산출물이 비거나 애매한 티켓을 거부한다 | 티켓을 만들기 전에 `docs/conventions/jira-ticket-template.md` §4 표로 확인한다 |
 
 ## Code Review Rules
@@ -33,7 +33,7 @@ Claude Code에서는 `.claude/settings.json`의 훅이 아래 일을 막거나 �
 - release 대비 main에 포함된 변경을 확인하여 **「운영 승격 변경 요약」 한국어 댓글 하나**를 남긴다. 사용자 기능·버그 수정·운영 및 설정 변경을 중심으로 쓰고, 근거 PR이나 커밋을 연결한다.
 - 요약 댓글에 기준 head SHA를 적고, 같은 SHA의 「운영 승격 변경 요약」이 있으면 중복 작성하지 않는다. head가 바뀌면 본인 댓글을 갱신하고, 다른 작성자의 이전 SHA 댓글만 있으면 새 SHA의 요약 하나를 남겨 최신 기준을 구분한다.
 - 승격 요약에는 코드 지적·리팩터링 제안·인라인 리뷰 댓글·심각도 표기를 붙이지 않는다. 확인하지 않은 동작이나 배포 성공을 단정하지 않는다.
-- 코드 수정과 코드 리뷰는 main 대상 PR에서 끝낸다. 승격 PR에서는 코드를 더 고치지 않고 CI 결과와 충돌 여부만 확인한다. 병합은 사람이 **Create a merge commit**으로 해서 main 부모 이력을 보존한다. V2 발행(`prod-ci-V2.yml`)은 `release:*` 라벨을 읽지 않고 patch만 올린다.
+- 코드 수정과 코드 리뷰는 main 대상 PR에서 끝낸다. 승격 PR에서는 코드를 더 고치지 않고 CI 결과와 충돌 여부만 확인한다. 병합은 소유자(사람)가 **Create a merge commit**으로 해서 main 부모 이력을 보존한다. 현재 AWS V2 발행(`prod-ci-V2.yml`)은 비활성(`disabled_manually`)이며, 재활성화돼도 `release:*` 라벨을 읽지 않고 patch만 올린다. 현행 iwinv 운영은 `main` 또는 `release`에서 선택한 `r2-ci.iwinv.yml` 실행과 `r2-cd.iwinv.yml` 실행의 커밋 SHA·슬롯이 같아야 하며(`main`과 `release` 자체가 같은 SHA일 필요는 없다), 소유자가 GitHub 환경 `catus-production-iwinv`를 승인해 배포한다. R2 CI 성공은 발행 완료일 뿐 배포 성공이 아니므로 실제 반영은 R2 `deployments/app/current-iwinv.json`과 실서버 이미지로 확인한다.
 
 ### 언어
 

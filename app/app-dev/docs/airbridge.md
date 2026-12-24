@@ -1,6 +1,6 @@
 # iOS·Android Airbridge 연동
 
-앱 이름은 `catus`, Android 패키지는 `com.oneorthree.gromo`다. iOS 스토어 앱의 Bundle ID도 `com.oneorthree.gromo`다(2.3.0 부터 1.x 와 같은 App Store 앱 id6774498679). 저장소의 iOS 프로젝트는 아직 `com.oneorthree.focuscat` 이다. 기존 Airbridge React Native SDK 4.11.0(iOS SDK 4.11.1)을 재사용한다. 두 플랫폼이 같은 로그인·집중 완료 이벤트와 사용자 식별 흐름을 사용한다.
+앱 이름은 `catus`, Android 패키지는 `com.oneorthree.gromo`다. iOS 스토어 앱의 Bundle ID도 `com.oneorthree.gromo`다(2.3.0 부터 1.x 와 같은 App Store 앱 id6774498679). 저장소의 iOS 프로젝트도 `com.oneorthree.gromo`를 쓴다. 기존 Airbridge React Native SDK 4.11.0(iOS SDK 4.11.1)을 재사용한다. 두 플랫폼이 같은 로그인·집중 완료 이벤트와 사용자 식별 흐름을 사용한다.
 
 ## 빌드 설정
 

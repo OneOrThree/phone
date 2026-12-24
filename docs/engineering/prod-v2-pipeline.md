@@ -1,12 +1,17 @@
-# prod V2 파이프라인
+# prod V2 파이프라인 (AWS V2 기록 · 현행 운영은 iwinv R2)
 
-AWS EC2 4대로 나눈 운영 V2의 CI/CD 현행 정리다. 2026-11-02 구 서버 종료와 워크플로 정리를 반영했다. 실제 판정은 워크플로와 `.github/scripts/v2/prod/catus-runtime-V2.py`가 정본이다.
+> **2026-12-24 현행 상태**: 운영 환경은 **iwinv 서울(x86-64) + Cloudflare R2 + Tailscale 사설망**으로 전환됐으며, 아래 AWS EC2 4대 기반 운영 V2 워크플로 7종(`prod-ci-V2.yml`·`prod-cd-V2.yml`·`kafka-ci.prod-V2.yml`·`kafka-cd.prod-V2.yml`·`redis-ci.prod-V2.yml`·`redis-cd.prod-V2.yml`·`backoffice-cd.prod-V2.yml`)은 오배포 방지를 위해 GitHub에서 수동 비활성(`disabled_manually`) 상태다.
+>
+> - **현행 운영 발행/배포**: [r2-ci.iwinv.yml](../../.github/workflows/r2-ci.iwinv.yml) → [r2-cd.iwinv.yml](../../.github/workflows/r2-cd.iwinv.yml). `main` 또는 `release`에서 수동 실행하며, 정상 배포는 **선택한 CI 실행과 CD 실행의 커밋 SHA와 슬롯(`a`/`b`)이 일치**해야 하고(`main`과 `release` 자체가 같은 SHA일 필요는 없다) GitHub 환경 `catus-production-iwinv` 소유자 승인이 필요하다. **R2 CI 성공은 발행 완료일 뿐 배포 성공이 아니므로**, 실제 반영은 CD 결과·R2 `deployments/app/current-iwinv.json`·실서버 이미지로 확인한다. `role=app`(API 서버 4종)과 `role=backoffice`(기존 Compose 설정을 유지한 백오피스 단독 교체)를 분리하며, `role=data`는 PostgreSQL·Kafka·Redis 재구성이 필요할 때만 선택한다. 전체 흐름은 [파이프라인 지도](pipeline-map.md)와 [daily-rewards-commerce.md 「iwinv 운영 반영」](daily-rewards-commerce.md#iwinv-운영-반영)을 따른다.
+> - **기존 `prod-V2`/dev 호환성 의존**: `.github/scripts/app-server-gate.py`, `smoke/contracts/release_check.py`, `backoffice/server/release-status.mjs`는 아직 `deployment-status`(`prod-V2/app.json`·`prod-V2/app-proof.json`), `prod-cd-V2.yml` 실행, dev smoke(`APP_COMPATIBILITY_RUN_ID`)를 참조한다. iwinv 배포는 `deployment-status`를 갱신하지 않으므로, 기존 보호를 우회하지 않는 한 현재 `main` Android CI는 검증용 AAB만 빌드·폐기해 Play internal 게시를 차단한다.
+
+아래 본문은 AWS EC2 4대 운영 V2의 구성·규칙 기록과 여전히 참조되는 계약(`catus-plan.py` 지문, `app-server-gate.py`, DB 마이그레이션 주의사항)을 보존한다.
 
 - DB 마이그레이션이 든 배포는 [DB 전환이 든 V2 배포](../prd/fishcat/server-separation/deployment.md#db-전환이-든-v2-배포)를 따른다.
 - 관측 스택을 켜는 절차는 [서버 로그 관측 rollout](../architecture/server-log-observability/rollout.md)을 따른다.
 - dev는 [dev V2 파이프라인](dev-v2-pipeline.md)을 본다.
 
-구 운영 워크플로 `prod-ci.yml`, `prod-cd.yml`은 제거했다. 백오피스는 `backoffice-cd.prod-V2.yml`이 main 머지로 발행·배포한다(아래 「백오피스」).
+구 운영 V1 워크플로 `prod-ci.yml`, `prod-cd.yml`은 제거했다. 백오피스용 `backoffice-cd.prod-V2.yml`도 AWS V2 전환 종료에 따라 현재 비활성(`disabled_manually`)이며, 현행 백오피스 배포는 `r2-cd.iwinv.yml`(`role=backoffice`)이다.
 
 구 Gromo 1.x·Cattus·백오피스 서버는 2026-11-02 종료했다. 기존 네트워크·RDS `catus-prod-db`·서버 시크릿 원본은 운영 V2가 사용하므로 유지한다.
 
@@ -119,8 +124,9 @@ PR에서는 base와 head의 변경으로 검사 대상을 고른다. release 발
 
 ### 모바일 앱 출시 순서: 서버 먼저 (GROMO-2684)
 
-앱이 서버보다 먼저 나가면 새 API가 운영에서 404가 된다(`POST /islands/{id}/intro-arrivals` 100건 실패). 순서는 항상 서버(release 승격 → `prod-cd-V2.yml`) 다음 앱이다.
+앱이 서버보다 먼저 나가면 새 API가 운영에서 404가 된다(`POST /islands/{id}/intro-arrivals` 100건 실패). 순서는 항상 서버 운영 배포(현행 iwinv `r2-ci.iwinv.yml` → `r2-cd.iwinv.yml` `role=app`) 다음 앱이다.
 
+- **현재 구현의 `prod-V2`/dev 의존(2026-12-24 기준)**: `.github/scripts/app-server-gate.py`와 `smoke/contracts/release_check.py`는 아직 `deployment-status`의 `prod-V2/app.json`·`prod-V2/app-proof.json`, `release`의 최신 `prod-cd-V2.yml` 실행, dev smoke(`APP_COMPATIBILITY_RUN_ID`)를 참조한다. AWS `prod-cd-V2.yml`과 dev `cd-auto.dev-v2.yml`이 비활성이고 iwinv 배포는 `deployment-status`를 갱신하지 않으므로, 현재 `main` Android CI는 검증용 AAB만 빌드·폐기해 Play internal 게시를 차단한다([Android CI와 Play 내부 테스트 CD](../conventions/android-ci-cd.md)). 기존 게이트를 우회하거나 무력화하지 않는다.
 - 게이트: `.github/scripts/app-server-gate.py`. CD `record` 단계가 성공 배포마다 공개 브랜치 `deployment-status`의 `prod-V2/app.json`에 기록하는 배포 태그(`message`, `catus-vX.Y.Z-V2`)를 GitHub contents API로 읽고(raw CDN은 최대 5분 늦다), `git fetch origin refs/tags/<태그>`로 받아 커밋으로 푼 뒤 `git diff --no-renames <운영커밋>...HEAD`로 현재 HEAD와 비교해, `server/(business-api|data-api|realtime|notification)/src/main/` 아래 파일이 있으면 exit 1로 막는다. 조회·git 실패도 판정 불가로 막는다(fail closed).
 - 호출: `app/app-dev/scripts/ota-update.sh`(미커밋 검사 직후), `app/app-dev/ios/testflight.sh`(운영 분기만, `--dev` 제외), `app/app-dev/android/app/build.gradle`(운영 청중의 release 산출 작업).
 - 예외: 서버 변경이 앱과 무관하다고 직접 확인했으면 `ALLOW_SERVER_GAP="사유"`를 설정하고 실행한다. 공백만 있는 값은 무시한다.
@@ -144,7 +150,8 @@ CI는 코드와 빌드를 검사하지만 운영의 자격 증명, 네트워크,
 
 ## 백오피스
 
-- 경로(GROMO-2666): `backoffice/**`(Markdown 제외)를 main에 머지 → `backoffice-cd.prod-V2.yml`이 테스트·빌드 → 환경 `backoffice-production` 승인 1회 → `backoffice-vX.Y.Z-V2`(patch +1) 발행 → SSM으로 `catus-backoffice-prod-V2`에 배포 → 관련 PR 댓글·배지 기록. 서버·Kafka·Redis는 그대로 release 전용이다.
+- **현행 iwinv 배포 (2026-12-24 기준)**: AWS `backoffice-cd.prod-V2.yml`은 `disabled_manually`로 꺼져 있으며, 현행 운영 백오피스는 `r2-ci.iwinv.yml` 발행 뒤 같은 커밋 SHA(`main` 또는 `release`)·슬롯으로 `r2-cd.iwinv.yml`(`role=backoffice`, `catus-production-iwinv` 소유자 승인)을 수동 실행해 배포한다. `role=backoffice`는 `data` 호스트의 PostgreSQL·Kafka·Redis를 재시작하지 않고 백오피스 컨테이너만 교체한다(`role=data`는 데이터 기반 서비스 재구성이 필요할 때만 선택).
+- 기존 AWS V2 경로(GROMO-2666, 현재 `disabled_manually`): `backoffice/**`(Markdown 제외)를 main에 머지 → `backoffice-cd.prod-V2.yml`이 테스트·빌드 → 환경 `backoffice-production` 승인 1회 → `backoffice-vX.Y.Z-V2`(patch +1) 발행 → SSM으로 `catus-backoffice-prod-V2`에 배포 → 관련 PR 댓글·배지 기록. 워크플로 파일의 `main` push 트리거가 남아 있어 재활성화 시 자동 시작된다.
 - 수동 실행: 입력을 비우면 현재 main을 발행·배포한다. `version`에 기존 태그를 넣으면 발행 없이 그 태그를 배포한다. 발행 뒤 배포만 실패한 태그는 그대로 다시 넣는다. 현재 운영보다 이전 태그로 되돌릴 때만 `rollback`을 켠다. `rollback`은 `version`과 함께만 쓴다. 수동 실행은 main에서 한다. 다른 ref에서는 job이 조용히 건너뛰어진다.
 - 입력이 비어 있으면 코드가 그대로여도 새 patch 태그를 발행한다. 이미지는 직전 것을 다시 쓴다.
 - 승인을 기다리는 실행이 동시 실행 그룹을 잡는다. 승인을 미루면 뒤의 머지가 대기열에 쌓인다(대기는 최신 1건만 남는다). 배포하지 않을 실행은 취소한다.

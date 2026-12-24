@@ -62,6 +62,7 @@ GUARD_REQUIRED = (PROD_IMPACT, *GATES)
 PROD_ASK_RULES = (
     "Bash(gh workflow run *prod*)",
     "Bash(gh workflow run *Cattus*)",
+    "Bash(gh workflow run *iwinv*)",
     "Bash(gh workflow run *android-cd*)",
     "Bash(gh workflow run *Android CD*)",
     "Bash(gh api *dispatches*)",

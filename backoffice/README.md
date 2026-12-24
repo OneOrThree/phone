@@ -106,7 +106,7 @@ HTTPS 역방향 프록시 뒤에 단일 인스턴스로 운영한다. 인터넷�
 - 머리·목 보상 상품만 넣을 수 있고, 추첨이 켜진 부위의 등급 4칸(일반·고급·희귀·전설)마다 1개 이상 있어야 한다. 어긋나면 Data 가 400 으로 거부한다.
 - 다른 풀이 먼저 발행됐거나 revision 이 달라지면 409 다. 화면이 최신값을 다시 불러오니 확인한 뒤 새 변경안으로 다시 검토한다. 응답 유실(`uncertain`)은 집중 정책과 같이 최초 발행자가 같은 요청으로 재시도한다.
 
-**배포 순서(Data 운영 배포 먼저):** `customization.grant.v1`·`customization.reward-pool.v1` 을 광고하는 Data 를 운영에 먼저 배포한다. 백오피스 PR 은 그다음에 머지한다. 없으면 백오피스가 기동을 거부하고 전 요청이 503 이며, 머지가 곧 `backoffice-cd.prod-V2` 운영 배포다. 로컬 모드는 SQLite 로 Data 를 흉내 내며(아이템 9개·사용자 `local-cat-1`~`3`) 외부 호출이 없다.
+**배포 순서(Data 운영 배포 먼저):** `customization.grant.v1`·`customization.reward-pool.v1` 을 광고하는 Data 를 운영에 먼저 배포한다(현행 iwinv에서는 `r2-cd.iwinv.yml` `role=app` 먼저 확인 후 같은 슬롯의 `role=backoffice` 수동 배포). 계약이 없으면 백오피스가 기동을 거부하고 전 요청이 503 이 된다. 기존 AWS `backoffice-cd.prod-V2.yml` 은 현재 비활성(`disabled_manually`)이지만 재활성화 시 main 머지가 곧 운영 배포로 이어지므로 주의한다. 로컬 모드는 SQLite 로 Data 를 흉내 내며(아이템 9개·사용자 `local-cat-1`~`3`) 외부 호출이 없다.
 
 ## 결과 확인 필요 상태 복구
 
@@ -118,7 +118,7 @@ Notification의 모든 인스턴스를 새 버전으로 교체한 다음 연결 
 
 ## 출시 현황 (GROMO-2684)
 
-사이드바 「출시 현황」은 앱을 내기 전에 운영 서버에 없는 서버 변경이 main에 있는지 보여 준다. BFF `GET /api/system/release-status`가 운영 앱 배포 기록 태그(`prod-V2/app.json`)의 커밋을 기준으로 GitHub 공개 API(토큰 없음, 10분 캐시, 갱신당 7회, release 의 최근 `prod-cd-V2.yml` 실행이 성공일 때만 배포 기록을 믿음)로 compare를 조회한다. 배포 태그는 CD가 `deployment-status` 브랜치(`prod-V2/<role>.json`)에 기록한 값을 raw.githubusercontent.com에서 읽고, 커밋은 태그 목록에서 찾는다. dev 연결 모드(`BACKOFFICE_ENV`가 prod가 아님)에서는 조회하지 않고 「출시 판정은 운영 백오피스에서만 합니다.」만 보인다. 서버 실행 코드(`server/*/src/main`)가 바뀌었으면 「서버 먼저 배포」, 아니면 「앱 출시 가능」, 조회가 안 되면 「판정 불가」다. 같은 판정을 앱 출시 스크립트가 `.github/scripts/app-server-gate.py`로 강제한다. GitHub 미인증 한도는 IP 단위라 같은 IP를 쓰는 다른 프로세스가 소진하면 「판정 불가」·「확인 불가」로 나올 수 있다. Android 버전은 Play 공개 페이지 구조에 의존한다(티켓 2654에서 Play Developer API로 교체 가능).
+사이드바 「출시 현황」은 앱을 내기 전에 운영 서버에 없는 서버 변경이 main에 있는지 보여 준다. BFF `GET /api/system/release-status`가 기존 운영 앱 배포 기록 태그(`deployment-status` 브랜치 `prod-V2/app.json`)의 커밋을 기준으로 GitHub 공개 API(토큰 없음, 10분 캐시, 갱신당 7회, release 의 최근 `prod-cd-V2.yml` 실행이 성공일 때만 배포 기록을 믿음)로 compare를 조회한다. 배포 태그는 `deployment-status` 브랜치(`prod-V2/<role>.json`) 값을 raw.githubusercontent.com에서 읽고, 커밋은 태그 목록에서 찾는다. **주의(2026-12-24 기준)**: 현행 iwinv R2 CD(`r2-cd.iwinv.yml`)는 `deployment-status`를 갱신하지 않으며 AWS `prod-cd-V2.yml`은 현재 비활성(`disabled_manually`)이다. 따라서 이 화면의 판정은 기존 `prod-V2/*` 기록 기준이며 실제 iwinv 반영 상태와 다를 수 있다. dev 연결 모드(`BACKOFFICE_ENV`가 prod가 아님)에서는 조회하지 않고 「출시 판정은 운영 백오피스에서만 합니다.」만 보인다. 서버 실행 코드(`server/*/src/main`)가 바뀌었으면 「서버 먼저 배포」, 아니면 「앱 출시 가능」, 조회가 안 되면 「판정 불가」다. 같은 판정을 앱 출시 스크립트가 `.github/scripts/app-server-gate.py`로 강제한다. GitHub 미인증 한도는 IP 단위라 같은 IP를 쓰는 다른 프로세스가 소진하면 「판정 불가」·「확인 불가」로 나올 수 있다. Android 버전은 Play 공개 페이지 구조에 의존한다(티켓 2654에서 Play Developer API로 교체 가능).
 
 ## 검증
 
@@ -134,6 +134,9 @@ Notification의 모든 인스턴스를 새 버전으로 교체한 다음 연결 
 
 ## 독립 릴리스
 
-PR 검사는 `backoffice-ci.yml`이다. `backoffice/**`(Markdown 제외)가 main에 머지되면 `backoffice-cd.prod-V2.yml`이 테스트 후 `backoffice-production` 승인을 기다렸다가 `backoffice-vX.Y.Z-V2`를 발행하고 `catus-backoffice-prod-V2`에 배포한다. 이전 태그로 되돌릴 때는 같은 워크플로를 `version`·`rollback`과 함께 수동 실행한다. 절차는 [prod V2 파이프라인](../docs/engineering/prod-v2-pipeline.md#백오피스)을 따른다.
+PR 검사는 `backoffice-ci.yml`이다.
+
+- **현행 iwinv 수동 배포 (2026-12-24 기준)**: `r2-ci.iwinv.yml`로 이미지를 발행한 뒤 선택한 CI 실행과 같은 커밋 SHA(`main` 또는 `release`)·슬롯으로 `r2-cd.iwinv.yml`(`role=backoffice`, `catus-production-iwinv` 소유자 승인)을 수동 실행한다(`main`과 `release` 자체가 같은 SHA일 필요는 없으며 R2 CI 성공 ≠ 배포 성공). `role=backoffice`는 `data` 호스트의 PostgreSQL·Kafka·Redis를 재시작하지 않고 백오피스 컨테이너만 교체하며, 실패 시 직전 Compose 설정으로 복구를 시도한다. `role=data`는 데이터 기반 서비스까지 재구성할 때만 선택한다.
+- **기존 AWS V2 경로(현재 `disabled_manually`)**: `backoffice-cd.prod-V2.yml`은 현재 비활성이다. 단 파일에 `main` push 트리거가 남아 있어 재활성화하면 `backoffice/**`(Markdown 제외) 머지 뒤 `backoffice-production` 승인을 거쳐 `catus-backoffice-prod-V2`로 배포된다. 절차는 [파이프라인 지도](../docs/engineering/pipeline-map.md)와 [prod V2 파이프라인](../docs/engineering/prod-v2-pipeline.md#백오피스)을 따른다.
 
 [V1 태그 방식의 발행·배포·롤백 절차](../docs/engineering/backoffice-independent-release.md)는 기록으로 남겨 둔다.

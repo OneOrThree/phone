@@ -15,7 +15,8 @@
   병합 대상 저장소는 URL·`-R/--repo` 로 정한다. 이 체크아웃의 원격(`remote.*.url`)에 없는 저장소의 PR 이면 조회하지 않고 확인을 받는다.
   조회는 훅 전체가 마감 하나(시작 + 8초)를 나눠 쓴다 — `gh pr merge 1 && gh pr merge 2` 도 훅 timeout(10초) 안에 끝나고,
   시간이 모자라면 그때까지 모은 사유로 바로 ask 한다(아무것도 못 모았으면 «시간 안에 확인하지 못했다»).
-  `gh run rerun` 은 운영 CD 실행(서버·백오피스 CD, Android CD)이면 확인을 받는다.
+  `gh run rerun` 은 iwinv 이미지 발행·운영 CD·Android CD이거나 대상을 판정하지 못하면 확인을 받는다.
+  `--job`은 해당 작업의 실행 번호를 먼저 조회한다.
   `gh pr create`·`git push` 는 브랜치 변경(`git diff --no-renames` 라 옛 경로도 보인다)만 보고 알리기만 한다.
   그 밖의 Bash 는 «gh»·«git» 단어가 없으면 아무것도 불러오지 않고 끝난다(모든 Bash 호출마다 도는 훅이다).
 
@@ -39,19 +40,25 @@ import time
 PLAN = ".github/scripts/catus-plan.py"
 APP_PLAN = ".github/ci/app-change-plan.py"
 BACKOFFICE_CD = ".github/workflows/backoffice-cd.prod-V2.yml"
-# 위 워크플로 on.push.paths 의 두 줄 — 규칙 3 은 이 조건을 따른다. selftest 가 파일에 두 줄이 있는지 읽어 확인한다.
+# 위 워크플로 on.push.paths 의 두 줄 — 규칙 3 은 이 조건을 따른다(현재 워크플로는 disabled_manually 이나 재활성화 시 자동 트리거). selftest 가 파일에 두 줄이 있는지 읽어 확인한다.
 BACKOFFICE_PATHS = ("- backoffice/**", "- '!backoffice/**/*.md'")
-# Android 앱 게시 경로 — main 머지의 Android CI 가 운영 V2 서버용 AAB 를 만들고 Android CD 가 Play 내부 테스트에 올린다.
+# iwinv R2 수동 운영 CI/CD — 현행 운영 경로(선택한 CI 실행과 CD 실행의 SHA·slot 일치, catus-production-iwinv 승인).
+IWINV_WORKFLOWS = (".github/workflows/r2-ci.iwinv.yml", ".github/workflows/r2-cd.iwinv.yml")
+IWINV_CI = "r2-ci.iwinv.yml"
+IWINV_CD = "r2-cd.iwinv.yml"
+# Android 앱 게시 경로 — main 머지의 Android CI 가 서버 선행·호환성 게이트 결과에 따라 검증용 AAB 또는 게시용 AAB 를 만들고, 게시용일 때만 Android CD 가 Play 내부 테스트에 올린다.
 ANDROID_WORKFLOWS = (".github/workflows/app-android-ci.yml", ".github/workflows/app-android-cd.yml")
-PROCESS_WORKFLOWS = tuple(".github/workflows/%s.yml" % name for name in (
+AWS_V2_WORKFLOWS = tuple(".github/workflows/%s.yml" % name for name in (
     "prod-ci-V2", "prod-cd-V2", "kafka-ci.prod-V2", "kafka-cd.prod-V2",
-    "redis-ci.prod-V2", "redis-cd.prod-V2", "backoffice-cd.prod-V2")) + ANDROID_WORKFLOWS
-PROD_CD = ("prod-cd-V2.yml", "kafka-cd.prod-V2.yml", "redis-cd.prod-V2.yml", "backoffice-cd.prod-V2.yml")
+    "redis-ci.prod-V2", "redis-cd.prod-V2", "backoffice-cd.prod-V2"))
+PROCESS_WORKFLOWS = IWINV_WORKFLOWS + AWS_V2_WORKFLOWS + ANDROID_WORKFLOWS
+PROD_CD = (IWINV_CD, "prod-cd-V2.yml", "kafka-cd.prod-V2.yml", "redis-cd.prod-V2.yml", "backoffice-cd.prod-V2.yml")
 ANDROID_CD = "app-android-cd.yml"       # `gh run rerun` 이 운영 게시로 보는 Android 실행(워크플로 표시 이름 «Android CD»)
 # PR 파일 목록 조회의 jq. 이름 변경이면 filename 에는 새 경로만 오고 옛 경로는 previous_filename 에 온다 — 둘 다 판정한다.
 # .github/workflows/pr-ci-policy.yml 의 `--jq` 와 같아야 한다(selftest 가 대조한다).
 FILES_JQ = ".[] | .filename, (.previous_filename // empty)"
 EDIT_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
+MAP_DOC = "docs/engineering/pipeline-map.md"
 PIPELINE_DOC = "docs/engineering/prod-v2-pipeline.md"
 ANDROID_DOC = "docs/conventions/android-ci-cd.md"
 LOOKUP_SECONDS = 8          # gh 조회 합계 — 훅 전체가 마감 하나(시작 + 8초)를 나눠 쓴다. 훅 timeout(10초)보다 짧아야 ask 를 낼 수 있다
@@ -122,41 +129,54 @@ def impacts(root, files, base=None):
         if services & plan.COUPLED_SERVICES:
             services |= plan.COUPLED_SERVICES       # Data·Realtime 은 같은 소스 SHA 의 이미지 쌍으로 나간다
     if services:                                                                                    # 규칙 1
-        found.append("운영 서버 재빌드 대상: %s — 다음 release 승격에서 prod-ci-V2 가 새로 빌드한다. 배포는 prod-cd-V2 수동 실행"
+        found.append("운영 서버 재빌드 대상: %s — AWS 지문 기준이다. 현행 iwinv R2 수동 CI/CD에서 r2-ci.iwinv.yml은 서버 4종과 백오피스 이미지를 발행한다. "
+                     "서버 배포는 r2-cd.iwinv.yml role=app 실행 결과를 확인한다(선택한 CI와 CD 실행의 SHA·slot 일치, catus-production-iwinv 승인). AWS prod-ci-V2·prod-cd-V2 는 현재 비활성(disabled_manually)"
                      % ", ".join(sorted(services)))
     if shared:
-        found.append("운영 지문 공용 입력 %s — 운영 %d종이 모두 재빌드된다" % (_names(shared), len(plan.SERVICES)))
+        found.append("운영 지문 공용 입력 %s — 운영 %d종이 모두 재빌드된다(AWS prod-ci-V2 는 현재 비활성, 공용 빌드 입력은 iwinv·dev 빌드에도 영향)"
+                     % (_names(shared), len(plan.SERVICES)))
     if sql:                                                                                         # 규칙 2
-        found.append("DB 전환이 든 운영 배포 — prod-cd-V2 에 allow_migration=true 와 RDS 스냅샷 절차가 필요하다(%s). "
+        found.append("DB 전환이 든 운영 배포 — iwinv role=app 배포에서 마이그레이션이 적용되며 이미지 롤백으로 스키마가 되돌아가지 않는다"
+                     "(사전 백업·호환성 검토 필수, %s). AWS prod-cd-V2(allow_migration=true·RDS 스냅샷)는 현재 비활성. "
                      "이미 적용된 마이그레이션 파일은 바이트를 바꾸지 않는다" % PIPELINE_DOC)
     if any(f.startswith("backoffice/") and not f.endswith(".md") for f in files):                  # 규칙 3
-        found.append("main 머지가 곧 운영 백오피스 배포다(backoffice-cd.prod-V2, 승인 1회)")
+        found.append("운영 백오피스 배포 대상 — 현행은 iwinv 수동 CI/CD(r2-ci.iwinv.yml → r2-cd.iwinv.yml role=backoffice, "
+                     "data 기반 서비스 재시작 없이 교체, catus-production-iwinv 승인). AWS backoffice-cd.prod-V2.yml 은 현재 비활성(재활성화 시 main 머지로 자동 시작)")
     for role in ("kafka", "redis"):                                                                 # 규칙 4
         if any(re.fullmatch(r"server/scripts/v2/prod/[^/]*-V2\.[^/]*", f) and role in f.rsplit("/", 1)[1] for f in files):
-            found.append("다음 release 발행에서 %s 새 태그가 생긴다. 배포는 %s-cd.prod-V2 수동" % (role, role))
-    process = [f for f in files if f in PROCESS_WORKFLOWS or f.startswith(".github/scripts/v2/prod/")]  # 규칙 5
+            found.append("AWS 운영 V2 %s 설정 변경 — %s-ci.prod-V2·%s-cd.prod-V2 는 현재 비활성(미사용 AWS)이며 재활성화 시 release 발행에서 %s 새 태그가 생긴다. "
+                         "iwinv data 기반 서비스 재구성은 r2-cd.iwinv.yml role=data 를 별도 확인 후 수동 실행" % (role, role, role, role))
+    process = [f for f in files if f in PROCESS_WORKFLOWS or f.startswith((".github/scripts/v2/prod/", ".github/scripts/v2/iwinv/"))]  # 규칙 5
     if process:
-        docs = [PIPELINE_DOC] if any(f not in ANDROID_WORKFLOWS for f in process) else []
-        docs += [ANDROID_DOC] if any(f in ANDROID_WORKFLOWS for f in process) else []
+        docs = []
+        if any(f in IWINV_WORKFLOWS or f.startswith(".github/scripts/v2/iwinv/") for f in process):
+            docs.append(MAP_DOC)
+        if any(f in AWS_V2_WORKFLOWS or f.startswith(".github/scripts/v2/prod/") for f in process):
+            docs.append(PIPELINE_DOC)
+        if any(f in ANDROID_WORKFLOWS for f in process):
+            docs.append(ANDROID_DOC)
         found.append("운영 발행·배포 절차를 바꾼다 — 다음 실행부터 적용된다(%s)" % " · ".join(docs))
     if ".github/scripts/app-server-gate.py" in files:
         found.append("앱 출시 전 서버 선행 검사를 바꾼다 — ota-update.sh·testflight.sh·Android CI 가 이 검사를 부른다"
                      "(.github/scripts/test_app_server_gate.py 로 확인)")
     if any(re.fullmatch(r"server/[^/]+/src/main/resources/application[^/]*\.ya?ml", f) for f in files):  # 규칙 6
-        found.append("서버 설정 파일을 바꿨다 — 설정 키가 바뀌면 운영 값은 cattus-infra 의 env_writer-V2.py·Secrets Manager 에도 "
-                     "넣어야 한다(phone 의 write-compose-env.py 는 dev 전용)")
+        found.append("서버 설정 파일을 바꿨다 — 설정 키가 바뀌면 현행 운영은 GitHub 환경 catus-production-iwinv 시크릿(CATUS_PROD_ENV_JSON 등)·"
+                     "iwinv 배포 스크립트에 반영해야 한다(AWS env_writer-V2.py·Secrets Manager 와 dev write-compose-env.py 는 현재 미사용)")
     app = [f for f in files if f.startswith("app/app-dev/") and not f.endswith(".md")]              # 규칙 7
     if app and services:
-        found.append("앱과 서버를 함께 바꿨다 — 서버를 운영에 먼저 배포하고 앱을 출시한다(app-server-gate.py)")
+        found.append("앱과 서버를 함께 바꿨다 — 서버를 운영에 먼저 배포하고 앱을 출시한다(app-server-gate.py; "
+                     "기존 게이트는 prod-V2·dev 호환성 기록을 참조하므로 우회하지 않는다)")
     elif app:
-        # main push 의 Android CI 는 운영 V2 서버용 AAB 를 만들고, 켜져 있는 Android CD 는 Play 내부 테스트에 자동 게시한다.
+        # main push 의 Android CI 는 app-server-gate.py·APP_COMPATIBILITY_RUN_ID 결과에 따라 검증용 AAB(폐기) 또는 게시용 AAB 를 만든다.
         # 어떤 파일이 게시 입력인지는 app-change-plan.py 의 runtime_input 이 정본이다(테스트·문서·iOS 전용 파일은 제외).
         module = _load(root, APP_PLAN)
         if module and any(module.runtime_input(f, "android") for f in app):
-            found.append("앱 변경 — main 머지 때 Android CI 가 운영 V2 서버용 AAB 를 만들고, Android CD 가 켜져 있으면 Play 내부 "
-                         "테스트에 자동 게시한다(app-android-ci.yml·app-android-cd.yml). 서버 선행 여부는 app-server-gate.py 가 확인한다")
+            found.append("앱 변경 — main 머지 때 Android CI 가 서버 선행·호환성 게이트(app-server-gate.py·APP_COMPATIBILITY_RUN_ID)를 확인한다. "
+                         "기존 prod-V2·dev 기록과 다르거나 미설정이면 검증용 AAB 만 빌드·폐기해 Play 내부 테스트 게시를 차단하며, "
+                         "통과해야만 게시용 AAB 를 만들어 Android CD 가 Play 내부 테스트에 올린다(app-android-ci.yml·app-android-cd.yml; 스토어 심사·프로덕션 공개는 별도 수동·보류)")
     if base == "release":                                                                           # 규칙 8
-        found.append("release 머지는 운영 이미지·태그 발행(prod-ci-V2·kafka-ci.prod-V2·redis-ci.prod-V2)을 시작한다. 배포는 각 CD 수동")
+        found.append("release 머지는 승격 브랜치를 갱신한다 — 현행 운영은 iwinv R2 수동 CI/CD(r2-ci.iwinv.yml → r2-cd.iwinv.yml, "
+                     "CI와 CD의 SHA·slot 일치, catus-production-iwinv 승인)이며, AWS prod-ci-V2·kafka-ci.prod-V2·redis-ci.prod-V2 는 현재 비활성(재활성화 시 자동 발행)")
     return found
 
 
@@ -245,7 +265,11 @@ def _parse_gh(tokens):
     if group == "pr" and sub in ("create", "new"):
         return ("create", _flag(rest, "-B", "--base"), None)
     if group == "run" and sub == "rerun":
-        return ("rerun", _positional(rest), _flag(tokens, "-R", "--repo"))
+        job = _flag(rest, "-j", "--job")
+        repo = _flag(tokens, "-R", "--repo")
+        if job is not None:
+            return ("rerun-job", job, repo)
+        return ("rerun", _positional(rest), repo)
     return None
 
 
@@ -265,7 +289,7 @@ def _parse_git(tokens):
 
 
 def parse_bash(command):
-    """훅이 보는 동작 목록 [(종류, 인자, 저장소)] — merge(PR 선택자)·rerun(실행 id)·create(--base)·push(-C 폴더)."""
+    """훅이 보는 동작 목록 [(종류, 인자, 저장소)] — merge(PR 선택자)·rerun(실행 id)·rerun-job(작업 id)·create(--base)·push(-C 폴더)."""
     found = []
     for tokens in _statements(command):
         program = os.path.basename(tokens[0])
@@ -424,23 +448,44 @@ def merge_check(selector, repo, cwd, deadline=None):
     return "운영 영향이 있는 PR 병합 — #%s (base: %s). 확인한 뒤 승인한다:\n%s" % (number, base, "\n".join("- " + x for x in found))
 
 
-def rerun_check(run_id, repo, cwd, deadline=None):
-    """`gh run rerun <id>` 가 운영 CD 실행이면 확인 사유. 아니거나 조회가 실패하면 None — 재실행은 dev CI 에도 흔하다."""
-    if not run_id or not run_id.isdigit():
-        return None
-    left = (_now() + LOOKUP_SECONDS if deadline is None else deadline) - _now()
-    if left < MIN_LOOKUP:
-        return None                 # 마감이 지났다 — 조회가 실패하면 통과하는 규칙이라 건너뛴다
+def rerun_check(run_id, repo, cwd, deadline=None, *, by_job=False):
+    """운영 발행·배포와 판정할 수 없는 재실행은 확인을 받는다."""
+    unknown = "재실행의 운영 영향을 판정하지 못했다. 대상 워크플로와 실행 번호를 확인한 뒤 승인한다"
+    deadline = _now() + LOOKUP_SECONDS if deadline is None else deadline
+
+    def lookup(resource, identifier):
+        left = deadline - _now()
+        if left < MIN_LOOKUP or not identifier or not identifier.isdigit():
+            raise ValueError("실행 정보 조회 불가")
+        path = "repos/%s/actions/%s/%s" % (repo or "{owner}/{repo}", resource, identifier)
+        return json.loads(_gh(["api", path], cwd, left))
+
     try:
-        run = json.loads(_gh(["api", "repos/%s/actions/runs/%s" % (repo or "{owner}/{repo}", run_id)], cwd, left))
+        if by_job:
+            run_id = str(lookup("jobs", run_id)["run_id"])
+        run = lookup("runs", run_id)
         path = (run.get("path") or "").split("@")[0]        # 실행의 path 는 `.github/workflows/x.yml@refs/heads/release`
         name = run.get("name") or ""
-        android = os.path.basename(path) == ANDROID_CD or name == "Android CD"
-        if android or os.path.basename(path) in PROD_CD or re.fullmatch(r"Cattus \w+ CD V2", name):
-            effect = "같은 AAB 를 Play 내부 테스트에 다시 게시한다" if android else "같은 입력으로 운영에 배포한다"
+        if not path and not name:
+            return unknown
+        event = run.get("event") or ""
+        base_name = os.path.basename(path)
+        android = base_name == ANDROID_CD or name == "Android CD"
+        iwinv_cd = base_name == IWINV_CD or name == "Cattus R2 CD (iwinv)"
+        iwinv_ci = (base_name == IWINV_CI or name == "Cattus R2 Image CI (iwinv)") and event != "pull_request"
+        if iwinv_ci:
+            return ("운영 R2 발행 재실행 — %s (run %s) 를 다시 돌리면 같은 슬롯에 R2 이미지를 다시 발행한다"
+                    "(catus-production-iwinv 승인 필요). 확인한 뒤 승인한다" % (name or path, run_id))
+        if android or iwinv_cd or base_name in PROD_CD or re.fullmatch(r"Cattus \w+ CD V2", name):
+            if android:
+                effect = "같은 AAB 를 Play 내부 테스트에 다시 게시한다"
+            elif iwinv_cd:
+                effect = "같은 입력으로 iwinv 운영에 배포한다(catus-production-iwinv 승인 필요)"
+            else:
+                effect = "같은 입력으로 운영에 배포한다"
             return "운영 CD 재실행 — %s (run %s) 를 다시 돌리면 %s. 확인한 뒤 승인한다" % (name or path, run_id, effect)
     except Exception:
-        pass
+        return unknown
     return None
 
 
@@ -473,8 +518,8 @@ def bash_hook(data):
                 unchecked += 1      # 남은 시간이 없다 — 조회를 시작하지 않고 그때까지 모은 사유로 바로 ask 한다
             else:
                 asks.append(merge_check(arg, repo, cwd, deadline))
-        elif kind == "rerun":
-            asks.append(rerun_check(arg, repo, cwd, deadline))
+        elif kind in ("rerun", "rerun-job"):
+            asks.append(rerun_check(arg, repo, cwd, deadline, by_job=kind == "rerun-job"))
         elif kind == "create":
             notes += branch_impacts(find_root(cwd), arg or "main", deadline)
         elif kind == "push":
@@ -564,32 +609,45 @@ def run_files(argv):
 
 RULE_CASES = [
     ("1 Data 변경 → Realtime 동반", ["server/data-api/src/main/java/A.java"], None,
-     ["운영 서버 재빌드 대상: data-api, realtime —"]),
-    ("1 business-api 단독", ["server/business-api/src/main/java/A.java"], None, ["운영 서버 재빌드 대상: business-api —"]),
+     ["운영 서버 재빌드 대상: data-api, realtime —", "iwinv R2 수동 CI/CD", "disabled_manually"]),
+    ("1 business-api 단독", ["server/business-api/src/main/java/A.java"], None,
+     ["운영 서버 재빌드 대상: business-api —", "r2-cd.iwinv.yml role=app"]),
     ("1 공용 입력 → 4종", [".dockerignore"], None,
      ["운영 서버 재빌드 대상: business-api, data-api, notification, realtime —", "운영 지문 공용 입력 .dockerignore — 운영 4종이 모두 재빌드된다"]),
     ("2 DB 전환(v0)", ["server/data-api/src/main/resources/db/v0/V99__x.sql"], None,
-     ["DB 전환이 든 운영 배포 — prod-cd-V2 에 allow_migration=true 와 RDS 스냅샷 절차가 필요하다"]),
+     ["DB 전환이 든 운영 배포 — iwinv role=app", "이미지 롤백으로 스키마가 되돌아가지 않는다"]),
     ("2 배포 입력(data-api docs)", ["server/data-api/docs/db/v0-rebase/manifest.json"], None, ["DB 전환이 든 운영 배포"]),
-    ("3 백오피스", ["backoffice/server/app.mjs"], None, ["main 머지가 곧 운영 백오피스 배포다(backoffice-cd.prod-V2, 승인 1회)"]),
-    ("4 kafka 묶음", ["server/scripts/v2/prod/kafka-V2.yml"], None, ["kafka 새 태그가 생긴다. 배포는 kafka-cd.prod-V2 수동"]),
-    ("4 redis 묶음", ["server/scripts/v2/prod/redis-V2.yml"], None, ["redis 새 태그가 생긴다. 배포는 redis-cd.prod-V2 수동"]),
+    ("3 백오피스", ["backoffice/server/app.mjs"], None,
+     ["운영 백오피스 배포 대상", "role=backoffice", "backoffice-cd.prod-V2.yml 은 현재 비활성"]),
+    ("4 kafka 묶음", ["server/scripts/v2/prod/kafka-V2.yml"], None,
+     ["kafka-ci.prod-V2·kafka-cd.prod-V2 는 현재 비활성", "kafka 새 태그", "role=data"]),
+    ("4 redis 묶음", ["server/scripts/v2/prod/redis-V2.yml"], None,
+     ["redis-ci.prod-V2·redis-cd.prod-V2 는 현재 비활성", "redis 새 태그", "role=data"]),
+    ("5 iwinv R2 CI 워크플로", [".github/workflows/r2-ci.iwinv.yml"], None,
+     ["운영 발행·배포 절차를 바꾼다 — 다음 실행부터 적용된다(docs/engineering/pipeline-map.md)"]),
+    ("5 iwinv R2 CD 워크플로", [".github/workflows/r2-cd.iwinv.yml"], None,
+     ["운영 발행·배포 절차를 바꾼다 — 다음 실행부터 적용된다(docs/engineering/pipeline-map.md)"]),
+    ("5 iwinv 배포 스크립트", [".github/scripts/v2/iwinv/backoffice-only.py"], None,
+     ["운영 발행·배포 절차를 바꾼다 — 다음 실행부터 적용된다(docs/engineering/pipeline-map.md)"]),
     ("5 운영 CD 워크플로", [".github/workflows/prod-cd-V2.yml"], None,
      ["운영 발행·배포 절차를 바꾼다 — 다음 실행부터 적용된다(docs/engineering/prod-v2-pipeline.md)"]),
     ("5 Android CI 워크플로", [".github/workflows/app-android-ci.yml"], None,
      ["운영 발행·배포 절차를 바꾼다 — 다음 실행부터 적용된다(docs/conventions/android-ci-cd.md)"]),
     ("5 Android CD 워크플로", [".github/workflows/app-android-cd.yml"], None,
      ["운영 발행·배포 절차를 바꾼다 — 다음 실행부터 적용된다(docs/conventions/android-ci-cd.md)"]),
-    ("5 서버·Android 워크플로를 함께", [".github/workflows/prod-cd-V2.yml", ".github/workflows/app-android-cd.yml"], None,
-     ["(docs/engineering/prod-v2-pipeline.md · docs/conventions/android-ci-cd.md)"]),
+    ("5 iwinv·서버·Android 워크플로를 함께",
+     [".github/workflows/r2-cd.iwinv.yml", ".github/workflows/prod-cd-V2.yml", ".github/workflows/app-android-cd.yml"], None,
+     ["(docs/engineering/pipeline-map.md · docs/engineering/prod-v2-pipeline.md · docs/conventions/android-ci-cd.md)"]),
     ("5 운영 스크립트(공용 입력이기도)", [".github/scripts/v2/prod/catus-runtime-V2.py"], None,
      ["운영 발행·배포 절차를 바꾼다", "운영 지문 공용 입력 .github/scripts/v2/prod/catus-runtime-V2.py"]),
     ("5 앱 서버 선행 검사", [".github/scripts/app-server-gate.py"], None, ["앱 출시 전 서버 선행 검사를 바꾼다"]),
-    ("6 서버 설정", ["server/realtime/src/main/resources/application-prod.yml"], None, ["env_writer-V2.py·Secrets Manager"]),
+    ("6 서버 설정", ["server/realtime/src/main/resources/application-prod.yml"], None,
+     ["catus-production-iwinv", "env_writer-V2.py·Secrets Manager"]),
     ("7 앱+서버", ["app/app-dev/src/App.tsx", "server/data-api/src/main/java/A.java"], None,
-     ["앱과 서버를 함께 바꿨다 — 서버를 운영에 먼저 배포하고 앱을 출시한다(app-server-gate.py)"]),
-    ("7 앱만(자동 게시 경로)", ["app/app-dev/src/App.tsx"], None, ["Android CD 가 켜져 있으면 Play 내부 테스트에 자동 게시한다"]),
-    ("8 release 머지", ["docs/a.md"], "release", ["release 머지는 운영 이미지·태그 발행"]),
+     ["앱과 서버를 함께 바꿨다 — 서버를 운영에 먼저 배포하고 앱을 출시한다(app-server-gate.py"]),
+    ("7 앱만(검증용·게시용 구분)", ["app/app-dev/src/App.tsx"], None,
+     ["검증용 AAB", "게시용 AAB", "스토어 심사·프로덕션 공개는 별도 수동·보류"]),
+    ("8 release 머지", ["docs/a.md"], "release", ["release 머지는 승격 브랜치를 갱신한다", "iwinv R2 수동 CI/CD"]),
 ]
 QUIET = ["docs/x.md", "backoffice/README.md", "server/data-api/README.md", "CONTEXT.md", "app/app-dev/README.md",
          "app/app-dev/src/App.sessionCommands.test.tsx", "app/app-dev/ios/GROMO/Info.plist", "server/data-api/docs/db/schema.dbml",
@@ -744,6 +802,18 @@ def run_selftest():
         check("merge: 응답 형식 오류도 ask", "확인하지 못했다" in (ask("gh pr merge 3") or ""))
         replies[:] = [("runs/123", '{"name": "Cattus app CD V2", "path": ".github/workflows/prod-cd-V2.yml@refs/heads/release"}')]
         check("rerun: 운영 CD 면 ask", "운영 CD 재실행 — Cattus app CD V2" in (ask("gh run rerun 123") or ""))
+        replies[:] = [
+            ("runs/130", '{"name": "Cattus R2 CD (iwinv)", "path": ".github/workflows/r2-cd.iwinv.yml@refs/heads/main", "event": "workflow_dispatch"}'),
+            ("runs/131", '{"name": "Cattus R2 Image CI (iwinv)", "path": ".github/workflows/r2-ci.iwinv.yml@refs/heads/main", "event": "workflow_dispatch"}'),
+            ("runs/132", '{"name": "Cattus R2 Image CI (iwinv)", "path": ".github/workflows/r2-ci.iwinv.yml@refs/heads/main", "event": "pull_request"}'),
+        ]
+        reason = ask("gh run rerun 130")
+        check("rerun: iwinv R2 CD 면 ask",
+              reason and "운영 CD 재실행 — Cattus R2 CD (iwinv) (run 130)" in reason and "iwinv 운영에 배포한다" in reason, reason)
+        reason = ask("gh run rerun 131")
+        check("rerun: iwinv R2 CI 수동 발행이면 ask",
+              reason and "운영 R2 발행 재실행 — Cattus R2 Image CI (iwinv) (run 131)" in reason, reason)
+        check("rerun: iwinv R2 CI PR 검사는 통과", ask("gh run rerun 132") is None)
         replies[:] = [("runs/126", '{"name": "Android CD", "path": ".github/workflows/app-android-cd.yml@refs/heads/main"}'),
                       ("runs/127", '{"name": "Android CD"}'),
                       ("runs/128", '{"path": ".github/workflows/app-android-cd.yml@refs/heads/main"}'),
@@ -757,8 +827,16 @@ def run_selftest():
         replies[:] = [("runs/124", '{"name": "Data API CI (dev)-v2", "path": ".github/workflows/data-api-ci.dev-v2.yml@refs/heads/main"}')]
         check("rerun: dev CI 면 통과", ask("gh run rerun 124 --failed") is None)
         replies[:] = [("runs/125", RuntimeError("HTTP 404"))]
-        check("rerun: 조회 실패는 통과", ask("gh run rerun 125") is None)
-        check("rerun: 실행 id 없으면(--job) 통과", ask("gh run rerun --job 77") is None)
+        check("rerun: 조회 실패는 ask", bool(ask("gh run rerun 125")))
+        check("rerun: 대화형 선택 전 ask", bool(ask("gh run rerun")))
+        replies[:] = [("jobs/77", '{"run_id": 130}'), ("runs/130", '{"path": ".github/workflows/r2-cd.iwinv.yml"}'),
+                      ("jobs/78", '{"run_id": 124}'), ("runs/124", '{"name": "Data API CI (dev)-v2"}'),
+                      ("jobs/79", RuntimeError("gh 조회 시간 초과")), ("runs/127", '{}')]
+        check("rerun: --job 으로 iwinv CD 재실행은 ask", "iwinv 운영" in (ask("gh run rerun --job 77") or ""))
+        check("rerun: --job 대상이 실행 id보다 우선", "iwinv 운영" in (ask("gh run rerun 124 --job=77") or ""))
+        check("rerun: dev CI job은 통과", ask("gh run rerun -j78") is None)
+        check("rerun: job 조회 시간 초과는 ask", bool(ask("gh run rerun -j 79")))
+        check("rerun: 비어 있는 실행 정보는 ask", bool(ask("gh run rerun 127")))
     finally:
         _gh, parse_bash = real_gh, real_parse
 
@@ -861,8 +939,8 @@ def run_selftest():
         costs.clear()
         costs.update({"pr view 1": 4, "pulls/1/files": 3.9})
         reason, took = chained("gh pr merge 1 && gh run rerun 5")
-        check("마감이 지난 뒤의 재실행 조회는 건너뛴다(조회 실패와 같이 통과)",
-              reason is None and not any("runs/5" in " ".join(args) for args in calls), (reason, calls))
+        check("마감이 지난 뒤의 재실행은 추가 조회 없이 ask",
+              reason and not any("runs/5" in " ".join(args) for args in calls), (reason, calls))
     finally:
         _gh, _now = real_gh, real_now
 
@@ -882,7 +960,7 @@ def run_selftest():
         try:
             os.environ["PATH"] = tmp + os.pathsep + real_path
             reason = merge_check("7", None, root)
-            check("진짜 _gh: merge 조회 → ask 사유", reason and "#7 (base: main)" in reason and "- main 머지가 곧 운영 백오피스 배포다" in reason, reason)
+            check("진짜 _gh: merge 조회 → ask 사유", reason and "#7 (base: main)" in reason and "- 운영 백오피스 배포 대상" in reason, reason)
             reason = merge_check("8", None, root)
             check("진짜 _gh: gh 가 실패하면 stderr 마지막 줄을 사유로", reason == "운영 영향을 확인하지 못했다 — HTTP 404: Not Found", reason)
             LOOKUP_SECONDS = 1
@@ -949,7 +1027,7 @@ def run_selftest():
                              "session_id": session})
             out = edit("backoffice/server/app.mjs", "s1")
             check("편집: 영향 있으면 systemMessage + additionalContext",
-                  out and out["systemMessage"].startswith("⚠️ 운영 영향 — backoffice/server/app.mjs: main 머지가 곧 운영 백오피스")
+                  out and out["systemMessage"].startswith("⚠️ 운영 영향 — backoffice/server/app.mjs: 운영 백오피스 배포 대상")
                   and out["hookSpecificOutput"]["hookEventName"] == "PostToolUse"
                   and "백오피스" in out["hookSpecificOutput"]["additionalContext"], out)
             check("편집: 같은 세션·같은 파일은 한 번만", edit("backoffice/server/app.mjs", "s1") is None)
@@ -982,7 +1060,7 @@ def run_selftest():
         done = run(["--files", "--github", "--base-ref", "release"], "backoffice/server/app.mjs\ndocs/a.md\n", env)
         text = open(summary, encoding="utf-8").read() if os.path.exists(summary) else ""
         check("--files --github: ::warning 과 요약 표", done.returncode == 0
-              and done.stdout.startswith("::warning title=운영 영향::main 머지가 곧 운영 백오피스 배포다")
+              and done.stdout.startswith("::warning title=운영 영향::운영 백오피스 배포 대상")
               and "release 머지는" in done.stdout and "| 1 |" in text and "| --- |" in text, (done.stdout, text))
     done = run(["--files"], "docs/a.md\n")
     check("--files: 영향 없으면 한 줄", done.returncode == 0 and done.stdout == "운영 영향 없음\n", done.stdout)

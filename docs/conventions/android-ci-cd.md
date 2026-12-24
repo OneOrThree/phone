@@ -1,11 +1,13 @@
 # Android CI와 Play 내부 테스트 CD
 
-CI 성공만으로 게시용 AAB가 만들어졌다고 판단할 수 없다. Play 게시 결과는 별도의 Android CD 실행에서 확인한다. 운영 V2 서버(`https://catus-api-v2.oneorthree.world`)용 `com.oneorthree.gromo` 앱을 대상으로 한다. 자동 게시는 internal 트랙까지이고, 프로덕션 출시는 Play 콘솔에서 승격한다.
+CI 성공만으로 게시용 AAB가 만들어졌다고 판단할 수 없다. Play 게시 결과는 별도의 Android CD 실행에서 확인한다. 운영 API(`https://catus-api-v2.oneorthree.world`)용 `com.oneorthree.gromo` 앱을 대상으로 한다. 자동 게시는 internal 트랙까지이며, **Play 프로덕션 승격·스토어 심사 제출·일반 공개는 Play 콘솔에서 소유자 판단으로만 진행하며 기본 보류**한다.
 
 ```text
 PR → Android CI → CI/CD 계약 테스트 (AAB 없음)
-main → 필수 앱 검사 → 서버 선행 게이트 → Android CI → AAB + CI 메타데이터
-                                                 ↓ 성공 이벤트
+main → 필수 앱 검사 → 서버 선행·호환성 게이트
+       ├─ (차이 있음 또는 APP_COMPATIBILITY_RUN_ID 없음) → 검증 전용 AAB 빌드·폐기 (CD 생략)
+       └─ (모두 통과) → 게시용 AAB + CI 메타데이터
+                            ↓ 성공 이벤트
                     Android CD: 원본 CI 검증 → 업로드 키 서명
                                 → Play internal 게시·재조회
 ```
@@ -28,9 +30,10 @@ CI가 Play에 올린 뒤에는 `build.gradle` 값 그대로 로컬에서 올리�
 
 main CI의 `server-gate` 잡은 `.github/scripts/app-server-gate.py --android-build-plan`으로 빌드 범위를 정한다.
 
-- 배포 기록과 서버 실행 코드가 다르거나 `APP_COMPATIBILITY_RUN_ID`가 없으면 검증용 AAB와 일회용 서명만 검사하고 폐기한다. 이 실행 ID로 CD를 수동 실행해도 게시용 산출물이 없다.
-- 배포 기록을 조회하지 못하거나 지정한 호환성 검사 근거가 일치하지 않으면 CI가 실패한다.
-- 서버 검사와 앱 필수 검사를 모두 통과해야 게시용 AAB를 만들 수 있다. CD도 원본 CI의 동일 시도에서 서버 검사가 성공했는지 확인한다.
+- **검증용 AAB (`mode=validation`)**: `deployment-status`(`prod-V2/app.json`) 기록과 서버 실행 코드가 다르거나 `APP_COMPATIBILITY_RUN_ID`가 없으면 `validation-build` 잡이 일회용 키로 검증용 AAB만 빌드·확인하고 폐기한다. 심볼 업로드 키(`POSTHOG_CLI_API_KEY`·`SENTRY_AUTH_TOKEN`)를 전달하지 않으며 CD용 아티팩트를 올리지 않는다. 이 실행 ID로 CD를 수동 실행해도 게시용 산출물이 없어 서명·게시가 생략된다.
+- **게시용 AAB (`mode=release`)**: 서버 선행 검사와 호환성 검사(`smoke/contracts/release_check.py`) 및 앱 필수 검사를 모두 통과해야 `release AAB 빌드` 잡이 게시용 AAB와 메타데이터를 만든다. CD도 원본 CI의 동일 시도에서 서버 검사가 성공했는지 확인한다.
+- **실패 유지(fail closed)**: 배포 기록을 조회하지 못하거나 지정한 호환성 검사 근거가 일치하지 않으면 검증용으로 내리지 않고 CI가 실패한다.
+- **현행 iwinv 운영과의 관계(2026-12-24 기준)**: 기존 `app-server-gate.py`와 `release_check.py`는 아직 `deployment-status`(`prod-V2/app.json`·`prod-V2/app-proof.json`), `release`의 `prod-cd-V2.yml` 실행, dev smoke(`APP_COMPATIBILITY_RUN_ID`)를 참조한다. 현재 AWS `prod-cd-V2.yml`과 dev `cd-auto.dev-v2.yml`은 수동 비활성(`disabled_manually`)이며 현행 iwinv R2 CD(`r2-cd.iwinv.yml`)는 `deployment-status`를 갱신하지 않는다. 따라서 현재 `main`에서는 Android CI가 검증용 AAB만 빌드하고 Play internal 게시를 차단한다. **기존 Android 게이트를 무력화하거나 승인을 생략하지 않고 이 보호를 유지한다.**
 
 PR과 main 외 브랜치의 수동 실행은 게시하지 않으므로 게이트를 실행하지 않는다.
 Gradle은 `.github/ci/android-build-gate.py`에서 같은 저장소 Android CI의 `build`와 `validation-build` 잡이

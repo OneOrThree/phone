@@ -22,7 +22,7 @@ description: PR 을 열 때, 리뷰 지적을 처리할 때, 머지해도 되는
 2. **같은 턴에 감시를 건다.** 저장소 밖 임시 파일(세션 스크래치패드 등)에 번호를 한 줄 적는다. Monitor 로 `python3 .claude/skills/pr-loop/scripts/pr_state.py --watch <그 파일>` 을 `timeout_ms` 1800000 으로 돌린다. 만료 알림이 오면 같은 명령으로 다시 건다. 완료 조건: 그 PR 의 첫 상태 줄이 왔다.
 3. **사람의 지적을 처리한다.** 상태 줄의 ① 이 `NO` 면 `gh api --paginate repos/{owner}/{repo}/pulls/<번호>/comments` 로 지적을 읽는다. 처리는 정본 「리뷰 루프」의 표를 따른다. 지적마다 그 스레드에 답글을 단다 — 고쳤으면 고친 커밋을, 고치지 않으면 판단을 적는다. 완료 조건: 상태 줄의 ① 이 `OK(0건)` 이다.
 4. **판정한다.** `pr_state.py <번호>` 를 돌린다. 완료 조건: exit 0 이고, 출력 네 줄을 보고에 붙였다.
-5. **머지는 정본 「머지 조건」이 정한 사람이 한다.** 에이전트가 머지할 때는 4의 head 로 고정한다: `gh pr merge <번호> --squash --match-head-commit <요약 줄의 head SHA>`. 운영에 닿는 PR 이면 `.claude/prod-impact.py` 가 확인창을 띄운다. 완료 조건: 감시 줄이 `MERGED … — 목록에서 뺐다` 를 냈다.
+5. **머지는 소유자(사람)가 직접 한다.** 소유자가 해당 배치를 명시적으로 위임한 경우에만 에이전트가 4의 head 로 고정해 머지한다: `gh pr merge <번호> --squash --match-head-commit <요약 줄의 head SHA>`. 운영에 닿는 PR(서버·백오피스·운영 워크플로·앱 배포 입력·`release` 대상)이면 `.claude/prod-impact.py` 가 확인창을 띄우며, 소유자의 명시적 확인 없이 머지하지 않는다. 완료 조건: 감시 줄이 `MERGED … — 목록에서 뺐다` 를 냈다.
 
 ## 함정
 

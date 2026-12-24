@@ -78,7 +78,7 @@ AdMob 앱 인증에는 개발자 사이트 루트의 [app-ads.txt](https://oneor
 - 실기기 광고 재생·동의 화면과 실제 AdMob 콜백, 토스 테스트 상점의 카드 인증·승인·취소는 별도 확인이 필요하다.
 - 승인 키를 고정한 뒤 10분 동안 같은 상품의 물고기 구매를 막는다. 승인 후 다른 경로로 이미 소유하거나 탈퇴해 지급할 수 없는 주문은 전액 취소 작업이 자동으로 생성된다. 이 작업도 워커가 켜져 있어야 실행된다. 운영자가 직접 신청하는 환불은 기존 2인 승인을 유지한다.
 - 판매 종료 뒤에도 PC 웹 상점에서 미결 주문을 확인할 수 있다. 환불·차지백 웹훅과 자동 대사는 지원하지 않는다. 승인 실패로 키가 고정된 주문은 운영자가 PG 기록과 대조한다.
-- 백오피스 코드는 main 머지 뒤 운영 CD 승인 대상으로 올라간다. 앱과 서버의 배포 경로는 [파이프라인 지도](pipeline-map.md)를 따른다.
+- 백오피스 코드는 현재 iwinv 수동 CI/CD(`r2-ci.iwinv.yml` → `r2-cd.iwinv.yml` `role=backoffice`, `catus-production-iwinv` 소유자 승인)로 배포한다(기존 AWS `backoffice-cd.prod-V2.yml`은 현재 비활성). 앱과 서버의 배포 경로는 [파이프라인 지도](pipeline-map.md)를 따른다.
 
 ## 크리스마스 섬
 
@@ -97,7 +97,7 @@ AdMob 앱 인증에는 개발자 사이트 루트의 [app-ads.txt](https://oneor
 
 ## Discord 광고·결제 알림
 
-Data API의 V26~V29과 내부 경로 허용 목록, Business API, 백오피스와 앱 순으로 반영한다. 운영 보상형 광고에서 AdMob 노출 수준 수익과 서버 측 확인(SSV)을 먼저 확인한다. phone 저장소의 GitHub 환경 `catus-production-iwinv`에 개별 시크릿 `DISCORD_AD_WEBHOOK_URL`을 등록한다. iwinv-data의 `/opt/catus-V2/infra/scripts/deploy-iwinv.py`가 이 변수를 지원하는지 확인한 뒤, 승인된 iwinv CD에서 data 역할과 백오피스를 선택해 배포한다. 기존 운영자 JSON은 수정하지 않는다. URL은 앱이나 브라우저에 제공하지 않는다. 로컬과 dev는 발송하지 않는다.
+Data API의 V26~V29과 내부 경로 허용 목록, Business API, 백오피스와 앱 순으로 반영한다. 운영 보상형 광고에서 AdMob 노출 수준 수익과 서버 측 확인(SSV)을 먼저 확인한다. phone 저장소의 GitHub 환경 `catus-production-iwinv`에 개별 시크릿 `DISCORD_AD_WEBHOOK_URL`을 등록한다. 백오피스만 교체할 때는 승인된 iwinv CD에서 `role=backoffice`를 선택해 데이터 기반 서비스(PostgreSQL·Kafka·Redis) 재시작 없이 반영한다(`role=data`는 데이터 기반 서비스까지 재구성할 때만 선택한다). 기존 운영자 JSON은 수정하지 않는다. URL은 앱이나 브라우저에 제공하지 않는다. 로컬과 dev는 발송하지 않는다.
 
 사람이 **보상·상점 관리 → 수익 알림 → Discord 광고·결제 알림**에서 적용 환율과 알림 방식을 확인한 뒤 직접 켠다. 초기 환율 1,400원/USD는 예시이며 새로 처리하는 USD에 적용한다. KRW는 그대로 사용한다. 광고와 결제는 각각 기본 꺼짐이고 웹훅과 일일 집계 스위치를 공유한다. 알림 설정은 보상 정책과 별도로 저장된다. 끄면 대기열을 취소하고 수집된 통계의 신규 조회를 중지한다. 진행 중인 요청은 취소되지 않는다.
 
@@ -136,6 +136,6 @@ Data API의 V26~V29과 내부 경로 허용 목록, Business API, 백오피스�
 
 - 현재 app 호스트의 배포 기록과 data 호스트의 백오피스 이미지를 확인한 뒤 사용 중인 슬롯을 보존한다. 2026년 12월 23일 점검 당시 운영 이미지는 슬롯 a의 45814985996이다.
 - GitHub에서 병합한 커밋으로 R2 Image CI를 실행한다. 이번 발행은 b를 사용한다. 이미지와 통합 manifest 발행 단계는 소유자가 GitHub 환경 승인을 직접 처리한다.
-- R2 CD는 같은 커밋과 슬롯을 선택한다. 정상 배포 시 커밋·슬롯이 다르면 중단한다. 먼저 app 역할의 DB 이관과 API 기동을 확인하고 data 역할의 백오피스를 진행한다. 자동 실행되는 별도 V2 백오피스 워크플로와 구분한다.
+- R2 CD는 같은 커밋과 슬롯을 선택한다. 정상 배포 시 커밋·슬롯이 다르면 중단한다. 먼저 `role=app`으로 DB 이관과 API 기동을 확인하고, 같은 슬롯의 `role=backoffice`로 백오피스만 분리 교체한다(`role=data`는 PostgreSQL·Kafka·Redis 재구성이 필요할 때만 선택한다). 현재 비활성인 AWS V2 백오피스 워크플로(`backoffice-cd.prod-V2.yml`)와 구분한다.
 - GitHub의 승인된 작업에서만 호스트의 infra 976e65b 기반 스크립트와 템플릿을 임시 폴더에 복사한다. prepare-commerce.sh는 호스트의 원본을 바꾸지 않는다. 복사본이 base.sha256과 일치하면 commerce.patch를 적용하고, 이미 갱신된 경우까지 포함해 최종 파일을 commerce.sha256과 대조한다. 예상과 다르면 호스트 차이를 먼저 검토한다.
 - DB 변경은 이미지 롤백으로 되돌아가지 않는다. data 호스트는 이번 점검 당시 current-data-iwinv.json이 없었으므로 백오피스 복구에 필요한 기존 슬롯과 배포 기록을 먼저 확인한다.

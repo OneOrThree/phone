@@ -21,7 +21,7 @@ _Avoid_: Catus, GroMo, Gromo, fishcat, focuscat, 같이숲(모두 2.0 제품을 
 2.0 전의 동결된 앱이다. 스토어 1.1.0까지 나갔고, 2.0 기능을 넣지 않는다.
 
 **바꾸지 않는 식별자**:
-제품 이름이 바뀌기 전의 이름이 남은 식별자다. 문장의 제품명과 달라도 그대로 둔다: `GROMO-####`, Jira 프로젝트 키 `GROMO`, 스토어 앱 `com.oneorthree.gromo`(Android, iOS 는 2.3.0 부터 App Store id6774498679), iOS 프로젝트·TestFlight 레인의 번들 `com.oneorthree.focuscat`(스토어에 공개된 적 없음, gromo 로 전환 예정), scheme `gromo`, slug `focuscat`, `gromo_chat`, `gromo-dev-app`, `gromo/dev/env`, `docs/prd/fishcat/`, `catus-*` 호스트·태그·시크릿·버킷, 코드 패키지 `group`.
+제품 이름이 바뀌기 전의 이름이 남은 식별자다. 문장의 제품명과 달라도 그대로 둔다: `GROMO-####`, Jira 프로젝트 키 `GROMO`, 스토어 앱 `com.oneorthree.gromo`(Android, iOS 는 2.3.0 부터 App Store id6774498679), 이전 iOS 번들 `com.oneorthree.focuscat`(스토어 미공개), scheme `gromo`, slug `focuscat`, `gromo_chat`, `gromo-dev-app`, `gromo/dev/env`, `docs/prd/fishcat/`, `catus-*` 호스트·태그·시크릿·버킷, 코드 패키지 `group`.
 
 ## 섬과 주민
 
@@ -212,15 +212,18 @@ _Avoid_: satellite·위성(문서마다 가리키는 서버가 다르다), 알�
 ## 환경
 
 **dev V2**:
-GCP VM 3대(`catus-dev-v2-app`·`catus-dev-v2-data`·`catus-dev-v2-redis`)에서 도는 지금의 개발 환경이다. main을 자동으로 따라가고, Datadog에는 보고하지 않는다.
+GCP VM 3대(`catus-dev-v2-app`·`catus-dev-v2-data`·`catus-dev-v2-redis`)로 구성한 개발 환경이다. 현재 `cd-auto.dev-v2.yml`이 수동 비활성(`disabled_manually`)이라 미사용 상태이며 main을 자동 배포하지 않는다(dev CI 검사는 PR·push에서 계속 돈다). Datadog에는 보고하지 않는다.
 _Avoid_: dev, 개발 서버(단독으로 쓰면 옛 dev VM과 섞인다)
 
 **옛 dev VM**:
 dev V2 전에 쓰던 개발 서버 VM `gromo-dev-app`이다. 주소는 `oneorthree.dev.mooo.com`이었다. 2026-11-02에 VM·디스크·GitHub 러너 등록을 삭제했다(`docs/engineering/dev-v2-pipeline.md:11`). 삭제 전에는 `dev` 라벨 러너를 겸했고 Datadog의 `env:dev`는 이 VM이었다. 지금 `env:dev`로 보이는 로그는 옛 기록이다.
 
+**운영 iwinv**:
+iwinv 서울(x86-64) `app`·`data` 호스트와 Cloudflare R2(`cattus-releases` 2슬롯 `a`·`b`), Tailscale 사설망으로 운영하는 지금의 운영 환경이다. 공개 주소는 `catus-api-v2.oneorthree.world`·`backoffice-v2.oneorthree.world`다. `main` 또는 `release`에서 선택한 `r2-ci.iwinv.yml`과 `r2-cd.iwinv.yml` 실행의 커밋 SHA·슬롯을 일치시켜 수동 실행하고(`main`과 `release` 자체가 같은 SHA일 필요는 없다) `catus-production-iwinv` 소유자 승인을 거쳐 배포한다. R2 CI 성공은 발행 완료일 뿐 배포 성공이 아니며, `deployment-status` 브랜치는 갱신하지 않고 R2 `deployments/app/current-iwinv.json`과 실서버 이미지로 실제 반영을 확인한다.
+
 **운영 V2**:
-AWS EC2 4대에서 도는 지금의 운영 환경이다. 공개 주소는 `catus-api-v2.oneorthree.world`다.
-_Avoid_: prod, 운영(단독으로 쓰면 운영 V1과 섞인다)
+AWS EC2 4대(`catus-prod-V2` 등)로 구성했던 이전 운영 환경이다. iwinv 운영 전환 뒤 현재 미사용이며 관련 워크플로 7종이 수동 비활성(`disabled_manually`)이다. 다만 기존 앱 출시 게이트(`app-server-gate.py`·`release_check.py`)와 백오피스 출시 현황은 아직 이 환경의 `deployment-status` 기록(`prod-V2/*`)과 `prod-cd-V2.yml` 실행을 참조한다.
+_Avoid_: prod, 운영(단독으로 쓰면 운영 V1·운영 iwinv와 섞인다)
 
 **운영 V1**:
 운영 V2 전의 Catus 운영 스택이다(EC2 `catus-prod`). 배포 워크플로는 꺼졌고, 운영 DB `catus-prod-db`는 운영 V2와 같이 쓴다.

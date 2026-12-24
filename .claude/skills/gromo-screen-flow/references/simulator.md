@@ -21,7 +21,7 @@ xcrun simctl boot $U; xcrun simctl bootstatus $U
 ## 2. 깔린 앱이 쓸 만한지 확인, 아니면 Debug 빌드
 
 ```sh
-APP=$(xcrun simctl get_app_container $U com.oneorthree.focuscat 2>/dev/null) && stat -f "설치 %Sm" -t "%Y-%m-%d %H:%M" "$APP" && ls "$APP" | grep main.jsbundle
+APP=$(xcrun simctl get_app_container $U com.oneorthree.gromo 2>/dev/null) && stat -f "설치 %Sm" -t "%Y-%m-%d %H:%M" "$APP" && ls "$APP" | grep main.jsbundle
 git log -1 --format="%ad %s" --date=format:"%Y-%m-%d %H:%M" -- app/app-dev/ios app/app-dev/package.json app/app-dev/modules
 git status --short app/app-dev/ios/Podfile.lock app/app-dev/package.json
 ```

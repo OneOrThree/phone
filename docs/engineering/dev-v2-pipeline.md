@@ -6,9 +6,10 @@ GCP VM 3대로 나눈 dev V2의 CI/CD 현행 정리다. 2026-11-02 구 서버 �
 
 ## 현재 상태
 
+- **2026-12-24 현재 미사용 (`cd-auto.dev-v2.yml` 수동 비활성)**: `Auto CD (dev)-v2`(`cd-auto.dev-v2.yml`)가 GitHub에서 `disabled_manually` 상태다. dev CI 워크플로(`data-api-ci.dev-v2.yml`·`satellite-ci.dev-v2.yml` 등)는 PR·push 검사 및 이미지 발행으로 계속 실행되지만 `main` 머지가 dev V2에 자동 배포되지는 않는다.
+- 기존 앱 호환성 게이트(`smoke/contracts/release_check.py`)는 여전히 `APP_COMPATIBILITY_RUN_ID`(main의 `ops-smoke.dev-v2.yml` 또는 `cd-auto.dev-v2.yml` 성공 실행)에 의존한다.
 - 공개 주소는 `oneorthree-v2.dev.mooo.com`이다.
-- 현행 `*.dev-v2.yml`을 사용한다. 구 dev CI/CD·스모크·운영 도구는 제거했다. main 머지는 dev V2에 자동 반영된다.
-- 구 `gromo-dev-app` VM·디스크·GitHub 러너 등록은 삭제했다. 기존 dev 주소는 삭제한 서버를 가리켜 앱 빌드에서 전환이 필요하다.
+- 구 dev V1 CI/CD·스모크·운영 도구와 구 `gromo-dev-app` VM·디스크·GitHub 러너 등록은 삭제했다.
 
 아직 끝나지 않은 일은 [남은 일](#남은-일)에 모았다.
 
