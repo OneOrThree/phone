@@ -40,7 +40,7 @@ public class DailyRewardService {
     public record Board(LocalDate day, List<Integer> slots, int count, boolean attended, boolean watched,
             int stored, int adFish, boolean viewed, boolean attendanceEnabled, boolean adsEnabled,
             int adCount, int adLimit, long nextAdAt, List<String> items, List<String> noAds,
-            int attendanceBonus, int bonusPaid) { }
+            int attendanceBonus, int bonusPaid, int christmasAds) { }
 
     public record Attempt(UUID id, String status, int amount) { }
 
@@ -88,15 +88,17 @@ public class DailyRewardService {
                        case when count(*) filter (where attendance_bonus and reward_day=?)=0
                             then coalesce(max(amount) filter (where source='ATTENDANCE' and reward_day=?),0)
                             else 0 end,
-                       coalesce(max(amount) filter (where attendance_bonus and reward_day=?),0)
+                       coalesce(max(amount) filter (where attendance_bonus and reward_day=?),0),
+                       (select count(*) from reward_attempts
+                        where user_id=? and christmas and status='credited')
                 from daily_rewards where user_id=?
                 """, (rs, n) -> new Board(day, slots, rs.getInt(1), rs.getInt(2) > 0,
                 rs.getInt(3) >= policy.limit(), rs.getInt(4), policy.adFish(), rs.getBoolean(5),
                 policy.active(clock.instant()), policy.ads(), rs.getInt(3), policy.limit(),
                 rs.getLong(6) + policy.cooldown() * 60000L, items,
                 policy.products().stream().filter(p -> !p.ad()).map(CommercePolicy.Product::id).toList(),
-                rs.getInt(7) == 0 ? 0 : Math.max(rs.getInt(7), policy.adFish()), rs.getInt(8)),
-                start, day, day, day, user, day, day, day, day, day, user);
+                rs.getInt(7) == 0 ? 0 : Math.max(rs.getInt(7), policy.adFish()), rs.getInt(8), rs.getInt(9)),
+                start, day, day, day, user, day, day, day, day, day, user, user);
     }
 
     @Transactional
@@ -129,18 +131,28 @@ public class DailyRewardService {
         if ("cancel".equals(action)) {
             jdbc.update("update reward_attempts set status='rejected' where user_id=? and id=? and status='pending'",
                     user, id);
-        } else if ("start".equals(action)) {
+        } else if ("start".equals(action) || "christmas-1".equals(action) || "christmas-2".equals(action)) {
+            boolean christmas = !"start".equals(action);
             var current = commerce.current();
             LocalDate day = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
             Board b = read(user, day, current.policy());
+            if (christmas && (bonus || !action.equals("christmas-" + (b.christmasAds() + 1))
+                    || !commerce.seasonSelling("christmas", clock.instant())
+                    || b.noAds().contains("christmas") || commerce.paymentPending(user, "christmas")
+                    || Boolean.TRUE.equals(jdbc.queryForObject("""
+                    select exists(select 1 from owned_products where user_id=? and product_id='christmas')
+                    """, Boolean.class, user)))) {
+                return new Attempt(id, "rejected", 0);
+            }
             int amount = bonus ? b.attendanceBonus() : b.adFish();
             if (b.adsEnabled() && !b.watched() && b.nextAdAt() <= clock.millis() && amount == expected
                     && amount > 0 && (!bonus || b.attendanceEnabled())) {
                 jdbc.update("""
-                        insert into reward_attempts(id,user_id,reward_day,amount,bonus,revision,expires_at,status)
-                        values (?,?,?,?,?,?,?,'pending') on conflict do nothing
+                        insert into reward_attempts(id,user_id,reward_day,amount,bonus,revision,
+                                                    expires_at,status,christmas)
+                        values (?,?,?,?,?,?,?,'pending',?) on conflict do nothing
                         """, id, user, day, amount, bonus, current.revision(),
-                        java.sql.Timestamp.from(clock.instant().plusSeconds(600)));
+                        java.sql.Timestamp.from(clock.instant().plusSeconds(600)), christmas);
             }
         }
         return lookup(user, id);
@@ -203,7 +215,11 @@ public class DailyRewardService {
         }
         int amount = reservation != null ? (int) reservation.get("amount")
                 : ad ? (bonus ? before.attendanceBonus() : before.adFish()) : before.slots().get(before.count());
+        boolean christmas = reservation != null && Boolean.TRUE.equals(reservation.get("christmas"));
         String item = ad ? "" : policy.items().get(before.count());
+        if (christmas && before.christmasAds() == 1) {
+            item = "christmas";
+        }
         int inserted = jdbc.update("""
                 insert into daily_rewards(user_id, reward_day, source, request_id, amount,
                                           item_id, policy_revision, received_at, attendance_bonus)

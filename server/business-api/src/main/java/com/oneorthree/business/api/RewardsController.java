@@ -32,12 +32,12 @@ public class RewardsController {
     public record Board(LocalDate day, List<Integer> slots, int count, boolean attended, boolean watched,
             int stored, int adFish, boolean viewed, boolean attendanceEnabled, boolean adsEnabled,
             int adCount, int adLimit, long nextAdAt, List<String> items, List<String> noAds,
-            int attendanceBonus, int bonusPaid) {
+            int attendanceBonus, int bonusPaid, Integer christmasAds) {
         static Board from(DataRewardsClient.Board value) {
             return new Board(value.day(), value.slots(), value.count(), value.attended(), value.watched(),
                     value.stored(), value.adFish(), value.viewed(), value.attendanceEnabled(), value.adsEnabled(),
                     value.adCount(), value.adLimit(), value.nextAdAt(), value.items(), value.noAds(),
-                    value.attendanceBonus(), value.bonusPaid());
+                    value.attendanceBonus(), value.bonusPaid(), value.christmasAds());
         }
     }
 

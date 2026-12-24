@@ -19,7 +19,7 @@ public class DataRewardsClient {
     public record Board(LocalDate day, List<Integer> slots, int count, boolean attended, boolean watched,
             int stored, int adFish, boolean viewed, boolean attendanceEnabled, boolean adsEnabled,
             int adCount, int adLimit, long nextAdAt, List<String> items, List<String> noAds,
-            int attendanceBonus, int bonusPaid) { }
+            int attendanceBonus, int bonusPaid, Integer christmasAds) { }
 
     public record Attempt(UUID id, String status, int amount) { }
 

@@ -499,8 +499,8 @@ Table customization_grant_approvals [note: 'V13: 꾸미기 지급 승인. 닉네
   mode varchar(10) [not null, note: 'USERS | ALL']
   user_ids jsonb [not null, note: 'USERS 면 UUID 오름차순 배열, ALL 이면 []']
   reason varchar(200) [not null]
-  digest char(64) [not null]
-  request_digest char(64) [not null]
+  digest character(64) [not null]
+  request_digest character(64) [not null]
   approved_by varchar(30) [not null]
   approved_at timestamptz [not null, default: `now()`]
   revoked_at timestamptz
@@ -510,7 +510,7 @@ Table customization_grant_approvals [note: 'V13: 꾸미기 지급 승인. 닉네
 Table customization_grant_executions [note: 'V13: 꾸미기 지급 실행 원장. cursor_user_id 로 사용자 1명 단위 이어 하기, 승인자와 실행자는 달라야 한다'] {
   grant_id uuid [pk]
   approval_id uuid [not null, unique]
-  request_digest char(64) [not null]
+  request_digest character(64) [not null]
   approved_by varchar(30) [not null]
   actor varchar(30) [not null]
   status varchar(10) [not null, note: 'RUNNING | COMPLETED']
@@ -535,7 +535,7 @@ Table customization_grant_targets [note: 'V13: 꾸미기 지급 실행 대상 �
   }
 }
 
-Ref: customization_grant_targets.grant_id > customization_grant_executions.grant_id
+Ref: customization_grant_targets.grant_id > customization_grant_executions.grant_id [delete: restrict]
 
 Table user_fish_wallets [note: 'GROMO-1924: 개인 물고기 지갑(통화 fish, 2026-09-18 결정 D1, migration V67). 코인(user_wallets)과 별개 — D11 로 코인 잔액을 옮기지 않는다'] {
   user_id     uuid    [pk, note: 'FK → users.id ON DELETE CASCADE']
@@ -1534,30 +1534,72 @@ Table safety_reports {
   Note: '종결 30일 뒤 파기. 법적 보존 예외는 사유 기록 후 운영자가 별도 검토. 개인정보 로그 출력 금지.'
 }
 
+Table commerce_policy {
+  singleton boolean [pk, default: true]
+  revision integer [not null]
+  document text [not null]
+}
+
+Table commerce_approvals {
+  id uuid [pk]
+  expected_revision integer [not null]
+  document text [not null]
+  approved_by text [not null]
+  approved_at timestamptz [not null, default: `now()`]
+  revoked boolean [not null, default: false]
+  publication_id uuid [unique]
+  published_by text
+  published_at timestamptz
+}
+
+Table commerce_operations {
+  id uuid [pk]
+  order_id uuid [not null]
+  action text [not null]
+  reason text [not null]
+  status text [not null, default: 'requested']
+  created_at timestamptz [not null, default: `now()`]
+  lease_until timestamptz
+  finished_at timestamptz
+}
+
+Table reward_visits {
+  day date [not null]
+  user_id uuid [not null]
+  indexes {
+    (day, user_id) [pk]
+  }
+}
+
 Table daily_rewards {
-  user_id uuid [not null, ref: > users.id]
+  user_id uuid [not null]
   reward_day date [not null]
   source varchar(16) [not null]
   request_id uuid [not null, note: '광고 거래 ID는 전체 유일']
   amount integer [not null]
   credited_island uuid [note: '비어 있으면 다음 출석까지 보관']
+  received_at timestamptz [not null, default: `now()`]
+  item_id varchar(80) [note: '크리스마스 섬은 두 번째 광고 완료 때 기록']
+  policy_revision integer [not null, default: 1]
+  attendance_bonus boolean [not null, default: false]
   indexes {
-    (user_id, reward_day, source) [pk]
+    (user_id, source, request_id) [pk]
     (user_id, source, request_id) [unique]
   }
 }
 
 Table reward_attempts {
+  christmas boolean [not null, default: false, note: '테마 광고 예약. credited 상태만 계정별 완료 횟수에 포함']
   ad_platform text
   ad_currency text
   ad_micros bigint
   ad_event_at timestamptz
   id uuid [pk]
-  user_id uuid [not null, ref: > users.id]
+  user_id uuid [not null]
   reward_day date [not null]
-  amount int [not null]
+  amount integer [not null]
   bonus boolean [not null]
-  revision int [not null]
+  revision integer [not null]
   expires_at timestamptz [not null]
   status text [not null]
 }
@@ -1567,8 +1609,8 @@ Table web_orders {
   compensation_required boolean [not null, default: false]
   refunded_at timestamptz
   id uuid [pk]
-  user_id uuid [not null, ref: > users.id]
-  product_id varchar(80) [not null, ref: > catalog_assets.product_id]
+  user_id uuid [not null]
+  product_id varchar(80) [not null]
   amount integer [not null]
   created_at timestamptz [not null, default: `now()`]
   payment_key varchar(200) [unique]
@@ -1579,7 +1621,7 @@ Table web_orders {
 }
 
 Table attendance_views {
-  user_id uuid [pk, ref: > users.id]
+  user_id uuid [pk]
   viewed_day date [not null]
 }
 
@@ -1587,9 +1629,9 @@ Table store_offers {
   reservation_id uuid
   reserved_until timestamptz
   id uuid [pk]
-  user_id uuid [not null, ref: > users.id]
-  product_id varchar(80) [not null, ref: > catalog_assets.product_id]
-  amount int [not null]
+  user_id uuid [not null]
+  product_id varchar(80) [not null]
+  amount integer [not null]
   indexes {
     (user_id,product_id,amount) [unique]
   }
@@ -1597,9 +1639,9 @@ Table store_offers {
 
 Table store_purchases {
   id uuid [pk]
-  offer_id uuid [not null, ref: > store_offers.id]
+  offer_id uuid [not null]
   platform text [not null]
-  receipt_hash char(64) [not null]
+  receipt_hash character(64) [not null]
   sandbox boolean [not null]
   paid_at timestamptz [not null]
   indexes {
@@ -1609,9 +1651,21 @@ Table store_purchases {
 
 Table store_refunds {
   platform text [not null]
-  receipt_hash char(64) [not null]
+  receipt_hash character(64) [not null]
   refunded_at timestamptz [not null]
   indexes {
     (platform,receipt_hash) [pk]
   }
 }
+
+Ref: attendance_views.user_id - users.id
+Ref: commerce_operations.order_id > web_orders.id
+Ref: daily_rewards.item_id > catalog_assets.product_id
+Ref: daily_rewards.user_id > users.id
+Ref: reward_attempts.user_id > users.id [delete: cascade]
+Ref: reward_visits.user_id > users.id [delete: cascade]
+Ref: store_offers.product_id > catalog_assets.product_id
+Ref: store_offers.user_id > users.id
+Ref: store_purchases.offer_id > store_offers.id
+Ref: web_orders.product_id > catalog_assets.product_id
+Ref: web_orders.user_id > users.id

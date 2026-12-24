@@ -421,13 +421,15 @@ public class ShopService {
 
     /** 목록에서 뺀 그림 없는 개인 꾸미기는 상세·구매도 없는 상품으로 본다(GROMO-2877) — 옛 목록을 들고 있는 앱이 사지 못하게. */
     private void requireDrawable(String productId) {
-        if ("christmas".equals(productId)) {
-            if (!commerce.seasonSelling(productId, clock.instant())) {
+        if (productId.startsWith("winter.")) {
+            if (!commerce.seasonSelling("christmas", clock.instant())
+                    || !commerce.current().policy().visible(productId, clock.instant())) {
                 throw new ShopException(ShopErrorCode.PRODUCT_NOT_FOUND);
             }
             return;
         }
-        if (!commerce.current().policy().visible(productId, clock.instant()) || LEGACY_DEFAULT_THEME.equals(productId)
+        if ("christmas".equals(productId) || !commerce.current().policy().visible(productId, clock.instant())
+                || LEGACY_DEFAULT_THEME.equals(productId)
                 || !customizationCatalog.undrawablePersonal(List.of(productId)).isEmpty()) {
             throw new ShopException(ShopErrorCode.PRODUCT_NOT_FOUND);
         }

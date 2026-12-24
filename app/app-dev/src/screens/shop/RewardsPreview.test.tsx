@@ -1,5 +1,5 @@
 import { previewItems } from './previewItems';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 import RewardsPreview from './RewardsPreview';
 import { t } from '@/i18n';
 
@@ -149,17 +149,39 @@ test('개인 상품은 등급별 가격표를 적용한다', () => {
   );
 });
 
-test('한국 시간 1월 20일에는 루돌프 장터에서 결제를 확인한 뒤 크리스마스 섬을 적용한다', async () => {
+async function watchBothWinterAds(view: Awaited<ReturnType<typeof render>>) {
+  for (const label of [t('islandThemes.ui.winterAds'), t('islandThemes.ui.winterLast')]) {
+    await fireEvent.press(view.getByText(label));
+    for (let i = 0; i < 3; i++)
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+    await fireEvent.press(view.getByText('물고기 30마리 받기'));
+    if (label === t('islandThemes.ui.winterAds')) {
+      expect(view.queryByText(t('islandThemes.ui.complete'))).toBeNull();
+      expect(
+        view.getByText(t('islandThemes.ui.winterBonus', { watched: 1, count: 30 })),
+      ).toBeTruthy();
+      expect(view.getByText(t('rewards.cooldown', { count: 5 }))).toBeDisabled();
+      await act(async () => {
+        jest.advanceTimersByTime(300000);
+      });
+    }
+  }
+}
+
+test('한국 시간 1월 20일에는 루돌프 장터에서 광고를 완료한 뒤 크리스마스 섬을 적용한다', async () => {
   jest.useFakeTimers();
   try {
-    jest.setSystemTime(new Date('2027-01-20T23:59:59+09:00'));
+    jest.setSystemTime(new Date('2027-01-20T23:53:00+09:00'));
     const view = await render(<RewardsPreview start="christmas" />);
-    expect(view.getByText(/1\/20까지 판매/)).toBeTruthy();
+    expect(view.getByText(/1\/20까지 획득/)).toBeTruthy();
     await fireEvent.press(view.getByTestId('merchant-take'));
     await fireEvent.press(view.getByText('취소'));
     await fireEvent.press(view.getByText(t('islandThemes.ui.buy')));
-    await fireEvent.press(view.getByText('7,900원 구매 확정'));
-    expect(view.getByText('구매 완료')).toBeTruthy();
+    expect(view.queryByText(/7,900원/)).toBeNull();
+    await watchBothWinterAds(view);
+    expect(view.getByText(t('islandThemes.ui.complete'))).toBeTruthy();
     await fireEvent.press(view.getByText('나중에 적용'));
     expect(view.queryByText('낮으로')).toBeNull();
     await fireEvent.press(view.getByText('상점 열기'));
@@ -170,14 +192,14 @@ test('한국 시간 1월 20일에는 루돌프 장터에서 결제를 확인한 
     await apply('christmas');
     expect(view.getByText('낮으로')).toBeTruthy();
     await fireEvent.press(view.getByText('상점 열기'));
-    expect(view.getByText(/1,?200마리/)).toBeTruthy();
+    expect(view.getByText(/1,?260마리/)).toBeTruthy();
     expect(view.getByLabelText(/크리스마스 섬, 개인 보유, 적용 중/)).toBeTruthy();
     jest.setSystemTime(new Date('2027-01-21T00:00:00+09:00'));
     await view.rerender(<RewardsPreview start="christmas" />);
     await apply('default');
     await fireEvent.press(view.getByText('상점 열기'));
     expect(view.getByLabelText(/소다 섬, 무료 · 기본 제공, 적용 중/)).toBeTruthy();
-    expect(view.getByText(/1,?200마리/)).toBeTruthy();
+    expect(view.getByText(/1,?260마리/)).toBeTruthy();
     expect(view.queryByTestId('theme-card-soda-theme')).toBeNull();
     await apply('christmas');
     expect(view.getByText('낮으로')).toBeTruthy();
@@ -186,13 +208,14 @@ test('한국 시간 1월 20일에는 루돌프 장터에서 결제를 확인한 
   }
 });
 
-test('크리스마스 구매 체험 후 지금 적용하기를 선택하면 섬이 바뀐다', async () => {
+test('크리스마스 광고 시청 후 지금 적용하기를 선택하면 섬이 바뀐다', async () => {
   jest.useFakeTimers();
   try {
     jest.setSystemTime(new Date('2027-01-15T12:00:00+09:00'));
     const view = await render(<RewardsPreview start="christmas" />);
     await fireEvent.press(view.getByText(t('islandThemes.ui.buy')));
-    await fireEvent.press(view.getByText('7,900원 구매 확정'));
+    expect(view.queryByText(/7,900원/)).toBeNull();
+    await watchBothWinterAds(view);
     expect(view.queryByText('낮으로')).toBeNull();
     await fireEvent.press(view.getByText('지금 적용하기'));
     expect(view.getByText('낮으로')).toBeTruthy();
@@ -213,11 +236,16 @@ test('섬 테마는 건물과 분리되고 상세 화면을 닫아도 카드 위
     expect(ids()).toEqual(['theme-card-default', 'theme-card-christmas']);
     await fireEvent.press(view.getByTestId('theme-card-christmas'));
     await fireEvent.press(view.getByText(t('islandThemes.ui.buy')));
-    await fireEvent.press(view.getByText('7,900원 구매 확정'));
+    expect(view.queryByText(/7,900원/)).toBeNull();
+    await watchBothWinterAds(view);
     await fireEvent.press(view.getByText('나중에 적용'));
     await fireEvent.press(view.getByText('상점 열기'));
     expect(ids()).toEqual(['theme-card-default', 'theme-card-christmas']);
     expect(view.getByLabelText(/크리스마스 섬, 개인 보유, 보유 중/)).toBeTruthy();
+    await fireEvent.press(view.getByLabelText('크리스마스 랜턴 장식 보기'));
+    await fireEvent.press(view.getByText(t('rewards.fishConfirm', { count: 90 })));
+    expect(view.getByText(/1,?170마리/)).toBeTruthy();
+    expect(view.queryByLabelText('크리스마스 랜턴 장식 보기')).toBeNull();
     await fireEvent.press(view.getByTestId('theme-card-christmas'));
     expect(view.queryByText(t('islandThemes.ui.buy'))).toBeNull();
     expect(view.getByText(t('islandThemes.ui.apply'))).toBeTruthy();

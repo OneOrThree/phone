@@ -13,6 +13,7 @@ export type Board = {
   adsEnabled?: boolean;
   attendanceEnabled?: boolean;
   adCount?: number;
+  christmasAds?: number | null;
   adLimit?: number;
   nextAdAt?: number;
   noAds?: string[];

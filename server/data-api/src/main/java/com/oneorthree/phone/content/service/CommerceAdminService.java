@@ -124,7 +124,8 @@ public class CommerceAdminService {
                 on r.product_id=e.product_id and r.revision=e.product_revision
                 join catalog_assets a on e.product_id=a.product_id
                 where a.product_id not in ('soda-theme','christmas') and e.category in ('island','personal')
-                and (a.owner_type='island' or exists(select 1 from customization_asset_meta m
+                and (a.owner_type='island' or a.product_id like 'winter.%'
+                or exists(select 1 from customization_asset_meta m
                 where m.product_id=a.product_id) or exists(select 1 from customization_reward_items i
                 where i.product_id=a.product_id and i.category in ('head','neck')))
                 and not exists(select 1 from customization_asset_meta m

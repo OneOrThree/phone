@@ -170,16 +170,15 @@ class RewardsIntegrationTest {
         UUID user = member();
         Group island = groups.saveAndFlush(Group.builder().name("겨울").maxMembers(10).build());
         jdbc.update("update seasonal_island_themes set claim_until=now()+interval '1 day' where product_id='christmas'");
-        var order = orders.prepare(user, new WebOrderService.Offer("christmas", 7900, null, null));
         String key = UUID.randomUUID().toString();
-        orders.prepare(user, new WebOrderService.Offer("christmas", 7900, order.id(), key));
-        orders.complete(user, new WebOrderService.Receipt(order.id(), key, order.amount()));
+        UUID order = legacyThemeOrder(user, key);
+        orders.complete(user, new WebOrderService.Receipt(order, key, 7900));
         jdbc.update("""
                 insert into island_appearances(island_id,island_theme_id,applied_by) values (?,'christmas',?)
                 """, island.getId(), user);
         jdbc.update("""
                 insert into commerce_operations(id,order_id,action,reason) values (?,?,'refund','테마 환불')
-                """, UUID.randomUUID(), order.id());
+                """, UUID.randomUUID(), order);
         var op = orders.lease().get(0);
         orders.finish(user, new WebOrderService.Result(op.id(), true));
         entityManager.flush();
@@ -409,12 +408,14 @@ class RewardsIntegrationTest {
     void nativeSeasonalSaleEndsButOutstandingPaymentStillWorks() {
         UUID user = member();
         jdbc.update("update seasonal_island_themes set claim_until=now()+interval '1 day' where product_id='christmas'");
-        var offer = orders.storeOffer(user, "christmas");
-        assertThat(offer.token()).isNotNull();
+        assertThat(orders.storeOffer(user, "christmas").token()).isNull();
+        UUID legacy = UUID.randomUUID();
+        jdbc.update("insert into store_offers(id,user_id,product_id,amount) values (?,?,'christmas',7900)",
+                legacy, user);
         jdbc.update("update seasonal_island_themes set claim_until=now()-interval '1 day' where product_id='christmas'");
         assertThat(orders.storeOffer(user, "christmas").token()).isNull();
         assertThat(orders.grantStore(user, new WebOrderService.StoreReceipt(
-                offer.token(), "christmas", "ios", "c".repeat(64), true))).isTrue();
+                legacy, "christmas", "ios", "c".repeat(64), true))).isTrue();
     }
 
     @Test
@@ -429,18 +430,129 @@ class RewardsIntegrationTest {
         UUID user = member();
         jdbc.update("update seasonal_island_themes set claim_until=now()+interval '1 day' where product_id='christmas'");
         WebOrderService.Offer offer = new WebOrderService.Offer("christmas", 4500, null, null);
-        WebOrderService.Order order = orders.prepare(user, offer);
-        assertThat(order.owned()).isFalse();
+        assertThat(orders.prepare(user, offer).id()).isNull();
         String key = UUID.randomUUID().toString();
-        orders.prepare(user, new WebOrderService.Offer("christmas", 4500, order.id(), key));
+        UUID order = legacyThemeOrder(user, key);
         jdbc.update("update seasonal_island_themes set claim_until=now()-interval '1 day' where product_id='christmas'");
         assertThat(orders.pending(user)).containsExactly("christmas");
-        assertThat(orders.complete(user, new WebOrderService.Receipt(order.id(), key, 7900))).isTrue();
+        assertThat(orders.complete(user, new WebOrderService.Receipt(order, key, 7900))).isTrue();
         assertThat(orders.pending(user)).isEmpty();
         assertThat(orders.prepare(user, offer).owned()).isTrue();
         UUID late = member();
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> orders.prepare(late, offer))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(orders.prepare(late, offer).id()).isNull();
+    }
+
+    private UUID legacyThemeOrder(UUID user, String key) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                insert into web_orders(id,user_id,product_id,amount,payment_key) values (?,?,'christmas',7900,?)
+                """, id, user, key);
+        return id;
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void twoConfirmedChristmasAdsGrantOnce() {
+        UUID user = member();
+        jdbc.update("update seasonal_island_themes set claim_until=now()+interval '1 day' where product_id='christmas'");
+        int fish = rewards.board(user).adFish();
+        assertThat(rewards.attempt(user, UUID.randomUUID(), "christmas-2", false, fish).status())
+                .isEqualTo("rejected");
+        assertThat(rewards.attempt(user, UUID.randomUUID(), "christmas", false, fish).status())
+                .isEqualTo("rejected");
+        UUID first = UUID.randomUUID();
+        assertThat(rewards.attempt(user, first, "christmas-1", false, fish).status()).isEqualTo("pending");
+        rewards.attempt(user, first, "cancel", false, fish);
+        assertThat(rewards.verify(user, first, UUID.randomUUID()).status()).isEqualTo("rejected");
+        UUID id = UUID.randomUUID();
+        assertThat(rewards.attempt(user, id, "christmas-1", false, fish).status()).isEqualTo("pending");
+        assertThat(themeCount(user)).isZero();
+        assertThat(rewards.verify(member(), id, UUID.randomUUID()).status()).isEqualTo("rejected");
+        UUID tx = UUID.randomUUID();
+        assertThat(rewards.verify(user, id, tx).status()).isEqualTo("credited");
+        assertThat(rewards.verify(user, id, tx).status()).isEqualTo("credited");
+        assertThat(themeCount(user)).isZero();
+        assertThat(rewards.board(user).christmasAds()).isOne();
+        assertThat(rewards.board(user).stored()).isEqualTo(fish);
+        assertThat(rewards.attempt(user, UUID.randomUUID(), "christmas-2", false, fish).status())
+                .isEqualTo("rejected");
+        nextRewardDay(user);
+        assertThat(rewards.board(user).christmasAds()).isOne();
+        assertThat(rewards.attempt(user, UUID.randomUUID(), "christmas-1", false, fish).status())
+                .isEqualTo("rejected");
+        UUID cancelled = UUID.randomUUID();
+        assertThat(rewards.attempt(user, cancelled, "christmas-2", false, fish).status()).isEqualTo("pending");
+        rewards.attempt(user, cancelled, "cancel", false, fish);
+        assertThat(rewards.verify(user, cancelled, UUID.randomUUID()).status()).isEqualTo("rejected");
+        assertThat(rewards.board(user).christmasAds()).isOne();
+        assertThat(themeCount(user)).isZero();
+        UUID replay = UUID.randomUUID();
+        assertThat(rewards.attempt(user, replay, "christmas-2", false, fish).status()).isEqualTo("pending");
+        assertThat(rewards.verify(user, replay, tx).status()).isEqualTo("rejected");
+        assertThat(rewards.board(user).christmasAds()).isOne();
+        UUID second = UUID.randomUUID();
+        assertThat(rewards.attempt(user, second, "christmas-2", false, fish).status()).isEqualTo("pending");
+        assertThat(rewards.verify(user, second, UUID.randomUUID()).status()).isEqualTo("credited");
+        assertThat(rewards.verify(user, second, UUID.randomUUID()).status()).isEqualTo("credited");
+        assertThat(rewards.board(user).christmasAds()).isEqualTo(2);
+        assertThat(rewards.board(user).stored()).isEqualTo(2 * fish);
+        assertThat(themeCount(user)).isOne();
+        UUID regular = member();
+        UUID other = UUID.randomUUID();
+        rewards.attempt(regular, other, "start", false, fish);
+        rewards.verify(regular, other, UUID.randomUUID());
+        assertThat(themeCount(regular)).isZero();
+        assertThat(rewards.board(regular).christmasAds()).isZero();
+        jdbc.update("update seasonal_island_themes set claim_until=now()-interval '1 day' where product_id='christmas'");
+        assertThat(rewards.attempt(member(), UUID.randomUUID(), "christmas-1", false, fish).status())
+                .isEqualTo("rejected");
+        assertThat(themeCount(user)).isOne();
+    }
+
+    @Autowired
+    com.oneorthree.phone.shop.service.ShopService shop;
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void winterDecorCostsFishAfterUnlock() {
+        UUID user = member();
+        var island = groups.saveAndFlush(Group.builder().name("장식").maxMembers(10).build());
+        members.saveAndFlush(GroupMember.builder().user(users.getCaller(user)).group(island)
+                .role(GroupMemberRole.OWNER).build());
+        UUID id = island.getId();
+        jdbc.update("update seasonal_island_themes set claim_until=now()+interval '1 day' where product_id='christmas'");
+        jdbc.update("insert into island_wallets(island_id,balance) values (?,900) on conflict (island_id) "
+                + "do update set balance=900", id);
+        assertThat(shop.product(id, user, "winter.lantern").available()).isFalse();
+        int fish = rewards.board(user).adFish();
+        UUID ad = UUID.randomUUID();
+        rewards.attempt(user, ad, "christmas-1", false, fish);
+        rewards.verify(user, ad, UUID.randomUUID());
+        assertThat(shop.product(id, user, "winter.lantern").available()).isFalse();
+        jdbc.update("update daily_rewards set received_at=received_at-interval '6 minutes' where user_id=?", user);
+        UUID second = UUID.randomUUID();
+        rewards.attempt(user, second, "christmas-2", false, fish);
+        rewards.verify(user, second, UUID.randomUUID());
+        entityManager.flush();
+        for (String item : java.util.List.of("winter.lantern", "winter.snowcat", "winter.gifts", "winter.tree")) {
+            var detail = shop.product(id, user, item);
+            assertThat(detail.available()).isTrue();
+            var wallet = shop.wallets(id, user);
+            shop.purchase(id, user, item, wallet.villagePointsVersion(), detail.productVersion(), UUID.randomUUID());
+            entityManager.flush();
+            assertThat(shop.product(id, user, item).owned()).isTrue();
+        }
+        assertThat(shop.wallets(id, user).villagePoints()).isZero();
+    }
+
+    private void nextRewardDay(UUID user) {
+        jdbc.update("update daily_rewards set reward_day=reward_day-1 where user_id=?", user);
+        jdbc.update("update reward_attempts set reward_day=reward_day-1 where user_id=?", user);
+    }
+
+    private int themeCount(UUID user) {
+        return jdbc.queryForObject("select count(*) from owned_products where user_id=? and product_id='christmas'",
+                Integer.class, user);
     }
 
     @Test
