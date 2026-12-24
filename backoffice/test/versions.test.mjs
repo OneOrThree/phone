@@ -7,7 +7,7 @@ import { Upstream } from "../server/upstream.mjs";
 import { exceedsStoreVersion, shortCommit } from "../src/versions.ts";
 import contract from "../server/contract.json" with { type: "json" };
 const apiContract = { contractVersion: contract.contractVersion, capabilities: [...contract.data, ...contract.notification] };
-const APPLE = "https://itunes.apple.com/lookup?id=6813004121&country=kr";
+const APPLE = "https://itunes.apple.com/lookup?id=6774498679&country=kr";
 const salt = "ab".repeat(16);
 async function serve(t, mode, upstream) {
   const store = new Store(":memory:"), origin = "http://127.0.0.1:4310";
