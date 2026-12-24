@@ -472,3 +472,19 @@ it('겨울판 프레임이 덜 왔으면 0번을 채워 움직임 없이 한 장
   const full = { frameCount: 4, day: [1, 2, 3, 4], night: [5, 6, 7, 8] };
   expect(themeBuildingFrames(full, false, 4)).toBe(full.day);
 });
+
+it('한정 장식은 기본 소품을 보존하고 보유자 화면에만 추가한다', async () => {
+  const base = pack.home.layout.props.length;
+  const state = winterState();
+  state.owned = ['winter.lantern', 'winter.gifts', 'winter.snowcat', 'winter.tree'];
+  const screen = await render(
+    <FinalIsland state={state} dayNight="night" go={jest.fn()} build={jest.fn()} />,
+  );
+  expect(screen.queryAllByTestId(/^theme-prop-/, HIDDEN)).toHaveLength(base + 5);
+  expect(screen.queryAllByTestId('theme-prop-xmas-tree', HIDDEN)).toHaveLength(2);
+  expect(pack.home.layout.props).toHaveLength(base);
+  await screen.rerender(
+    <FinalIsland state={winterState()} dayNight="night" go={jest.fn()} build={jest.fn()} />,
+  );
+  expect(screen.queryAllByTestId(/^theme-prop-/, HIDDEN)).toHaveLength(base);
+});

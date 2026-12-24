@@ -349,7 +349,7 @@ test('이 섬이 이미 그 테마로 바뀌어 있으면(남이 켬) PATCH 를 
   expect(patchIslandAppearance).not.toHaveBeenCalled();
 });
 
-test('유료 테마는 결제 확인 전에 무료 지급하거나 섬을 바꾸지 않는다', async () => {
+test('시즌 광고 확인 전에 지급하거나 섬을 바꾸지 않는다', async () => {
   (getMyInventory as jest.Mock).mockResolvedValue({
     ...inventory([]),
     seasonalIslandThemes: [{ ...season[0], paid: true }],
@@ -359,15 +359,13 @@ test('유료 테마는 결제 확인 전에 무료 지급하거나 섬을 바꾸
   for (const id of ['map-merchant', 'merchant-dialog-primary', 'merchant-take']) {
     await act(async () => fireEvent.press(screen.getByTestId(id)));
   }
-  expect(await screen.findByText(t('rewards.storeUnavailable'))).toBeTruthy();
-  const buy = await screen.findByText(t('rewards.fishBuy', { count: 1800 }));
-  await fireEvent.press(buy);
-  expect(screen.getByText(t('rewards.sharedCost', { count: 1800 }))).toBeTruthy();
+  expect(await screen.findByText(t('islandThemes.ui.purchaseInfo'))).toBeTruthy();
+  expect(screen.queryByText(t('rewards.fishBuy', { count: 1800 }))).toBeNull();
   expect(claimIslandTheme).not.toHaveBeenCalled();
   expect(patchIslandAppearance).not.toHaveBeenCalled();
 });
 
-test('유료 테마 미리보기에서 결제를 취소하고 내 섬으로 바로 복귀한다', async () => {
+test('시즌 테마 미리보기에서 광고를 취소하고 내 섬으로 바로 복귀한다', async () => {
   (getMyInventory as jest.Mock).mockResolvedValue({
     ...inventory([]),
     seasonalIslandThemes: [{ ...season[0], paid: true }],

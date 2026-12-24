@@ -24,6 +24,7 @@ const initial: Board = {
   stored: 0,
   adFish: 30,
   adCount: 0,
+  christmasAds: 0,
   adLimit: 5,
   nextAdAt: 0,
 };
@@ -58,12 +59,13 @@ function Preview({ start }: { start: Start }) {
   const theme = currentIsland(state).theme;
   const [board, setBoard] = useState(initial);
   const [bonusOpen, setBonusOpen] = useState(false);
-  function creditAd(bonus = false) {
+  function creditAd(bonus = false, christmas = false) {
     const adCount = (board.adCount ?? 0) + 1;
     setBalance((value) => value + (bonus ? board.attendanceBonus! : board.adFish));
     setBoard({
       ...board,
       adCount,
+      christmasAds: (board.christmasAds ?? 0) + (christmas ? 1 : 0),
       watched: adCount >= 5,
       nextAdAt: Date.now() + 300000,
       bonusPaid: bonus ? board.attendanceBonus : board.bonusPaid,
@@ -130,7 +132,7 @@ function Preview({ start }: { start: Start }) {
           setSample={setState}
           close={() => setShop(false)}
           reset={reset}
-          onWatched={() => creditAd()}
+          onWatched={(winter) => creditAd(false, winter)}
         />
       )}
       {bonusOpen && (
@@ -196,8 +198,9 @@ function PreviewShop({
   setSample: (next: State) => void;
   close: () => void;
   reset: () => void;
-  onWatched: () => void;
+  onWatched: (winter: boolean) => void;
 }) {
+  const [winterFinish, setWinterFinish] = useState<(() => void) | null>(null);
   const [event, setEvent] = useState(start === 'christmas');
   const [route, setRoute] = useState<Route>('shop');
   const [beforeOrders, setBeforeOrders] = useState('personal');
@@ -338,7 +341,10 @@ function PreviewShop({
     });
     setDialog({ payment: item, complete: true, method: currency });
   }
-  const dismiss = () => setDialog(null);
+  const dismiss = () => {
+    setWinterFinish(null);
+    setDialog(null);
+  };
   return (
     <View style={StyleSheet.absoluteFill}>
       <View style={{ flex: 1 }} accessibilityElementsHidden={!!dialog} aria-hidden={!!dialog}>
@@ -350,26 +356,29 @@ function PreviewShop({
           {
             tools,
             event,
-
-            grantSeasonal: (id, price, currency = 'KRW') => {
-              if (currency === 'fish' && !state.islandThemes?.includes(id))
-                setBalance(balance - price);
-              if (!state.islandThemes?.includes(id))
-                setSample({
-                  ...state,
-                  islandThemes: [...(state.islandThemes ?? []), id],
-                  orders: [
-                    {
-                      id,
-                      product: id,
-                      price,
-                      currency,
-                      at: Date.now(),
-                      islandId: state.islandId,
-                    },
-                    ...state.orders,
-                  ],
-                });
+            board,
+            watchWinter: (finish) => {
+              setWinterFinish(() => finish);
+              setDialog('ad');
+            },
+            buyDecor: (id, price) => {
+              if (state.owned.includes(id) || balance < price) return;
+              setSample({
+                ...state,
+                owned: [...state.owned, id],
+                orders: [
+                  {
+                    id,
+                    product: id,
+                    price,
+                    currency: 'fish',
+                    at: Date.now(),
+                    islandId: state.islandId,
+                  },
+                  ...state.orders,
+                ],
+              });
+              setBalance(balance - price);
             },
             fromOrders,
             offers: previewItems,
@@ -388,7 +397,14 @@ function PreviewShop({
             <SampleAd
               fish={board.adFish}
               finish={() => {
-                onWatched();
+                if (winterFinish && board.christmasAds === 1) {
+                  setSample({
+                    ...state,
+                    islandThemes: [...new Set([...(state.islandThemes ?? []), 'christmas'])],
+                  });
+                  winterFinish();
+                }
+                onWatched(!!winterFinish);
                 dismiss();
               }}
             />

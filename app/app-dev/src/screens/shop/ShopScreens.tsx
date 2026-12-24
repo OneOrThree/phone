@@ -1,5 +1,4 @@
 import { ThemeShop, type ThemeDemo } from './ThemeShop';
-import { PendingOrders, WebCheckout } from './WebCheckout';
 import { DailyRewards } from './DailyRewards';
 import { customizationTitle } from '@/i18n/customization';
 import { localeTag } from '@/i18n/format';
@@ -361,9 +360,10 @@ export function renderShopScreens(context: ScreenContext, preview?: PreviewCheck
           onClose={home}
         >
           {fishStrip}
-          {server && <DailyRewards refresh={shopApi.retry} />}
-          {server && <PendingOrders refresh={shopApi.retry} />}
-          {server && mine && <WebCheckout />}
+          {server && !(themes && !state.islandThemes?.includes('christmas')) && (
+            <DailyRewards refresh={shopApi.retry} />
+          )}
+
           <Chips
             wrap
             items={
@@ -703,7 +703,6 @@ export function renderShopScreens(context: ScreenContext, preview?: PreviewCheck
                 balance={shopApi.wallets?.villagePoints}
                 refresh={shopApi.retry}
               />
-              {clothes && <WebCheckout key={p.id} productId={p.id} onPaid={shopApi.retry} />}
             </>
           ) : (
             cta
