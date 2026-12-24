@@ -10321,6 +10321,10 @@
           "bonusPaid": {
             "type": "integer",
             "format": "int32"
+          },
+          "christmasAds": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
