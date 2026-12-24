@@ -22,7 +22,7 @@ Claude Code에서는 `.claude/settings.json`의 훅이 아래 일을 막거나 �
 | --- | --- |
 | `.claude/pr-gate.py` — 규약을 어긴 `gh pr create`를 거부한다 | PR을 열기 전에 제목·본문·담당자·라벨을 `git-pr-conventions.md` §2~§5와 대조한다 |
 | `.claude/prod-impact.py` — 운영에 닿는 편집을 알리고, 운영에 닿는 PR 머지와 운영 CD·iwinv R2 발행 재실행 전에 확인을 받는다 | 바꾼 경로를 `pipeline-map.md`의 「운영까지」 열과 대조한다. 운영에 닿으면 PR 머지와 운영 CD·R2 발행 재실행 전에 소유자 확인을 받는다 |
-| `permissions.ask` — 운영 워크플로 수동 실행(`r2-ci.iwinv`, `r2-cd.iwinv`, `prod*`, `android-cd` 등) 전에 확인을 받는다 | 소유자가 시킨 배포가 아니면 운영 워크플로를 실행하지 않는다. GitHub 환경 승인과 PR 머지는 소유자가 직접 처리한다 |
+| `permissions.ask` — 운영 워크플로 수동 실행과 GitHub API를 통한 실행·작업 재실행 전에 확인을 받는다 | 소유자가 시킨 배포가 아니면 운영 워크플로를 실행하지 않는다. GitHub 환경 승인과 PR 머지는 소유자가 직접 처리한다 |
 | `.claude/jira_gate.py` — 완료 조건·산출물이 비거나 애매한 티켓을 거부한다 | 티켓을 만들기 전에 `docs/conventions/jira-ticket-template.md` §4 표로 확인한다 |
 
 ## Code Review Rules

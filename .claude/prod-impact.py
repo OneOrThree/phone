@@ -20,7 +20,7 @@
   `gh pr create`·`git push` 는 브랜치 변경(`git diff --no-renames` 라 옛 경로도 보인다)만 보고 알리기만 한다.
   그 밖의 Bash 는 «gh»·«git» 단어가 없으면 아무것도 불러오지 않고 끝난다(모든 Bash 호출마다 도는 훅이다).
 
-운영 배포 명령(`gh workflow run`·`gh api …dispatches`)의 확인은 이 스크립트가 아니라 .claude/settings.json 의
+운영 배포 명령(`gh workflow run`·`gh api …dispatches`·`gh api …/rerun*`)의 확인은 이 스크립트가 아니라 .claude/settings.json 의
 permissions.ask 가 맡는다. 같은 규칙을 훅에서 한 번 더 만들지 않는다. 한계:
 - ask 규칙은 명령 문자열 매칭이라 숫자 워크플로 id(`gh workflow run 12345`), 절대 경로 gh(`/opt/homebrew/bin/gh`),
   `sh -c '…'`·변수·서브셸로 만든 명령은 못 잡는다.
