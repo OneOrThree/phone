@@ -173,6 +173,7 @@ import {
   type DepthZ,
   type ThemeTransitionPlan,
 } from './themeMap';
+import { withWinterDecor } from '@/assets/ota/themes/christmas/decor';
 import { BulbPatch, ThemeProps, YSortedAnimatedView } from './ThemeMapLayers';
 import { ThemeTransitionCover } from './ThemeTransitionCover';
 import {
@@ -837,7 +838,11 @@ export function WorldMap({
   };
   // 지형 아틀라스는 groundPack, 건물·소품·연출은 themePack.
   const groundPack = packFor(themeView.ground);
-  const themePack = packFor(themeView.objects);
+  const objectPack = packFor(themeView.objects);
+  const themePack = useMemo(
+    () => withWinterDecor(objectPack, state.owned ?? []),
+    [objectPack, state.owned],
+  );
   const groundThemeId = themeView.ground;
   const onThemeAtlasFail = useCallback(() => setFailedThemeId(groundThemeId), [groundThemeId]);
   // 새 아틀라스가 떴는지 — 지형 캔버스가 groundKey 로 새로 뜬 뒤 첫 그림.

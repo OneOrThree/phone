@@ -14,15 +14,17 @@ export function DailyRewards({
   price,
   balance,
   attendance = false,
+  christmas = false,
 }: {
   attendance?: boolean;
+  christmas?: boolean;
   productId?: string;
   price?: number | null;
   balance?: number;
   refresh: () => void;
 }) {
   const [board, setBoard] = useState<Board>();
-  const [message, setMessage] = useState('');
+  const [messageKey, setMessageKey] = useState('');
   const [busy, setBusy] = useState(false);
   const pending = useRef<string | null>(null);
   const active = useRef(false);
@@ -38,11 +40,11 @@ export function DailyRewards({
   async function run(watch: boolean) {
     if (busy || generation !== sessionGeneration()) return;
     setBusy(true);
-    setMessage('');
+    setMessageKey('');
     try {
       const user = getSession()?.userId;
       if (!user) return;
-      const storageKey = 'ad-receipt.' + user;
+      const storageKey = (christmas ? 'christmas-ad.' : 'ad-receipt.') + user;
       if (!watch && !pending.current) {
         pending.current = await AsyncStorage.getItem(storageKey).catch(() => null);
         if (!active.current || generation !== sessionGeneration()) return;
@@ -53,17 +55,20 @@ export function DailyRewards({
           generation,
           body: {
             id,
-            action,
+            action:
+              christmas && action === 'start'
+                ? 'christmas-' + ((board?.christmasAds ?? 0) + 1)
+                : action,
             bonus: attendance,
             expected: (attendance ? board?.attendanceBonus : board?.adFish) ?? 0,
           },
         });
       if (watch) {
-        if (pending.current) return;
+        if (pending.current || (christmas && board?.christmasAds == null)) return;
         const id = uuid();
         const reservation = await attempt(id, 'start');
         if (reservation.id !== id || reservation.status !== 'pending') {
-          setMessage(t('rewards.unavailable'));
+          setMessageKey('rewards.unavailable');
         } else {
           let earned = false;
           try {
@@ -72,7 +77,7 @@ export function DailyRewards({
           } finally {
             if (!earned) await attempt(id, 'cancel');
           }
-          if (!earned) setMessage(t('rewards.incomplete'));
+          if (!earned) setMessageKey('rewards.incomplete');
           else {
             pending.current = id;
             await AsyncStorage.setItem(storageKey, id).catch(() => {});
@@ -91,33 +96,56 @@ export function DailyRewards({
           if ((await AsyncStorage.getItem(storageKey).catch(() => null)) === id)
             await AsyncStorage.removeItem(storageKey).catch(() => {});
           if (!active.current || generation !== sessionGeneration()) return;
-          if (result.status === 'credited') refresh();
-          else setMessage(t('rewards.rejected'));
+          if (result.status !== 'credited') setMessageKey('rewards.rejected');
+          else if (!christmas) refresh();
           break;
         }
-        if (pending.current) setMessage(t('rewards.pending'));
+        if (pending.current) setMessageKey('rewards.pending');
       }
       if (!active.current || generation !== sessionGeneration()) return;
       const result = await request<{ board: Board; adUnits: string[] }>('/me/rewards', {
         generation,
       });
       if (!active.current || generation !== sessionGeneration()) return;
+      if (christmas && result.board.christmasAds === 2) {
+        refresh();
+        return;
+      }
       setBoard(
         adUnit && result.adUnits.includes(adUnit.split('/').pop() ?? '') ? result.board : undefined,
       );
-    } catch {
-      setMessage(t('rewards.error'));
+    } catch (error) {
+      setMessageKey(
+        error instanceof Error && error.message === 'ADS_UNAVAILABLE'
+          ? 'rewards.adUnavailable'
+          : 'rewards.error',
+      );
     } finally {
       setBusy(false);
     }
   }
   if (
-    !message &&
+    christmas &&
+    !messageKey &&
+    !busy &&
+    (!board?.adsEnabled || board.christmasAds == null || board.noAds?.includes('christmas'))
+  )
+    return (
+      <>
+        <Txt kind="meta">{t('islandThemes.ui.winterUnavailable')}</Txt>
+        <Btn title={t('common.retry')} onPress={() => run(false)} />
+      </>
+    );
+  if (
+    !messageKey &&
     attendance &&
     (!board?.attendanceBonus || !board.attended || !board.attendanceEnabled)
   )
     return null;
-  if (!message && (board?.adsEnabled === false || (productId && board?.noAds?.includes(productId))))
+  if (
+    !messageKey &&
+    (board?.adsEnabled === false || (productId && board?.noAds?.includes(productId)))
+  )
     return null;
   return (
     <>
@@ -130,19 +158,23 @@ export function DailyRewards({
       )}
       {board &&
         board.adsEnabled !== false &&
+        (!christmas || board.christmasAds != null) &&
         !(productId && board.noAds?.includes(productId)) &&
         (!attendance || !!board.attendanceBonus) && (
           <AdRewardButton
             board={board}
+            christmas={christmas}
             attendance={attendance}
             busy={busy || pending.current !== null}
             watch={() => run(true)}
           />
         )}
-      {!!message && (
+      {!!messageKey && (
         <>
-          <Txt kind="meta">{message}</Txt>
-          <Btn disabled={busy} title={t('common.retry')} onPress={() => run(false)} />
+          <Txt kind="meta">{t(messageKey)}</Txt>
+          {messageKey !== 'rewards.adUnavailable' && (
+            <Btn disabled={busy} title={t('common.retry')} onPress={() => run(false)} />
+          )}
         </>
       )}
     </>

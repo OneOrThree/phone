@@ -1,7 +1,7 @@
 import { useState, useEffect, type ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { referenceArt } from '@/constants/referenceArt';
-import { Badge, Btn, C, Overlay, Strip, Txt } from '@/design-system/patterns';
+import { Badge, Btn, C, Overlay, Txt } from '@/design-system/patterns';
 import { t } from '@/i18n';
 import { canonicalIslandTheme } from '../island/islandThemePolicy';
 import { getIslandThemePack } from '@/assets/ota/themes';
@@ -11,11 +11,11 @@ import { MerchantShop } from '../island/merchant/MerchantShop';
 import { MerchantPreview } from '../island/merchant/MerchantPreview';
 import { ThemeReceipt } from '../island/merchant/ThemeReceipt';
 import type { ScreenContext } from '../island/navigation/useScreenState';
-import { getShopProduct, type ShopProduct } from '@/services/api/shop';
+import { WinterDecor } from './WinterDecor';
+import type { Board } from '../attendance/AttendanceBoard';
+import { AdRewardButton } from './RewardsPanel';
 import { DailyRewards } from './DailyRewards';
-import { WebCheckout } from './WebCheckout';
 
-const demoPrice = 7900;
 const demoEnd = '2027-01-21T00:00:00+09:00';
 const winter = getIslandThemePack('christmas')!;
 const cards = [
@@ -28,12 +28,14 @@ const cards = [
 ];
 type Phase = 'list' | 'detail' | 'preview' | 'checkout' | 'previewCheckout' | 'receipt';
 export type ThemeDemo = {
+  board: Board;
   adFish: number;
   adLabel: string;
   watched: boolean;
   watch: () => void;
   event: boolean;
-  grantSeasonal: (id: string, price: number, currency?: 'fish' | 'KRW') => void;
+  watchWinter: (finish: () => void) => void;
+  buyDecor: (id: string, price: number) => void;
 };
 export function ThemeShop({
   context,
@@ -75,53 +77,17 @@ export function ThemeShop({
   const deadline = Date.parse(season?.claimUntil ?? '');
   const selling = deadline > Date.now() && season?.paid === true;
   const has = (key: string) => key === 'default' || personal.includes(key);
-  const active = current === id;
   const owned = has(id);
+  const active = current === id && owned;
   const seasonal = id === winter.id;
   const card = cards.find((c) => c.id === id)!;
-  const [product, setProduct] = useState<ShopProduct>();
-  const [fishConfirm, confirmFish] = useState(false);
-  const islandId = state.serverIslands?.currentIslandId;
-  const checkout = phase === 'checkout' || phase === 'previewCheckout';
-  useEffect(() => {
-    setProduct(undefined);
-    confirmFish(false);
-    if (!server || !checkout || !islandId || !selling) return;
-    let currentRequest = true;
-    getShopProduct(islandId, id)
-      .then((p) => {
-        if (currentRequest) setProduct(p);
-      })
-      .catch(() => {});
-    return () => {
-      currentRequest = false;
-    };
-  }, [id, server, islandId, checkout, selling]);
-  const fishPrice = demo ? 1800 : product?.price;
-  const available = demo ? (island.fish ?? 0) : (shopApi.wallets?.villagePoints ?? 0);
-  async function buyFish() {
-    if (!fishPrice || busy || available < fishPrice || Date.now() >= deadline) return;
-    if (!fishConfirm) {
-      confirmFish(true);
-      return;
-    }
-    setBusy(true);
-    try {
-      if (demo) demo.grantSeasonal(id, fishPrice, 'fish');
-      else if (product) {
-        await shopApi.buy(product);
-        void inventory.reload();
-      } else return;
-      setPhase('receipt');
-    } catch (err) {
-      confirmFish(false);
-      notify(serverErrorText(err) || t('ui.shop.shopFailed'));
+  function received() {
+    if (server) {
+      void inventory.reload();
       shopApi.retry();
-    } finally {
-      setBusy(false);
     }
+    setPhase('receipt');
   }
-  const price = demoPrice.toLocaleString('ko-KR') + '원';
   const blocked = active || (!owned && !selling);
   const buyTitle = t('islandThemes.ui.buy');
   const action = active
@@ -246,81 +212,21 @@ export function ThemeShop({
         maxWidth={400}
       >
         <Txt kind="h">{t(card.name)}</Txt>
-        {!fishConfirm && <View style={[styles.hero, { height: 100 }]}>{art}</View>}
-        <Txt>
-          {fishConfirm && fishPrice
-            ? t('rewards.sharedCost', { count: fishPrice })
-            : t('islandThemes.ui.purchaseInfo')}
-        </Txt>
-        {!!fishPrice && (
-          <>
-            <Strip label={t('rewards.fishBalance')} value={available.toLocaleString()} />
-            <Btn
-              disabled={busy || available < fishPrice}
-              title={t(fishConfirm ? 'rewards.fishConfirm' : 'rewards.fishBuy', {
-                count: fishPrice,
-              })}
-              onPress={() => void buyFish()}
-            />
-            {demo && !fishConfirm && (
-              <>
-                {available < fishPrice && (
-                  <Txt kind="meta">
-                    물고기 {fishPrice - available}마리 부족 · 일반 광고{' '}
-                    {Math.ceil((fishPrice - available) / demo.adFish)}편
-                  </Txt>
-                )}
-                <Btn
-                  kind="sec"
-                  small
-                  disabled={demo.watched}
-                  title={demo.adLabel}
-                  onPress={demo.watch}
-                />
-              </>
-            )}
-            {server && !fishConfirm && (
-              <DailyRewards
-                productId={id}
-                price={fishPrice}
-                balance={available}
-                refresh={shopApi.retry}
-              />
-            )}
-          </>
+        <View style={styles.hero}>{art}</View>
+        <Txt>{t('islandThemes.ui.purchaseInfo')}</Txt>
+        {demo ? (
+          <AdRewardButton
+            christmas
+            board={demo.board}
+            busy={!selling}
+            watch={() => demo.watchWinter(received)}
+          />
+        ) : selling && !owned ? (
+          <DailyRewards christmas productId={winter.id} refresh={received} />
+        ) : (
+          <Txt>{owned ? t('ui.shop.owned') : t('islandThemes.ui.unavailable')}</Txt>
         )}
-        {!fishConfirm &&
-          (demo ? (
-            <>
-              <Txt kind="meta">테스트 상점에서는 실제로 청구되지 않아요.</Txt>
-              <Btn
-                title={price + ' 구매 확정'}
-                onPress={() => {
-                  if (Date.now() >= deadline) {
-                    close();
-                    return;
-                  }
-                  demo.grantSeasonal(id, demoPrice);
-                  setPhase('receipt');
-                }}
-              />
-            </>
-          ) : (
-            <WebCheckout
-              productId={id}
-              onOwned={() => void apply()}
-              onPaid={() => {
-                void inventory.reload();
-                setPhase('receipt');
-              }}
-            />
-          ))}
-        <Btn
-          kind="ghost"
-          title={t('common.cancel')}
-          disabled={busy}
-          onPress={fishConfirm ? () => confirmFish(false) : cancel}
-        />
+        <Btn kind="ghost" title={t('common.cancel')} onPress={cancel} />
       </Overlay>
     );
   return sheet(
@@ -333,12 +239,11 @@ export function ThemeShop({
         const scope = !winterCard
           ? t('islandThemes.ui.base')
           : t(acquired ? 'islandThemes.ui.personal' : 'islandThemes.ui.season');
-        const label = selected
-          ? t('islandThemes.ui.applied')
-          : acquired
-            ? t('ui.shop.owned')
-            : demo
-              ? '1,800마리 · ' + price
+        const label =
+          selected && acquired
+            ? t('islandThemes.ui.applied')
+            : acquired
+              ? t('ui.shop.owned')
               : buyTitle;
         return (
           <Pressable
@@ -366,6 +271,15 @@ export function ThemeShop({
           </Pressable>
         );
       })}
+      {(selling || has(winter.id)) && (
+        <WinterDecor
+          context={context}
+          demo={demo}
+          unlocked={has(winter.id)}
+          selling={selling}
+          reload={inventory.reload}
+        />
+      )}
     </View>,
   );
 }

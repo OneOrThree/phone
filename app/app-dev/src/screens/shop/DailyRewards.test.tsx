@@ -94,3 +94,84 @@ test('시청 후 재진입하면 계정에 저장한 거래만 다시 확인한�
   expect(watchAd).not.toHaveBeenCalled();
   expect(await AsyncStorage.getItem('ad-receipt.user')).toBeNull();
 });
+
+const winter = (christmasAds: number) => ({
+  board: { ...board, adsEnabled: true, christmasAds },
+  adUnits: ['123'],
+});
+
+test('첫 편에는 테마가 지급되지 않고 재진입 후 두 번째 시청을 확인해야 완료한다', async () => {
+  api
+    .mockResolvedValueOnce(winter(0))
+    .mockResolvedValueOnce({ id: 'key', status: 'pending' })
+    .mockResolvedValueOnce({ id: 'key', status: 'credited' })
+    .mockResolvedValueOnce(winter(1))
+    .mockResolvedValueOnce(winter(1))
+    .mockResolvedValueOnce({ id: 'key', status: 'pending' })
+    .mockResolvedValueOnce({ id: 'key', status: 'credited' })
+    .mockResolvedValueOnce(winter(2));
+  jest.mocked(watchAd).mockResolvedValueOnce(true).mockResolvedValueOnce(true);
+  const refresh = jest.fn();
+  const view = await render(<DailyRewards christmas refresh={refresh} />);
+  await fireEvent.press(await view.findByText(t('islandThemes.ui.winterAds')));
+  expect(api.mock.calls[1][1]?.body).toEqual({
+    id: 'key',
+    action: 'christmas-1',
+    bonus: false,
+    expected: 30,
+  });
+  expect(refresh).not.toHaveBeenCalled();
+  expect(view.getByText(t('islandThemes.ui.winterLast'))).toBeTruthy();
+  await view.unmount();
+  const again = await render(<DailyRewards christmas refresh={refresh} />);
+  await fireEvent.press(await again.findByText(t('islandThemes.ui.winterLast')));
+  expect(api.mock.calls[5][1]?.body).toMatchObject({ action: 'christmas-2' });
+  expect(refresh).toHaveBeenCalledTimes(1);
+});
+
+test('이전 서버는 횟수를 제공하지 않아 장터 광고를 시작하지 않는다', async () => {
+  api.mockResolvedValueOnce({ board: { ...board, adsEnabled: true }, adUnits: ['123'] });
+  const view = await render(<DailyRewards christmas refresh={jest.fn()} />);
+  expect(await view.findByText(t('islandThemes.ui.winterUnavailable'))).toBeTruthy();
+  expect(view.queryByText(t('islandThemes.ui.winterAds'))).toBeNull();
+  expect(watchAd).not.toHaveBeenCalled();
+});
+
+test('두 번째 광고가 없으면 예약을 취소하고 진행 상황을 보존한다', async () => {
+  api
+    .mockResolvedValueOnce(winter(1))
+    .mockResolvedValueOnce({ id: 'key', status: 'pending' })
+    .mockResolvedValueOnce({ id: 'key', status: 'rejected' });
+  jest.mocked(watchAd).mockRejectedValueOnce(new Error('ADS_UNAVAILABLE'));
+  const refresh = jest.fn();
+  const view = await render(<DailyRewards christmas refresh={refresh} />);
+  await fireEvent.press(await view.findByText(t('islandThemes.ui.winterLast')));
+  expect(api.mock.calls[2][1]?.body).toMatchObject({ action: 'cancel' });
+  expect(refresh).not.toHaveBeenCalled();
+  expect(view.getByText(t('rewards.adUnavailable'))).toBeTruthy();
+  expect(view.queryByText(t('common.retry'))).toBeNull();
+  expect(view.getByText(t('islandThemes.ui.winterLast'))).toBeTruthy();
+});
+
+test('첫 편 직후 앱을 종료해도 저장된 예약을 확인하고 다음 편부터 안내한다', async () => {
+  await AsyncStorage.setItem('christmas-ad.user', 'first');
+  api.mockResolvedValueOnce({ id: 'first', status: 'credited' }).mockResolvedValueOnce(winter(1));
+  const refresh = jest.fn();
+  const view = await render(<DailyRewards christmas refresh={refresh} />);
+  expect(await view.findByText(t('islandThemes.ui.winterLast'))).toBeTruthy();
+  expect(api.mock.calls[0][1]?.body).toMatchObject({ id: 'first', action: 'status' });
+  expect(await AsyncStorage.getItem('christmas-ad.user')).toBeNull();
+  expect(refresh).not.toHaveBeenCalled();
+  expect(watchAd).not.toHaveBeenCalled();
+});
+
+test('오늘 마지막 광고로 첫 편을 봐도 장터의 누적 기록을 표시한다', async () => {
+  api.mockResolvedValueOnce({
+    ...winter(1),
+    board: { ...winter(1).board, watched: true, adCount: 5, adLimit: 5 },
+  });
+  const view = await render(<DailyRewards christmas refresh={jest.fn()} />);
+  expect(await view.findByText(t('rewards.watched'))).toBeDisabled();
+  expect(view.getByText(t('islandThemes.ui.winterBonus', { watched: 1, count: 30 }))).toBeTruthy();
+  expect(watchAd).not.toHaveBeenCalled();
+});
