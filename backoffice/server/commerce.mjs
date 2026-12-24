@@ -12,7 +12,11 @@ const localCatalog = [
   ["cust.head.chick", "병아리 인형", "head", 180],
   ["cust.head.seal", "잠자는 물범 인형", "head", 900],
   ["strawberry-roof", "마을회관 딸기 테마", "building_theme", 450],
-  ["christmas", "크리스마스 섬", "island_theme", 1800],
+  ["christmas", "크리스마스 섬", "island_theme", 0],
+  ["winter.lantern", "크리스마스 랜턴", "decor", 90],
+  ["winter.gifts", "선물 상자 세트", "decor", 180],
+  ["winter.snowcat", "눈고양이", "decor", 180],
+  ["winter.tree", "미니 크리스마스 트리", "decor", 450],
 ].map(([id, title, kind, fish], i) => ({
   id,
   title,
@@ -36,7 +40,7 @@ const defaults = {
     fish,
     rank,
     won:
-      owner_type === "user"
+      owner_type === "user" && id !== "christmas" && !id.startsWith("winter.")
         ? { 90: 900, 180: 1500, 450: 2900, 900: 4900, 1800: 7900 }[fish]
         : 0,
     discount: 0,

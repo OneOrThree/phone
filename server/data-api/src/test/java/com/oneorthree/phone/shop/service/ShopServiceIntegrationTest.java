@@ -636,7 +636,7 @@ class ShopServiceIntegrationTest {
 
     @Test
     @org.springframework.transaction.annotation.Transactional
-    void balancedCatalogAndSeasonPurchase() {
+    void balancedCatalogRejectsFishForChristmasTheme() {
         activePublication.save(ShopCatalogActivePublication.pointTo(2L, Instant.now()));
         jdbc.update("update seasonal_island_themes set claim_until=now()+interval '1 day' where product_id='christmas'");
         Fixture f = island();
@@ -645,10 +645,11 @@ class ShopServiceIntegrationTest {
         assertThat(shop.product(f.islandId, f.ownerId, "cust.head.duck-plush").price()).isEqualTo(180);
         assertThat(shop.product(f.islandId, f.ownerId, "cust.head.bear").price()).isEqualTo(450);
         assertThat(shop.product(f.islandId, f.ownerId, "cust.head.seal").price()).isEqualTo(900);
-        assertThat(shop.product(f.islandId, f.ownerId, "christmas").price()).isEqualTo(1800);
-        var order = buy(f, f.ownerId, "christmas", UUID.randomUUID());
-        assertThat(order.ownerType()).isEqualTo("user");
-        assertThat(islandBalance(f.islandId)).isEqualTo(200);
+        assertThatThrownBy(() -> shop.product(f.islandId, f.ownerId, "christmas"))
+                .isInstanceOf(DomainException.class);
+        assertThatThrownBy(() -> buy(f, f.ownerId, "christmas", UUID.randomUUID()))
+                .isInstanceOf(DomainException.class);
+        assertThat(islandBalance(f.islandId)).isEqualTo(2000);
         jdbc.update("update seasonal_island_themes set claim_until=now()-interval '1 day' where product_id='christmas'");
         assertThatThrownBy(() -> shop.product(f.islandId, f.ownerId, "christmas"))
                 .isInstanceOf(DomainException.class);
