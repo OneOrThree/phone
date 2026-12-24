@@ -92,17 +92,29 @@ class CommandFailureTest(unittest.TestCase):
 
     def test_values_of_every_secret_are_masked_but_short_values_are_not(self):
         env={'JWT_SECRET':'jwt-s3cret-value','FLAG':'on','PORT':8080}
-        with processes(proc(0,json.dumps(env).encode()),proc(0,json.dumps({'project':'project-cd783bdb-e03f-4e17-b74'}).encode())):
-            m.aws_secret('catus/dev/env-v2'); m.aws_secret('catus/dev/cicd-v2')
+        with mock.patch.dict('os.environ',{'DEV_V2_ENV_JSON':json.dumps(env),
+                                           'DEV_V2_CICD_JSON':json.dumps({'project':'project-cd783bdb-e03f-4e17-b74'})}):
+            m.dev_secret('env-v2'); m.dev_secret('cicd-v2')
         self.assertEqual(self.message(b'denied on jwt-s3cret-value in project-cd783bdb-e03f-4e17-b74\n'),self.PREFIX+': denied on *** in ***')
 
     def test_each_line_of_a_multiline_secret_is_masked(self):
         env={'APPLE_PRIVATE_KEY':'-----BEGIN KEY-----\nMIGTAgEAMBMG\n-----END KEY-----'}
-        with processes(proc(0,json.dumps(env).encode())): m.aws_secret('catus/dev/env-v2')
+        with mock.patch.dict('os.environ',{'DEV_V2_ENV_JSON':json.dumps(env)}): m.dev_secret('env-v2')
         self.assertEqual(self.message(b'bad key line MIGTAgEAMBMG'),self.PREFIX+': bad key line ***')
         m.secret_values.clear()
         m.remember_env_secrets({'business-api':"APPLE_PRIVATE_KEY='-----BEGIN KEY-----\nMIGTAgEAMBMG\n-----END KEY-----'\n"})
         self.assertEqual(self.message(b'bad key line MIGTAgEAMBMG'),self.PREFIX+': bad key line ***')
+
+    def test_dev_secret_reads_github_environment_json_only(self):
+        # AWS 를 부르지 않는다 — 환경 변수만 읽는다(외부 명령 없음).
+        with mock.patch.object(m.subprocess,'run',side_effect=AssertionError('외부 명령 금지')):
+            with mock.patch.dict('os.environ',{'DEV_V2_CICD_JSON':json.dumps({'environment':'dev-v2'})}):
+                self.assertEqual(m.dev_secret('cicd-v2'),{'environment':'dev-v2'})
+            with mock.patch.dict('os.environ',{'DEV_V2_CICD_JSON':''}):
+                with self.assertRaisesRegex(ValueError,'DEV_V2_CICD_JSON'): m.dev_secret('cicd-v2')
+            with mock.patch.dict('os.environ',{'DEV_V2_ENV_JSON':'[1]'}):
+                with self.assertRaisesRegex(ValueError,'JSON 객체'): m.dev_secret('env-v2')
+            with self.assertRaisesRegex(ValueError,'허용되지 않은'): m.dev_secret('catus/dev/env-v2')
 
     def test_generated_env_values_are_masked(self):
         m.remember_env_secrets({'data-api':"DB_URL='jdbc:postgresql://u:derived-pw@db/x'\nA=1\n"})

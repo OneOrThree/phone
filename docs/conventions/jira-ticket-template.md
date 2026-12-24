@@ -66,7 +66,7 @@ summary 는 **동사형 한 줄**, 80자 이내, 대괄호 접두 없음 (`[BE]`
 | `문서` | `docs/prd/fishcat/link-attribution/policy.md` |
 | `조사 리포트` | `docs/engineering/<주제>/research.md` 또는 Confluence 링크 |
 | `디자인 시안` | Figma 파일·페이지 링크 |
-| `설정 변경` | `server/scripts/v2/dev/redis/shared.yml` · AWS Secrets `catus/dev/env-v2` |
+| `설정 변경` | `server/scripts/v2/dev/redis/shared.yml` · GitHub 환경 `dev-v2` 시크릿 `DEV_V2_ENV_JSON` |
 | `데이터 작업` | `V<N>__desc.sql` 마이그레이션 · 스크립트 경로 |
 | `기타(무엇인지)` | 괄호 안에 무엇인지 적는다 — `기타(슬랙 공지)` |
 
