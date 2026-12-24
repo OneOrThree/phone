@@ -13,7 +13,7 @@ function UnitCell({ unit }: { unit: ReleaseUnit | null | undefined }) {
   return <>
     {unit.tag ?? NONE} · {unit.commit ? <code title={unit.commit}>{unit.commit.slice(0, 7)}</code> : NONE}
     {time && <small>{time}</small>}
-    {unit.runUrl && <small><a href={unit.runUrl} target="_blank" rel="noreferrer">배포 실행 보기</a></small>}
+    {unit.runUrl && <small><a href={unit.runUrl} target="_blank" rel="noreferrer">AWS V2 배포 실행 보기</a></small>}
   </>;
 }
 
@@ -34,27 +34,27 @@ export function ReleaseStatus({ versions, onUnauthorized }: { versions: SystemVe
   const verdict = verdictText(state === 'done' ? status?.verdict : null);
   const units = status?.units;
   const rows: [string, ReactNode][] = [
-    ['운영 서버', <UnitCell unit={units?.server} />],
-    ['백오피스', <UnitCell unit={units?.backoffice} />],
-    ['Kafka', <UnitCell unit={units?.kafka} />],
-    ['Redis', <UnitCell unit={units?.redis} />],
+    ['서버 4종 (AWS V2)', <UnitCell unit={units?.server} />],
+    ['백오피스 (AWS V2)', <UnitCell unit={units?.backoffice} />],
+    ['Kafka (AWS V2)', <UnitCell unit={units?.kafka} />],
+    ['Redis (AWS V2)', <UnitCell unit={units?.redis} />],
     ['iOS App Store', storeText(versions?.iosStore)],
     ['Android Play', storeText(status?.androidStore)],
     ['Data DB', versions?.data?.schemaVersion ? `V${versions.data.schemaVersion}` : NONE],
     ['Notification DB', versions?.notification?.schemaVersion ? `V${versions.notification.schemaVersion}` : NONE],
   ];
   return <div className="policy-workspace">
-    <header className="workspace-header"><div><h1>출시 현황</h1><p>앱을 내기 전에 운영 서버에 없는 서버 변경이 main에 있는지 확인합니다.</p></div></header>
+    <header className="workspace-header"><div><h1>출시 현황</h1><p>이 화면은 앱 출시 가능 여부를 판정하지 않습니다. 출시 전 iwinv의 R2 배포 기록과 실행 중인 이미지, 앱 출시 게이트 결과를 별도로 확인하세요.</p></div></header>
     {state === 'loading' ? <p role="status" aria-busy="true">출시 현황을 불러오는 중…</p>
-      : status?.local ? <p className="callout" role="status">출시 판정은 운영 백오피스에서만 합니다.</p>
+      : status?.local ? <p className="callout" role="status">배포 기록은 운영 백오피스에서만 조회할 수 있습니다.</p>
       : <>
-        <section className={`callout release-verdict ${verdict.tone}`} role="status">
+        <section className="callout release-verdict" role="status">
           <h2>{verdict.title}</h2>
-          {verdict.detail && <p>{verdict.detail}</p>}
-          {kst(status?.checkedAt) && <p><small>기준 시각 {kst(status?.checkedAt)}</small></p>}
-          {status?.verdict?.status === 'server-first' && <p><a href={status.verdict.compareUrl} target="_blank" rel="noreferrer">변경 비교 보기</a></p>}
+          <p>{verdict.detail}</p>
+          {kst(status?.checkedAt) && <p><small>조회 시각 {kst(status?.checkedAt)}</small></p>}
+          {status?.verdict?.status === 'aws-v2-comparison' && <p><a href={status.verdict.compareUrl} target="_blank" rel="noreferrer">변경 비교 보기</a></p>}
         </section>
-        <div className="policy-table-wrap"><table className="policy-table"><thead><tr><th>대상</th><th>운영 값</th></tr></thead>
+        <div className="policy-table-wrap"><table className="policy-table"><thead><tr><th>대상</th><th>조회 결과</th></tr></thead>
           <tbody>{rows.map(([name, value]) => <tr key={name}><th scope="row">{name}</th><td>{value}</td></tr>)}</tbody></table></div>
       </>}
   </div>;

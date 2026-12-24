@@ -1,4 +1,4 @@
-// 앱 출시 전에 "운영 서버에 아직 없는 서버 변경이 main 에 있는가"를 판정한다(GROMO-2684).
+// 과거 AWS V2 배포 태그와 main의 서버 실행 코드만 비교한다. iwinv 반영과 앱 출시 조건은 여기서 확인할 수 없다.
 // GitHub 공개 API 만 쓴다. 저장소가 공개라 토큰이 없고, 운영자 토큰이 나갈 길도 없다(Upstream.request 를 쓰지 않는다).
 const REPO = "OneOrThree/phone";
 const API = `https://api.github.com/repos/${REPO}`;
@@ -26,7 +26,7 @@ const link = url => {
   } catch { return null; }
 };
 
-// 순수 판정. baseCommit 은 운영에 배포된 앱 태그의 커밋(앱 게이트와 같은 기준), compare 는 GitHub compare 응답(JSON) 또는 null.
+// 순수 판정. baseCommit 은 AWS V2 서버 태그의 커밋, compare 는 GitHub compare 응답(JSON) 또는 null.
 export function releaseVerdict(baseCommit, compare) {
   if (typeof baseCommit !== "string" || !SHA.test(baseCommit)) return { status: "unknown" };
   if (!compare || !Number.isInteger(compare.ahead_by)) return { status: "unknown" };
@@ -37,13 +37,12 @@ export function releaseVerdict(baseCommit, compare) {
   // 이름이 바뀐 파일은 옛 경로(previous_filename)도 본다 — 서버 밖으로 옮겨진 서버 코드도 운영과 다르다.
   const touches = name => typeof name === "string" && SERVER_RUNTIME.test(name);
   const changed = files.filter(file => touches(file?.filename) || touches(file?.previous_filename));
-  if (changed.length) return { status: "server-first", changedFiles: changed.length, aheadBy, compareUrl };
-  // 잘린 목록이면 못 본 파일에 서버 코드가 있을 수 있다.
-  if (files.length >= FILE_LIMIT) return { status: "unknown" };
-  return { status: "ship", changedFiles: 0, aheadBy, compareUrl };
+  // 목록이 잘리면 발견한 파일 수는 하한이다. 일치가 없어도 변경 없음으로 단정할 수 없다.
+  if (!changed.length && files.length >= FILE_LIMIT) return { status: "unknown" };
+  return { status: "aws-v2-comparison", changedFiles: changed.length, aheadBy, compareUrl };
 }
 
-// 갱신 한 번의 호출 수(GitHub API 기준) = compare 1 + runs 4 + tags 1 + 최신 운영 CD 실행 1 = 7회. 배포 기록 4건은 raw.githubusercontent.com 이라 이 한도에 잡히지 않는다. 10분 캐시(키 하나)라 시간당 최대 42회로,
+// 갱신 한 번의 호출 수(GitHub API 기준) = compare 1 + runs 4 + tags 1 + 최신 AWS V2 CD 실행 1 = 7회. 배포 기록 4건은 raw.githubusercontent.com 이라 이 한도에 잡히지 않는다. 10분 캐시(키 하나)라 시간당 최대 42회로,
 // 미인증 한도(IP 당 시간당 60회) 안이다. 실패 결과도 같은 시간 보관해 장애 때 한도를 쓰지 않는다.
 export function createReleaseStatus({ fetchImpl = fetch, androidStoreVersion, now = Date.now }) {
   const get = async path => {
@@ -89,7 +88,7 @@ export function createReleaseStatus({ fetchImpl = fetch, androidStoreVersion, no
         deployedAt: run?.run_started_at ?? run?.created_at ?? null,
       };
     });
-    // 판정 기준 = 운영 앱 태그의 커밋. 못 얻으면 compare 없이 unknown.
+    // 비교 기준 = AWS V2 서버 태그의 커밋. 못 얻으면 compare 없이 unknown.
     const newest = latest?.workflow_runs?.[0];
     const trusted = newest?.status === "completed" && newest?.conclusion === "success";
     const base = trusted ? units.server?.commit ?? null : null;

@@ -20,7 +20,7 @@ disable-model-invocation: true
 - 로컬 `ota-update.sh`, 운영 `testflight.sh`, 로컬 Android 운영 빌드, Android CI 의 `server-gate` 잡이 이 검사를 부른다.
 - **현행 iwinv 운영과의 차이(중요)**: AWS `prod-cd-V2.yml` 과 dev `cd-auto.dev-v2.yml` 은 현재 수동 비활성(`disabled_manually`)이며, 현행 iwinv R2 CD(`r2-cd.iwinv.yml`)는 `deployment-status`(`prod-V2/*`)를 갱신하지 않는다. 따라서 현재 `main` 에서는 기존 `prod-V2`/dev 호환성 게이트가 충족되지 않아 **Android 게시용 빌드·Play 내부 테스트 자동 게시와 로컬 출시 명령이 차단**된다.
 - 이 보호를 임의로 무력화하거나 우회하지 않는다. 호환성 근거 체계가 정리되기 전에는 검증용 빌드와 사전 점검까지만 수행한다.
-- 미리 보기: 출시할 커밋의 깨끗한 체크아웃에서 `python3 .github/scripts/app-server-gate.py` 를 돌린다. 백오피스 「출시 현황」 화면도 기존 `prod-V2/app.json` 기준 판정을 보인다.
+- 미리 보기: 출시할 커밋의 깨끗한 체크아웃에서 `python3 .github/scripts/app-server-gate.py` 를 돌린다. 백오피스 「출시 현황」은 이전 AWS V2 태그와 main의 차이만 보여 주므로 이 검사를 대신할 수 없다.
 
 완료 조건: 게이트 상태(통과 또는 차단 사유)를 확인해 적었다.
 
