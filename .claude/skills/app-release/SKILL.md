@@ -55,7 +55,8 @@ iOS 2.3.0부터 1.x와 같은 App Store 앱을 업데이트한다. App Store Con
   - PR 은 CI/CD 계약 테스트만 돌고 AAB 를 만들지 않는다.
   - `main` push·수동 실행에서는 `server-gate`(`app-server-gate.py --android-build-plan`)가 범위를 정한다.
   - `prod-V2/app.json` 대비 서버 실행 코드 차이가 있거나 `APP_COMPATIBILITY_RUN_ID` 가 비어 있으면 **검증용 AAB**(`validation-build`)만 일회용 키로 빌드·검증하고 폐기한다. 심볼 업로드 키를 넘기지 않으며 CD 산출물도 남기지 않으므로 `app-android-cd.yml` 은 서명·게시를 건너뛴다.
-  - 서버 선행과 호환성 검사를 모두 통과해야만 **게시용 AAB**(`release AAB 빌드`)를 만들어 `app-android-cd.yml` 이 `play-internal` 환경에서 업로드 키로 재서명하고 Play internal 트랙에 올린다.
+  - 서버 선행과 호환성 검사를 모두 통과해야 **게시용 AAB**(`release AAB 빌드`)를 만들 수 있다. `main` push에서 `publish=true`인 경우에만 CD가 자동으로 재서명하고 Play internal 트랙에 올린다.
+  - 수동 Android CI는 `publish=false`다. 게시 요청이 있으면 성공한 `main` CI의 게시용 산출물을 확인한 뒤 `app-android-cd.yml`을 `main`에서 별도로 실행한다. `ci-run-id`에 원본 CI 실행 번호를 지정하고 `play-internal` 환경의 승인과 서명·업로드 결과를 확인한다.
   - 배포 기록 조회 실패나 호환성 증거 불일치는 검증용으로 내리지 않고 CI 실패로 유지한다.
 - Android CI·CD 는 AWS OIDC·Secrets Manager 를 제거했다. 공개 SDK 설정은 GitHub 변수 `POSTHOG_PROJECT_TOKEN`·`POSTHOG_REGION`, 서명·게시는 `play-internal` 환경 시크릿을 쓴다. 업로드 키 확인은 게시 없는 `play-signing-check.yml` 로 수행한다.
 - Play internal 업로드와 Play 프로덕션 승격·스토어 심사·일반 공개는 별도다. 프로덕션 승격과 공개는 Play 콘솔에서 소유자 판단으로만 진행하며 기본 보류한다.

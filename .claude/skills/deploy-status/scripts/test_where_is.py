@@ -199,14 +199,33 @@ class Reach(unittest.TestCase):
 
 class IwinvRecord(unittest.TestCase):
     def setUp(self):
-        images = {name: "cattus-iwinv/" + name + ":build" for name in where_is.DEV}
+        images = {name: "cattus-iwinv/" + name + ":v1-123" for name in where_is.DEV}
         shared = dict(slot="a", release_id=MERGE + "-123-1", stack="iwinv-v1", version="v1")
         self.record = dict(**shared, role="app", canary_passive=False, applied_at=1, images=images,
-                           manifest=dict(**shared, revision=MERGE,
+                           manifest=dict(**shared, revision=MERGE, platform="linux/amd64",
                                          archives={k: {"image": v} for k, v in images.items()}))
 
     def test_record_matches_deployment(self):
         self.assertIn("동일 커밋", where_is.iwinv_status(self.record, MERGE))
+
+    def test_wrong_platform_rejected(self):
+        self.record["manifest"]["platform"] = "linux/arm64"
+        with self.assertRaises(ValueError):
+            where_is.iwinv_status(self.record, MERGE)
+
+    def test_invalid_release_id_rejected(self):
+        for suffix in ("123", "123-0", "123-attempt", "123-1-extra", "123-1\n"):
+            data = copy.deepcopy(self.record)
+            data["release_id"] = data["manifest"]["release_id"] = MERGE + "-" + suffix
+            with self.subTest(suffix=suffix), self.assertRaises(ValueError):
+                where_is.iwinv_status(data, MERGE)
+
+    def test_image_must_match_service_version_and_run_even_when_manifest_agrees(self):
+        for image in ("realtime:v1-999", "realtime:v2-123", "data-api:v1-123"):
+            data = copy.deepcopy(self.record)
+            data["images"]["realtime"] = data["manifest"]["archives"]["realtime"]["image"] = "cattus-iwinv/" + image
+            with self.subTest(image=image), self.assertRaises(ValueError):
+                where_is.iwinv_status(data, MERGE)
 
     def test_published_only_mismatched_and_passive_records_rejected(self):
         for data in [self.record["manifest"], dict(self.record, canary_passive=True),

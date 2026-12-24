@@ -15,7 +15,8 @@
   병합 대상 저장소는 URL·`-R/--repo` 로 정한다. 이 체크아웃의 원격(`remote.*.url`)에 없는 저장소의 PR 이면 조회하지 않고 확인을 받는다.
   조회는 훅 전체가 마감 하나(시작 + 8초)를 나눠 쓴다 — `gh pr merge 1 && gh pr merge 2` 도 훅 timeout(10초) 안에 끝나고,
   시간이 모자라면 그때까지 모은 사유로 바로 ask 한다(아무것도 못 모았으면 «시간 안에 확인하지 못했다»).
-  `gh run rerun` 은 운영 CD 실행(서버·백오피스 CD, Android CD)이면 확인을 받는다.
+  `gh run rerun` 은 iwinv 이미지 발행·운영 CD·Android CD이거나 대상을 판정하지 못하면 확인을 받는다.
+  `--job`은 해당 작업의 실행 번호를 먼저 조회한다.
   `gh pr create`·`git push` 는 브랜치 변경(`git diff --no-renames` 라 옛 경로도 보인다)만 보고 알리기만 한다.
   그 밖의 Bash 는 «gh»·«git» 단어가 없으면 아무것도 불러오지 않고 끝난다(모든 Bash 호출마다 도는 훅이다).
 
@@ -264,7 +265,11 @@ def _parse_gh(tokens):
     if group == "pr" and sub in ("create", "new"):
         return ("create", _flag(rest, "-B", "--base"), None)
     if group == "run" and sub == "rerun":
-        return ("rerun", _positional(rest), _flag(tokens, "-R", "--repo"))
+        job = _flag(rest, "-j", "--job")
+        repo = _flag(tokens, "-R", "--repo")
+        if job is not None:
+            return ("rerun-job", job, repo)
+        return ("rerun", _positional(rest), repo)
     return None
 
 
@@ -284,7 +289,7 @@ def _parse_git(tokens):
 
 
 def parse_bash(command):
-    """훅이 보는 동작 목록 [(종류, 인자, 저장소)] — merge(PR 선택자)·rerun(실행 id)·create(--base)·push(-C 폴더)."""
+    """훅이 보는 동작 목록 [(종류, 인자, 저장소)] — merge(PR 선택자)·rerun(실행 id)·rerun-job(작업 id)·create(--base)·push(-C 폴더)."""
     found = []
     for tokens in _statements(command):
         program = os.path.basename(tokens[0])
@@ -443,17 +448,26 @@ def merge_check(selector, repo, cwd, deadline=None):
     return "운영 영향이 있는 PR 병합 — #%s (base: %s). 확인한 뒤 승인한다:\n%s" % (number, base, "\n".join("- " + x for x in found))
 
 
-def rerun_check(run_id, repo, cwd, deadline=None):
-    """`gh run rerun <id>` 가 운영 CD 실행이면 확인 사유. 아니거나 조회가 실패하면 None — 재실행은 dev CI 에도 흔하다."""
-    if not run_id or not run_id.isdigit():
-        return None
-    left = (_now() + LOOKUP_SECONDS if deadline is None else deadline) - _now()
-    if left < MIN_LOOKUP:
-        return None                 # 마감이 지났다 — 조회가 실패하면 통과하는 규칙이라 건너뛴다
+def rerun_check(run_id, repo, cwd, deadline=None, *, by_job=False):
+    """운영 발행·배포와 판정할 수 없는 재실행은 확인을 받는다."""
+    unknown = "재실행의 운영 영향을 판정하지 못했다. 대상 워크플로와 실행 번호를 확인한 뒤 승인한다"
+    deadline = _now() + LOOKUP_SECONDS if deadline is None else deadline
+
+    def lookup(resource, identifier):
+        left = deadline - _now()
+        if left < MIN_LOOKUP or not identifier or not identifier.isdigit():
+            raise ValueError("실행 정보 조회 불가")
+        path = "repos/%s/actions/%s/%s" % (repo or "{owner}/{repo}", resource, identifier)
+        return json.loads(_gh(["api", path], cwd, left))
+
     try:
-        run = json.loads(_gh(["api", "repos/%s/actions/runs/%s" % (repo or "{owner}/{repo}", run_id)], cwd, left))
+        if by_job:
+            run_id = str(lookup("jobs", run_id)["run_id"])
+        run = lookup("runs", run_id)
         path = (run.get("path") or "").split("@")[0]        # 실행의 path 는 `.github/workflows/x.yml@refs/heads/release`
         name = run.get("name") or ""
+        if not path and not name:
+            return unknown
         event = run.get("event") or ""
         base_name = os.path.basename(path)
         android = base_name == ANDROID_CD or name == "Android CD"
@@ -471,7 +485,7 @@ def rerun_check(run_id, repo, cwd, deadline=None):
                 effect = "같은 입력으로 운영에 배포한다"
             return "운영 CD 재실행 — %s (run %s) 를 다시 돌리면 %s. 확인한 뒤 승인한다" % (name or path, run_id, effect)
     except Exception:
-        pass
+        return unknown
     return None
 
 
@@ -504,8 +518,8 @@ def bash_hook(data):
                 unchecked += 1      # 남은 시간이 없다 — 조회를 시작하지 않고 그때까지 모은 사유로 바로 ask 한다
             else:
                 asks.append(merge_check(arg, repo, cwd, deadline))
-        elif kind == "rerun":
-            asks.append(rerun_check(arg, repo, cwd, deadline))
+        elif kind in ("rerun", "rerun-job"):
+            asks.append(rerun_check(arg, repo, cwd, deadline, by_job=kind == "rerun-job"))
         elif kind == "create":
             notes += branch_impacts(find_root(cwd), arg or "main", deadline)
         elif kind == "push":
@@ -813,8 +827,16 @@ def run_selftest():
         replies[:] = [("runs/124", '{"name": "Data API CI (dev)-v2", "path": ".github/workflows/data-api-ci.dev-v2.yml@refs/heads/main"}')]
         check("rerun: dev CI 면 통과", ask("gh run rerun 124 --failed") is None)
         replies[:] = [("runs/125", RuntimeError("HTTP 404"))]
-        check("rerun: 조회 실패는 통과", ask("gh run rerun 125") is None)
-        check("rerun: 실행 id 없으면(--job) 통과", ask("gh run rerun --job 77") is None)
+        check("rerun: 조회 실패는 ask", bool(ask("gh run rerun 125")))
+        check("rerun: 대화형 선택 전 ask", bool(ask("gh run rerun")))
+        replies[:] = [("jobs/77", '{"run_id": 130}'), ("runs/130", '{"path": ".github/workflows/r2-cd.iwinv.yml"}'),
+                      ("jobs/78", '{"run_id": 124}'), ("runs/124", '{"name": "Data API CI (dev)-v2"}'),
+                      ("jobs/79", RuntimeError("gh 조회 시간 초과")), ("runs/127", '{}')]
+        check("rerun: --job 으로 iwinv CD 재실행은 ask", "iwinv 운영" in (ask("gh run rerun --job 77") or ""))
+        check("rerun: --job 대상이 실행 id보다 우선", "iwinv 운영" in (ask("gh run rerun 124 --job=77") or ""))
+        check("rerun: dev CI job은 통과", ask("gh run rerun -j78") is None)
+        check("rerun: job 조회 시간 초과는 ask", bool(ask("gh run rerun -j 79")))
+        check("rerun: 비어 있는 실행 정보는 ask", bool(ask("gh run rerun 127")))
     finally:
         _gh, parse_bash = real_gh, real_parse
 
@@ -917,8 +939,8 @@ def run_selftest():
         costs.clear()
         costs.update({"pr view 1": 4, "pulls/1/files": 3.9})
         reason, took = chained("gh pr merge 1 && gh run rerun 5")
-        check("마감이 지난 뒤의 재실행 조회는 건너뛴다(조회 실패와 같이 통과)",
-              reason is None and not any("runs/5" in " ".join(args) for args in calls), (reason, calls))
+        check("마감이 지난 뒤의 재실행은 추가 조회 없이 ask",
+              reason and not any("runs/5" in " ".join(args) for args in calls), (reason, calls))
     finally:
         _gh, _now = real_gh, real_now
 

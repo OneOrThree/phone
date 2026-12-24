@@ -64,7 +64,7 @@ disable-model-invocation: true
    ```
    `role=backoffice` 는 `data` 호스트의 PostgreSQL·Kafka·Redis 를 재시작하지 않고 기존 Compose 설정을 유지한 채 백오피스 컨테이너만 교체하며, 실패 시 직전 설정으로 복구를 시도한다.
 3. **`role=data` 주의**:
-   `role=data` 는 `data` 호스트의 PostgreSQL·Kafka·Redis 기반 서비스까지 함께 재구성한다. 일상적인 백오피스 변경에는 쓰지 않고, 데이터 기반 서비스 변경이 필요할 때만 소유자 확인 뒤 선택한다.
+   `role=data`는 PostgreSQL·Kafka·Redis를 재구성한다. 기본값은 `enable_backoffice=true`이므로 백오피스도 함께 기동한다. 실행 전에 백오피스 포함 여부를 확인한다. 일상적인 백오피스 변경에는 쓰지 않고, 데이터 기반 서비스 변경이 필요할 때만 소유자 확인 뒤 선택한다.
 
 완료 조건: 실행한 각 `r2-cd.iwinv.yml` 이 `completed`·`success` 다(`gh run view "$cd_run_id" --json headSha,status,conclusion`).
 
@@ -81,6 +81,7 @@ CI와 CD의 실행 번호를 구분하고 각 CD 실행 번호를 `cd_run_id`로
 
 ## 6. 롤백
 
+- `role=data` 롤백에도 `enable_backoffice=true`가 기본 적용된다. 백오피스를 포함할지 확인하고 제외하려면 아래 명령에 `-f enable_backoffice=false`를 추가한다.
 - 복구할 역할(`app` 또는 `data`)과 이전 정상 슬롯을 `role`과 `previous_slot`에 설정한다. `rollback=true`로 수동 실행하고 소유자가 `catus-production-iwinv`를 승인한다.
   ```sh
   gh workflow run r2-cd.iwinv.yml --ref "${ref:?}" -f role="${role:?}" -f slot="${previous_slot:?}" -f rollback=true

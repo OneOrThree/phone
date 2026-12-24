@@ -205,15 +205,18 @@ def iwinv_status(record, sha):
     """R2에 기록한 앱 서버 4종의 소스를 비교한다. 발행 목록만으로는 배포를 판정하지 않는다."""
     manifest = record["manifest"]
     revision = manifest["revision"]
+    release = re.fullmatch(r"([0-9a-f]{40})-([1-9][0-9]*)-[1-9][0-9]*", record["release_id"])
     if (record["role"] != "app" or record["canary_passive"] is not False
             or record["stack"] != "iwinv-v1" or record["slot"] not in ("a", "b")
-            or not re.fullmatch(r"[0-9a-f]{40}", revision)
+            or manifest["platform"] != "linux/amd64"
+            or not release or release.group(1) != revision
             or any(record[k] != manifest[k] for k in ("slot", "release_id", "stack", "version"))
-            or not record["release_id"].startswith(revision + "-")
             or set(record["images"]) != set(DEV)):
         raise ValueError("운영 앱 배포 기록과 발행 목록 불일치")
+    run_id = release.group(2)
     for name, image in record["images"].items():
-        if not image or image != manifest["archives"][name]["image"]:
+        expected = f"cattus-iwinv/{name}:{record['version']}-{run_id}"
+        if image != expected or image != manifest["archives"][name]["image"]:
             raise ValueError("배포 이미지 불일치 " + name)
     applied = datetime.fromtimestamp(record["applied_at"], KST).strftime("%Y-%m-%d %H:%M KST")
     if sha == revision:

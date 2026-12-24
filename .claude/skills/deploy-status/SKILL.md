@@ -24,7 +24,7 @@ npx --offline wrangler r2 object get cattus-releases/deployments/app/current-iwi
   python3 .claude/skills/deploy-status/scripts/where_is.py "$target" --iwinv-record "$record"
 ```
 
-- 발행한 이미지의 SHA와 슬롯을 실제 배포에 사용한 SHA와 슬롯과 대조한다. `main`과 `release`의 병합 커밋이 다르면 트리도 비교한다.
+- 배포 기록에서 `linux/amd64` 플랫폼과 릴리스 ID(`<SHA>-<실행 번호>-<시도 번호>`)를 검사한다. 서버 4종의 이미지 이름과 태그는 서비스명·버전·발행 실행 번호로 다시 구성해 발행 목록과 배포 기록 양쪽에 대조한다. 발행한 이미지의 SHA와 슬롯을 실제 배포에 사용한 SHA와 슬롯과 대조한다. `main`과 `release`의 병합 커밋이 다르면 트리도 비교한다.
 - `manifests/<slot>/release-iwinv.json`은 이미지 발행 목록이다. 위 명령은 앱 서버 4종의 **배포 기록**만 비교한다. 명령이 성공해도 출력의 포함 여부와 시각을 읽는다.
 - 승인 뒤 SSH 연결 실패 등으로 직접 복구한 경우에는 GitHub 실행 결과와 운영 상태가 다를 수 있다. 호스트의 `current-app-iwinv.json`, 컨테이너 이미지·상태, 운영 API를 대조한다. 백오피스는 데이터 호스트에서 별도로 확인한다.
 

@@ -88,7 +88,7 @@
 | 모바일 앱 | [app-lint.yml](../../.github/workflows/app-lint.yml) | Lint | `app/app-dev/**` PR과 main push, 다른 워크플로가 호출(active). ESLint·Prettier·tsc·jest |
 | 모바일 앱 | [app-android-build.yml](../../.github/workflows/app-android-build.yml) | Android Checks | Android 네이티브 입력 PR과 main push, 호출(active). Android 네이티브 컴파일·XML 검사 |
 | 모바일 앱 | [app-android-ci.yml](../../.github/workflows/app-android-ci.yml) | Android CI | `app/app-dev/**`(iOS 폴더 제외) PR과 main push, 수동(active). PR은 계약 테스트만. main은 운영 서버 코드가 `prod-V2/app.json`과 다르거나 `APP_COMPATIBILITY_RUN_ID`가 없으면 **검증용 AAB**만 빌드하고 폐기한다. 배포 기록 조회 오류나 호환성 불일치는 실패한다. 두 검사를 통과해야 **게시용 AAB**를 만든다. AWS 의존을 제거했고 공개 SDK 설정은 GitHub 변수 `POSTHOG_PROJECT_TOKEN`·`POSTHOG_REGION`에서 읽는다 |
-| 모바일 앱 | [app-android-cd.yml](../../.github/workflows/app-android-cd.yml) | Android CD | Android CI 완료, 수동(active). 서버 검사와 게시용 AAB 검증 뒤 `play-internal` 환경에서 서명하고 Play internal에 게시한다(검증용 CI에서는 생략). 스토어 심사·프로덕션 승격은 Play 콘솔 수동·보류 |
+| 모바일 앱 | [app-android-cd.yml](../../.github/workflows/app-android-cd.yml) | Android CD | 자동 게시는 `main` push에서 `publish=true`인 경우만 진행한다. 수동 CI 결과는 소유자 요청에 따라 `main`에서 CD를 별도로 실행한다. 서버 검사와 게시용 AAB 검증 뒤 `play-internal` 환경에서 서명하고 Play internal에 게시한다(검증용 CI에서는 생략). 스토어 심사·프로덕션 승격은 Play 콘솔 수동·보류 |
 | 모바일 앱 | [play-signing-check.yml](../../.github/workflows/play-signing-check.yml) | Play 업로드 키 검증 | main 수동 실행(active). `play-internal`의 업로드 키로 테스트 파일을 서명하고 인증서 지문을 확인한다. 앱을 빌드하거나 게시하지 않는다 |
 | 모바일 앱 | [app-ios-testflight-dev.yml](../../.github/workflows/app-ios-testflight-dev.yml) | iOS TestFlight (dev) | `app/app-dev/**`(Android·문서 제외) main push, 수동(active). 레포 변수 `IOS_DEV_RUNNERS`가 없어 main push 실행은 건너뛴다 |
 | 모바일 앱 | [image-cache-swift.yml](../../.github/workflows/image-cache-swift.yml) | 이미지 캐시 Swift 검사 | `modules/catus-asset-cache/**` PR과 main push(active). Swift 검사 |
@@ -134,7 +134,7 @@
 | 호스트 | iwinv 서울(x86-64) `app`(서버 4종·nginx) · `data`(PostgreSQL·Kafka·Redis·백오피스) | AWS ap-northeast-2 EC2 4대(`catus-prod-V2`·`catus-kafka-prod-V2`·`catus-redis-prod-V2`·`catus-backoffice-prod-V2`, 워크플로 7종 `disabled_manually`) | GCP VM `catus-dev-v2-app`·`catus-dev-v2-data`·`catus-dev-v2-redis`(`cd-auto.dev-v2` `disabled_manually`) | 삭제됨: 옛 dev VM `gromo-dev-app`·디스크·러너, 운영 V1 `catus-prod`·구 백오피스, Gromo 1.x 운영 서버 |
 | DB | `data` 호스트 PostgreSQL | RDS `catus-prod-db`(보존), `catus-prod-db-v2`(미사용) | data VM PostgreSQL 컨테이너 | |
 | 공개 주소 | `catus-api-v2.oneorthree.world`, `backoffice-v2.oneorthree.world` | (iwinv로 전환, AWS 워크플로 비활성) | `oneorthree-v2.dev.mooo.com` | `oneorthree.dev.mooo.com`(삭제한 옛 dev VM 주소) |
-| 시크릿 | GitHub 환경 `catus-production-iwinv`(`IWINV_HOSTS_JSON`, `CATUS_PROD_ENV_JSON`, `CATUS_PROD_DB_JSON`, `CATUS_BACKOFFICE_ENV_JSON`, `DISCORD_AD_WEBHOOK_URL`, `R2_*`, `TS_OAUTH_*`, `IWINV_DEPLOY_SSH_KEY`) | `catus/prod/cicd-V2`, `catus/prod/env`, `catus/prod/database-V2` | `catus/dev/env-v2`, `catus/dev/cicd-v2` | `gromo/dev/env`(옛 dev VM), `catus/prod/cicd`·`catus/prod/database`(운영 V1) |
+| 시크릿 | GitHub 환경 `catus-production-iwinv`(`IWINV_HOSTS_JSON`, `CATUS_PROD_ENV_JSON`, `CATUS_PROD_DB_JSON`, `CATUS_PROD_ORIGIN_CERT_JSON`, `CATUS_BACKOFFICE_ENV_JSON`, `DISCORD_AD_WEBHOOK_URL`, `R2_*`, `TS_OAUTH_*`, `IWINV_DEPLOY_SSH_KEY`) | `catus/prod/cicd-V2`, `catus/prod/env`, `catus/prod/database-V2` | `catus/dev/env-v2`, `catus/dev/cicd-v2` | `gromo/dev/env`(옛 dev VM), `catus/prod/cicd`·`catus/prod/database`(운영 V1) |
 | 이미지 | Cloudflare R2 `cattus-releases` 2슬롯(`images/<a\|b>/<service>.tar.gz`, `linux/amd64`, SHA-256 검증) | ECR `catus-prod/<서비스>-v2`(arm64) | GAR `asia-northeast3-docker.pkg.dev/...` | |
 | 산출물 | R2 `manifests/<a\|b>/release-iwinv.json` | `s3://catus-prod-deploy-artifacts-808715036056-v2` | `gs://catus-dev-v2-deploy-263851348176` | |
 | 인증 | `catus-production-iwinv` 승인(소유자 `joejaeyoung`, `main`·`release`) + Tailscale OAuth(`tag:ci`) SSH + R2 키 | AWS OIDC 역할 `catus-prod-publish-V2`·`catus-prod-deploy-V2`·`catus-backoffice-release-V2` | GCP WIF, AWS OIDC | |
@@ -159,7 +159,7 @@
 | iwinv 릴리스 버전 | R2 `manifests/<a\|b>/release-iwinv.json`의 `version`·`revision`·`slot` | 사람이 `r2-ci.iwinv.yml` 수동 실행 시 지정(예: `catus-iwinv-v1.0.0`). `r2-cd.iwinv.yml` 정상 배포는 동일 SHA·슬롯만 허용 |
 | 서버 태그(AWS V2) | git 태그 `catus-v*-V2`. 기존 기록은 `deployment-status` 브랜치 `prod-V2/app.json` | 현재 `prod-ci-V2`는 `disabled_manually`. 재활성화 시 release 발행마다 `-V2` 태그 최대의 patch + 1 |
 | 서버 태그(V1) | git 태그 `catus-v*`(`-V2` 없음), `.github/scripts/catus-version.py` | 꺼짐 |
-| Kafka·Redis·백오피스 태그 | git 태그 `kafka-v*-V2`·`redis-v*-V2`·`backoffice-v*-V2` | 각 CI의 발행마다 patch + 1. 백오피스는 main 머지마다 |
+| Kafka·Redis·백오피스 태그 | git 태그 `kafka-v*-V2`·`redis-v*-V2`·`backoffice-v*-V2` | AWS V2 발행은 현재 비활성(`disabled_manually`). 재활성화하면 각 CI 발행마다 patch를 1 올린다. 현행 iwinv 백오피스는 R2에 수동 발행한 버전을 쓴다. |
 | Infra revision | 레포 변수 `CATUS_PROD_INFRA_REVISION_V2` | 사람이 |
 | dev 이미지 태그 | GAR 태그 `dev-v2-<sha>-<run_id>-<attempt>` | dev CI 실행마다 |
 | 앱 git 태그 | 2.x는 `app-<버전>-<android\|ios>-<빌드>`(메시지 `server: <운영 서버 태그>`). 1.x는 `app-1.0.0-*`·`app-1.1.0-*` | Android CD의 「앱 버전 태그」 잡, iOS는 fastlane `beta`가 게시 뒤 단다. 위 앱 버전 행이 이 태그를 읽는다 |
