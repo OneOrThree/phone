@@ -3,7 +3,7 @@
 > **2026-12-24 현행 상태**: 운영 환경은 **iwinv 서울(x86-64) + Cloudflare R2 + Tailscale 사설망**으로 전환됐으며, 아래 AWS EC2 4대 기반 운영 V2 워크플로 7종(`prod-ci-V2.yml`·`prod-cd-V2.yml`·`kafka-ci.prod-V2.yml`·`kafka-cd.prod-V2.yml`·`redis-ci.prod-V2.yml`·`redis-cd.prod-V2.yml`·`backoffice-cd.prod-V2.yml`)은 오배포 방지를 위해 GitHub에서 수동 비활성(`disabled_manually`) 상태다.
 >
 > - **현행 운영 발행/배포**: [r2-ci.iwinv.yml](../../.github/workflows/r2-ci.iwinv.yml) → [r2-cd.iwinv.yml](../../.github/workflows/r2-cd.iwinv.yml). `main` 또는 `release`에서 수동 실행하며, 정상 배포는 **선택한 CI 실행과 CD 실행의 커밋 SHA와 슬롯(`a`/`b`)이 일치**해야 하고(`main`과 `release` 자체가 같은 SHA일 필요는 없다) GitHub 환경 `catus-production-iwinv` 소유자 승인이 필요하다. **R2 CI 성공은 발행 완료일 뿐 배포 성공이 아니므로**, 실제 반영은 CD 결과·R2 `deployments/app/current-iwinv.json`·실서버 이미지로 확인한다. `role=app`(API 서버 4종)과 `role=backoffice`(기존 Compose 설정을 유지한 백오피스 단독 교체)를 분리하며, `role=data`는 PostgreSQL·Kafka·Redis 재구성이 필요할 때만 선택한다. 전체 흐름은 [파이프라인 지도](pipeline-map.md)와 [daily-rewards-commerce.md 「iwinv 운영 반영」](daily-rewards-commerce.md#iwinv-운영-반영)을 따른다.
-> - **기존 `prod-V2`/dev 호환성 의존**: `.github/scripts/app-server-gate.py`, `smoke/contracts/release_check.py`, `backoffice/server/release-status.mjs`는 아직 `deployment-status`(`prod-V2/app.json`·`prod-V2/app-proof.json`), `prod-cd-V2.yml` 실행, dev smoke(`APP_COMPATIBILITY_RUN_ID`)를 참조한다. iwinv 배포는 `deployment-status`를 갱신하지 않으므로, 기존 보호를 우회하지 않는 한 현재 `main` Android CI는 검증용 AAB만 빌드·폐기해 Play internal 게시를 차단한다.
+> - **기존 `prod-V2`/dev 호환성 의존**: 앱 출시 게이트는 `prod-V2/app.json`·`prod-V2/app-proof.json`, `prod-cd-V2.yml` 실행과 dev smoke(`APP_COMPATIBILITY_RUN_ID`)를 확인한다. iwinv 배포는 이 기록을 갱신하지 않아 현재 main의 Android 게시가 차단된다. 백오피스는 이전 AWS V2 기록과 main을 비교하며 앱 호환성 증거를 검사하지 않는다.
 
 아래 본문은 AWS EC2 4대 운영 V2의 구성·규칙 기록과 여전히 참조되는 계약(`catus-plan.py` 지문, `app-server-gate.py`, DB 마이그레이션 주의사항)을 보존한다.
 
@@ -132,7 +132,7 @@ PR에서는 base와 head의 변경으로 검사 대상을 고른다. release 발
 - 예외: 서버 변경이 앱과 무관하다고 직접 확인했으면 `ALLOW_SERVER_GAP="사유"`를 설정하고 실행한다. 공백만 있는 값은 무시한다.
 - 한계: 기준은 `deployment-status` 기록이다. 이전 태그 배포·롤백도 기록된 태그를 따르므로 맞게 판정한다. `record` 작업이 실패하면 기록이 롤백 전 값으로 남을 수 있어, 게이트와 출시 현황은 release 의 최근 `prod-cd-V2.yml` 실행(`runs?branch=release`)이 끝났고 성공일 때만 기록을 믿는다. 실패·취소·진행 중이거나 조회가 안 되면 판정 불가로 막는다. 기록·태그 조회가 실패하면 판정 불가로 막는다.
 - 잡지 못하는 것: `server/*/src/main/` 밖의 의존성이다. Infra 구성과 시크릿 변경(예: 초대 링크의 nginx 랜딩과 `LINK_BASE_URL`)은 게이트와 출시 현황 어디에도 나타나지 않으므로 앱 PR의 출시 순서를 따로 확인한다. 태그가 main에 없는 release 전용 커밋을 가리키면 그 커밋의 서버 변경도 비교에서 빠진다.
-- 출시 현황의 결과는 10분 캐시라 일시 장애의 「판정 불가」나 main 머지 직후의 낡은 「앱 출시 가능」이 잠시 남을 수 있다. 화면의 기준 시각으로 확인하고, 실제 차단은 캐시를 쓰지 않는 게이트가 맡는다.
+- 백오피스의 AWS V2 비교 결과는 10분간 캐시한다. 화면의 조회 시각을 확인하고, 앱 출시는 캐시를 쓰지 않는 출시 게이트 결과를 따른다.
 - 정규식은 `backoffice/server/release-status.mjs`의 `SERVER_RUNTIME`과 같이 고친다. 테스트는 `test_app_server_gate.py`(`backoffice-ci.yml`에서 실행).
 
 ### 배포 후 확인
@@ -159,7 +159,7 @@ CI는 코드와 빌드를 검사하지만 운영의 자격 증명, 네트워크,
 - 선행 조건: Infra가 AWS 역할 `catus-backoffice-release-V2`(신뢰 대상 `repo:OneOrThree/phone:environment:backoffice-production`)를 먼저 적용해야 한다.
 - 백오피스가 서버 변경보다 먼저 운영에 나갈 수 있다(서버는 release 경유). 의존 계약이 없어 백오피스가 시작을 거부하면 SSM 배포가 실패하고, 호스트가 직전 버전으로 되돌린다.
 - PR 검사는 `backoffice-ci.yml`이다.
-- 「출시 현황」 화면(`/api/system/release-status`): `deployment-status`에 기록된 운영 서버 배포 태그(`prod-V2/app.json`)의 커밋 기준으로(앱 게이트와 같은 기준) GitHub compare를 호출해 「서버 먼저 배포」·「앱 출시 가능」·「판정 불가」를 보이고, 서버·백오피스·Kafka·Redis의 배포 태그(`deployment-status` 기록)·커밋·마지막 성공 배포 실행의 KST 시각. 운영 백오피스(`BACKOFFICE_ENV=prod`)에서만 판정하고 dev에서는 조회하지 않는다. 표에는 서버·백오피스·Kafka·Redis의 배포 정보와 App Store·Play·DB 번호를 표로 보인다. 앱 게이트와 같은 판정이며 앱 출시 전에 눈으로 확인하는 용도다.
+- [백오피스 출시 현황](../../backoffice/README.md#출시-현황-gromo-2684)은 이전 AWS V2 배포 기록과 main을 비교한다. iwinv 배포 여부나 앱 출시 가능 여부를 판정하지 않는다.
 - 서버 배포는 백오피스 운영자 시크릿을 계속 읽는다.
 
 ## 복구

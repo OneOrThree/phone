@@ -160,11 +160,14 @@ whitelist (GROMO-735).
 
 ## Deploy
 
-- **Dev**: `main` push에서 `data-api-ci.dev-v2.yml`이 GAR 이미지를 발행하고
-  `cd-auto.dev-v2.yml`이 배포한다. 절차는 `docs/engineering/dev-v2-pipeline.md`를 따른다.
-- **Prod**: `prod-ci-V2.yml` publishes images and `prod-cd-V2.yml` deploys them.
-  Follow `docs/engineering/prod-v2-pipeline.md`; runtime configuration is owned by
-  Infra `prod/catus-v2`.
+- **Dev**: `data-api-ci.dev-v2.yml` publishes GAR images on eligible main pushes.
+  Automatic deployment (`cd-auto.dev-v2.yml`) is disabled.
+- **Production**: Follow `docs/engineering/pipeline-map.md`. AWS V2 publishing and
+  deployment are disabled. For an owner-requested iwinv release, publish with
+  `r2-ci.iwinv.yml` and deploy with `r2-cd.iwinv.yml` (`role=app`) at the same
+  commit and slot. The owner approves both stages in `catus-production-iwinv`.
+  Check migration compatibility and backups first. Verify the CD result,
+  R2 `deployments/app/current-iwinv.json` and running images after deployment.
 
 ## Recommended skills & tools (backend workflow)
 

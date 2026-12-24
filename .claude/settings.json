@@ -7,8 +7,10 @@
       "Bash(gh workflow run *android-cd*)",
       "Bash(gh workflow run *Android CD*)",
       "Bash(gh api *dispatches*)",
+      "Bash(gh api */rerun*)",
       "Bash(gh api *pending_deployments*)",
       "Bash(rtk gh api *dispatches*)",
+      "Bash(rtk gh api */rerun*)",
       "Bash(rtk gh api *pending_deployments*)"
     ]
   },

@@ -40,21 +40,21 @@ function fakeGithub(override = {}) {
 }
 const android = async () => ({ version: "2.3.1", status: "ok" });
 
-test("서버 실행 코드가 있으면 server-first, 없으면 ship", () => {
+test("AWS V2 비교는 서버 실행 코드 변경 수만 반환한다", () => {
   const first = releaseVerdict(SV, compare([file("README.md"), file("server/realtime/src/main/java/B.java")]));
-  assert.deepEqual(first, { status: "server-first", changedFiles: 1, aheadBy: 3, compareUrl: `https://github.com/OneOrThree/phone/compare/${SV}...main` });
-  assert.equal(releaseVerdict(SV, compare([file("app/app-dev/App.tsx")])).status, "ship");
+  assert.deepEqual(first, { status: "aws-v2-comparison", changedFiles: 1, aheadBy: 3, compareUrl: `https://github.com/OneOrThree/phone/compare/${SV}...main` });
+  assert.equal(releaseVerdict(SV, compare([file("app/app-dev/App.tsx")])).changedFiles, 0);
   assert.equal(releaseVerdict(SV, compare([])).changedFiles, 0);
 });
-test("서버 테스트·관측 설정만 바뀌면 ship", () => {
+test("서버 테스트·관측 설정만 바뀌면 변경 0개", () => {
   const verdict = releaseVerdict(SV, compare([file("server/data-api/src/test/java/ATest.java"), file("server/observability/prometheus.yml"),
     file("server/business-api/src/mainline/x"), file("docs/a.md")]));
-  assert.equal(verdict.status, "ship");
+  assert.equal(verdict.changedFiles, 0);
 });
-test("잘린 목록에 일치 파일이 없으면 unknown, 있으면 server-first", () => {
+test("잘린 목록에 일치 파일이 없으면 unknown, 있으면 비교 결과를 유지한다", () => {
   const many = Array.from({ length: 300 }, (_, i) => file(`docs/${i}.md`));
   assert.deepEqual(releaseVerdict(SV, compare(many)), { status: "unknown" });
-  assert.equal(releaseVerdict(SV, compare([...many.slice(1), file("server/notification/src/main/A.java")])).status, "server-first");
+  assert.equal(releaseVerdict(SV, compare([...many.slice(1), file("server/notification/src/main/A.java")])).changedFiles, 1);
 });
 test("잘못된 기준 커밋과 비정상 compare 는 unknown", () => {
   for (const bad of [null, "", "main", "ABCDEF1", "abc12", `${SV}0`]) assert.deepEqual(releaseVerdict(bad, compare([])), { status: "unknown" });
@@ -68,9 +68,10 @@ test("판정은 기록 태그의 커밋으로 compare 를 호출한다", async (
     return { result, compares: calls.filter(c => c.url.includes("/compare/")) };
   };
   const ok = await run({});
-  assert.equal(ok.result.verdict.status, "server-first");
+  assert.equal(ok.result.verdict.status, "aws-v2-comparison");
+  assert.ok(ok.result.verdict.changedFiles > 0);
   assert.deepEqual(ok.compares.map(c => c.url), [`https://api.github.com/repos/OneOrThree/phone/compare/${SV}...main`]);
-  assert.equal((await run({ "/compare/": compare([file("docs/a.md")]) })).result.verdict.status, "ship");
+  assert.equal((await run({ "/compare/": compare([file("docs/a.md")]) })).result.verdict.status, "aws-v2-comparison");
   assert.equal((await run({ "/compare/": new Response("{}", { status: 404 }) })).result.verdict.status, "unknown");
   // 이전 태그가 배포된 상태면 그 태그의 커밋이 기준이다(최신 실행·서버 보고 버전과 무관).
   const old = await run({ "rec:app": { message: "catus-v2.0.2-V2" } });
@@ -182,10 +183,10 @@ test("GitHub 요청에는 운영자 토큰도 Authorization 도 없다", async (
   }
 });
 
-test("이름이 바뀌어 서버 밖으로 나간 파일도 server-first", () => {
+test("이름이 바뀌어 서버 밖으로 나간 파일도 변경에 포함한다", () => {
   const moved = { filename: "docs/Old.java", previous_filename: "server/data-api/src/main/java/Old.java", status: "renamed" };
-  assert.equal(releaseVerdict(SV, compare([moved])).status, "server-first");
-  assert.equal(releaseVerdict(SV, compare([{ filename: "docs/a.md", previous_filename: 5 }])).status, "ship");
+  assert.equal(releaseVerdict(SV, compare([moved])).changedFiles, 1);
+  assert.equal(releaseVerdict(SV, compare([{ filename: "docs/a.md", previous_filename: 5 }])).changedFiles, 0);
 });
 
 test("링크는 github.com 의 이 저장소 경로만 통과한다", () => {
@@ -287,12 +288,20 @@ test("Android 버전: 정규식 일치·불일치·실패·로컬", async () => 
 });
 
 // ---- 화면 문구 ----
-test("판정 문구와 KST 시각", () => {
-  assert.deepEqual(verdictText({ status: "server-first", changedFiles: 4, aheadBy: 2, compareUrl: "u" }),
-    { title: "서버 먼저 배포", detail: "main에 운영에 없는 서버 변경 4파일", tone: "warn" });
-  assert.equal(verdictText({ status: "ship", changedFiles: 0, aheadBy: 0, compareUrl: "u" }).title, "앱 출시 가능");
-  assert.equal(verdictText({ status: "unknown" }).title, "판정 불가");
-  assert.equal(verdictText(null).title, "판정 불가");
+test("AWS V2 기록과 main이 일치해도 출시 가능으로 표시하지 않는다", () => {
+  const same = releaseVerdict(SV, { ahead_by: 0, files: [] });
+  assert.equal(same.status, "aws-v2-comparison");
+  assert.deepEqual(verdictText(same), {
+    title: "이전 AWS V2 배포 기록과 main 비교", detail: "서버 실행 코드 변경이 없습니다.",
+  });
+  const changed = releaseVerdict(SV, compare([file("server/data-api/src/main/A.java")]));
+  assert.equal(verdictText(changed).detail, "서버 실행 코드 변경이 최소 1개 파일에서 확인됐습니다.");
+  for (const old of [null, { status: "unknown" }, { status: "ship" }, { status: "server-first" }]) {
+    assert.equal(verdictText(old).title, "AWS V2 기록 비교 불가");
+  }
+});
+
+test("KST 시각", () => {
   assert.equal(kst("2026-10-31T08:04:18Z"), "2026-10-31 17:04 KST");
   assert.equal(kst("2026-10-31T16:00:00Z"), "2026-11-01 01:00 KST");
   assert.equal(kst("nope"), null);

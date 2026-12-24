@@ -75,7 +75,7 @@ CI와 CD의 실행 번호를 구분하고 각 CD 실행 번호를 `cd_run_id`로
 - [배포 현황](../deploy-status/SKILL.md)의 `--iwinv-record`로 R2의 `deployments/app/current-iwinv.json`을 확인한다. 호스트의 현재 기록, 컨테이너 4종의 이미지와 상태를 대조한다. 백오피스는 데이터 호스트의 `backoffice-app`을 따로 확인한다.
 - 공개 HTTPS API(`catus-api-v2.oneorthree.world`)와 백오피스(`backoffice-v2.oneorthree.world`), 호스트 컨테이너 health 와 배포 기록을 확인한다.
 - Datadog 모니터 `23468982`·`23469020`·`23469271` 이 조용하다(prod-logs 스킬).
-- 주의: iwinv R2 CD 는 `deployment-status` 브랜치(`prod-V2/*.json`)를 갱신하지 않는다. 기존 앱 출시 게이트(`app-server-gate.py`·`release_check.py`)와 백오피스 「출시 현황」은 아직 `prod-V2/*` 와 dev 호환성 기록을 참조하므로, iwinv 배포만으로 Android 게시 게이트가 자동으로 열리지 않는다.
+- iwinv R2 CD는 `deployment-status`를 갱신하지 않는다. 백오피스 「출시 현황」의 AWS V2 비교 결과로 Android 게시를 결정하지 않는다. 앱 출시 게이트는 기존 `prod-V2/*`와 dev 호환성 기록을 요구한다.
 
 완료 조건: 운영 헬스·모니터와 위 제약 영향 여부를 확인했다.
 

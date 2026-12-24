@@ -59,7 +59,7 @@ python3 .claude/skills/deploy-status/scripts/where_is.py <PR번호|SHA>
 ## 4. 함정
 
 - `where_is.py` 의 「운영 서버 — 아직 안 감」은 AWS `prod-V2/app.json` 기준이다. iwinv 에 이미 배포됐더라도 이 줄은 바뀌지 않는다.
-- 반대로 `app-server-gate.py` 와 백오피스 「출시 현황」은 여전히 `prod-V2/app.json`·`prod-cd-V2.yml`·dev smoke(`APP_COMPATIBILITY_RUN_ID`)를 본다.
+- 백오피스 「출시 현황」은 이전 AWS V2 태그와 main의 서버 코드만 비교한다. 앱 출시 게이트는 추가로 `prod-V2/app-proof.json`과 dev smoke(`APP_COMPATIBILITY_RUN_ID`) 등 호환성 증거를 확인한다.
 - `state.json` 의 `prod/catus` 와 `prod.json` 은 운영 V1 기록이다.
 - 피처 브랜치(에픽)로 머지한 PR 은 그 커밋이 main 에 스쿼시돼 기록에 들어가지 않는다. 그 브랜치를 main 에 넣은 PR 번호로 본다.
 - release 대상 PR(승격)은 main 머지 단위와 별개로 본다.

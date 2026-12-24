@@ -62,24 +62,76 @@ class R2ImageArchiveTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     MOD.fetch_and_verify(manifest, dest, endpoint, "cattus-releases", {})
 
-    def test_merge_manifests_builds_deploy_compatible_schema(self):
-        with tempfile.TemporaryDirectory() as td:
-            p1 = Path(td) / "data-api.json"
-            p2 = Path(td) / "backoffice.json"
-            p1.write_text(json.dumps({
-                "service": "data-api", "slot": "a", "key": "images/a/data-api.tar.gz",
-                "revision": "abc123", "image": "cattus-iwinv/data-api:v1",
-                "sha256": "a" * 64, "bytes": 100,
+
+class MergeManifestsTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.revision = "a" * 40
+        self.version = "catus-iwinv-v1.0.0"
+        self.release_id = f"{self.revision}-123-2"
+        self.paths = []
+        for service in ("data-api", "realtime", "business-api", "notification", "backoffice"):
+            path = Path(folder.name) / f"{service}-manifest.json"
+            path.write_text(json.dumps({
+                "service": service, "slot": "b", "key": f"images/b/{service}.tar.gz",
+                "revision": self.revision, "image": f"cattus-iwinv/{service}:{self.version}-123",
+                "platform": "linux/amd64", "sha256": "b" * 64, "bytes": 100,
             }), encoding="utf-8")
-            p2.write_text(json.dumps({
-                "service": "backoffice", "slot": "a", "key": "images/a/backoffice.tar.gz",
-                "revision": "abc123", "image": "cattus-iwinv/backoffice:v1",
-                "sha256": "b" * 64, "bytes": 200,
-            }), encoding="utf-8")
-            combined = MOD.merge_manifests([p1, p2], "catus-iwinv-v1.0.0", "rel-1", "a", "abc123")
-            self.assertEqual(combined["platform"], "linux/amd64")
-            self.assertEqual(set(combined["archives"].keys()), {"data-api", "backoffice"})
-            self.assertEqual(combined["archives"]["backoffice"]["bytes"], 200)
+            self.paths.append(path)
+
+    def merge(self):
+        return MOD.merge_manifests(self.paths, self.version, self.release_id, "b", self.revision)
+
+    def test_merge_manifests_builds_deploy_compatible_schema_on_retry(self):
+        combined = self.merge()
+        self.assertEqual(combined["platform"], "linux/amd64")
+        self.assertEqual(combined["release_id"], self.release_id)
+        self.assertEqual(set(combined["archives"]), set(MOD.SERVICES))
+        self.assertEqual(combined["archives"]["backoffice"], {
+            "key": "images/b/backoffice.tar.gz",
+            "image": "cattus-iwinv/backoffice:catus-iwinv-v1.0.0-123",
+            "sha256": "b" * 64, "bytes": 100,
+        })
+
+    def test_incomplete_release_never_writes_or_uploads_manifest(self):
+        output = self.paths[0].parent / "release-iwinv.json"
+        args = ["script", "merge-manifest", "--inputs", *map(str, self.paths[:-1]),
+                "--version", self.version, "--release-id", self.release_id, "--slot", "b",
+                "--revision", self.revision, "--output", str(output), "--upload"]
+        with mock.patch("sys.argv", args), mock.patch.object(MOD, "r2_env") as env, \
+                mock.patch.object(MOD, "s3_transfer") as transfer:
+            with self.assertRaisesRegex(ValueError, "backoffice"):
+                MOD.main()
+            env.assert_not_called()
+            transfer.assert_not_called()
+            self.assertFalse(output.exists())
+
+    def test_duplicate_even_with_all_services(self):
+        self.paths.append(self.paths[0])
+        with self.assertRaisesRegex(ValueError, "data-api"):
+            self.merge()
+
+    def test_invalid_release_identity(self):
+        for bad in ("rel-1", "c" * 40 + "-123-2", self.revision + "-0-2", self.revision + "-123-0"):
+            with self.subTest(release_id=bad), self.assertRaises(ValueError):
+                self.release_id = bad
+                self.merge()
+
+    def test_rejects_mismatched_or_invalid_archive(self):
+        path = self.paths[0]
+        original = json.loads(path.read_text(encoding="utf-8"))
+        for field, value in [
+            ("slot", "a"), ("revision", "c" * 40), ("platform", "linux/arm64"),
+            ("key", "images/a/data-api.tar.gz"), ("image", original["image"].replace("123", "456")),
+            ("image", original["image"].replace("data-api", "realtime")),
+            ("image", original["image"].replace("1.0.0", "2.0.0")),
+            ("sha256", "invalid"), ("sha256", None), ("bytes", True),
+            ("bytes", 0), ("bytes", MOD.MAX_ARCHIVE_BYTES + 1),
+        ]:
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                path.write_text(json.dumps({**original, field: value}), encoding="utf-8")
+                self.merge()
 
 
 if __name__ == "__main__":

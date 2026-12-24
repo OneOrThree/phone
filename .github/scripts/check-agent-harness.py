@@ -56,7 +56,7 @@ GUARDED = {
 # 존재 가드 `[ -f "<경로>" ] || exit 0; python3 "<경로>" --hook` 모양만 등록으로 인정한다(가드를 빼면 보호가 조용히 빠진다).
 # pr-gate · jira_gate 도 같다 — 스크립트가 없는 브랜치로 바뀐 세션에서 가드가 없으면 python 이 exit 2 를 내 Bash 가 막힌다.
 GUARD_REQUIRED = (PROD_IMPACT, *GATES)
-# 운영 배포 명령의 확인은 훅이 아니라 permissions.ask 로 한다(bypassPermissions 에서도 지켜진다). rtk 훅이 `gh api …` 를
+# 실행·실패 작업·개별 작업의 재실행 API는 모두 /rerun 으로 시작하는 마지막 경로를 쓴다. rtk 훅이 `gh api …` 를
 # `rtk gh api …` 로 다시 쓰므로 gh api 규칙은 rtk 형태를 함께 둔다. Android CD 는 Play 내부 테스트에 게시하는데 이름에
 # prod 가 없어 따로 둔다.
 PROD_ASK_RULES = (
@@ -66,8 +66,10 @@ PROD_ASK_RULES = (
     "Bash(gh workflow run *android-cd*)",
     "Bash(gh workflow run *Android CD*)",
     "Bash(gh api *dispatches*)",
+    "Bash(gh api */rerun*)",
     "Bash(gh api *pending_deployments*)",
     "Bash(rtk gh api *dispatches*)",
+    "Bash(rtk gh api */rerun*)",
     "Bash(rtk gh api *pending_deployments*)",
 )
 PROJECT_PREFIXES = ("$CLAUDE_PROJECT_DIR/", "${CLAUDE_PROJECT_DIR}/")

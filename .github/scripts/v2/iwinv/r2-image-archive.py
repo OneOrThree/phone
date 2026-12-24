@@ -107,20 +107,40 @@ def load_and_inspect(manifest: dict, archive: Path) -> None:
 def merge_manifests(manifest_paths: list[Path], version: str, release_id: str, slot: str, revision: str) -> dict:
     if slot not in SLOTS:
         raise ValueError(f"Invalid slot: {slot}")
+    # 재실행 시 release_id에는 시도 번호가 붙지만 이미지 태그는 실행 번호까지만 쓴다.
+    release = re.fullmatch(r"([0-9a-f]{40})-([1-9][0-9]*)-[1-9][0-9]*", release_id)
+    if not release or release.group(1) != revision:
+        raise ValueError("릴리스 식별자와 커밋이 일치하지 않습니다")
+    tag = f"{version}-{release.group(2)}"
+    if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}", tag):
+        raise ValueError("이미지 태그 형식이 올바르지 않습니다")
     archives: dict[str, dict] = {}
     for path in sorted(manifest_paths):
         item = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(item, dict) or item.get("service") not in SERVICES:
+            raise ValueError(f"서비스를 확인할 수 없습니다: {path.name}")
         svc = item["service"]
-        if svc not in SERVICES:
-            raise ValueError(f"Unknown service in manifest: {svc}")
-        if item["slot"] != slot or item["revision"] != revision:
-            raise ValueError(f"Manifest metadata mismatch for {svc}")
+        if svc in archives:
+            raise ValueError(f"서비스 중복: {svc}")
+        if (item.get("slot") != slot or item.get("revision") != revision
+                or item.get("platform") != EXPECTED_PLATFORM
+                or item.get("key") != object_key(slot, svc)
+                or item.get("image") != f"cattus-iwinv/{svc}:{tag}"):
+            raise ValueError(f"릴리스 정보 불일치: {svc}")
+        digest, size = item.get("sha256"), item.get("bytes")
+        if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+            raise ValueError(f"체크섬 형식 오류: {svc}")
+        if type(size) is not int or not 0 < size <= MAX_ARCHIVE_BYTES:
+            raise ValueError(f"아카이브 크기 오류: {svc}")
         archives[svc] = {
             "key": item["key"],
             "image": item["image"],
-            "sha256": item["sha256"],
-            "bytes": item["bytes"],
+            "sha256": digest,
+            "bytes": size,
         }
+    missing = set(SERVICES) - archives.keys()
+    if missing:
+        raise ValueError(f"서비스 누락: {', '.join(sorted(missing))}")
     return {
         "stack": "iwinv-v1",
         "platform": EXPECTED_PLATFORM,

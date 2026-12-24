@@ -478,7 +478,8 @@ class AgentHarnessTest(unittest.TestCase):
     def test_core_ask_rules_stay_in_the_contract(self):
         for rule in ("Bash(gh workflow run *prod*)", "Bash(gh workflow run *Cattus*)", "Bash(gh workflow run *iwinv*)",
                      "Bash(gh workflow run *android-cd*)", "Bash(gh workflow run *Android CD*)",
-                     "Bash(gh api *dispatches*)", "Bash(gh api *pending_deployments*)"):
+                     "Bash(gh api *dispatches*)", "Bash(gh api *pending_deployments*)",
+                     "Bash(gh api */rerun*)", "Bash(rtk gh api */rerun*)"):
             self.assertIn(rule, harness.PROD_ASK_RULES)
 
     def test_prod_impact_selftest_failure_is_reported_with_diagnostics(self):

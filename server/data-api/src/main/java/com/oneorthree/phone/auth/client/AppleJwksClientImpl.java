@@ -39,8 +39,9 @@ import java.util.stream.Collectors;
  * {@code https://appleid.apple.com} 인지까지 봐야 그 토큰으로 남의 계정에 로그인하는 경로가 막힌다.
  *
  * <p>{@code aud} 는 <b>허용 목록</b>으로 검증한다(GROMO-2161). Apple 은 {@code aud} 를 요청한 앱의 번들 id 로
- * 고정해 발급하므로, 1.x({@code com.oneorthree.gromo})와 2.0({@code com.oneorthree.focuscat})의 토큰
- * {@code aud} 가 다르다. {@code apple.client-id} 에 쉼표로 여러 번들 id 를 둔다. 목록이 비면 모든 토큰을 거절한다.
+ * 고정해 발급한다. 2.3.0부터 1.x와 같은 {@code com.oneorthree.gromo}를 쓰며 이전 빌드는
+ * {@code com.oneorthree.focuscat}을 썼다. {@code apple.client-id}에 허용할 번들 ID만 쉼표로 구분해 둔다.
+ * 목록이 비면 모든 토큰을 거절한다.
  *
  * <p>JWKS 응답은 캐시하지 않는다 — Apple 이 키를 회전해도 다음 로그인부터 바로 새 키를 집는다.
  */
