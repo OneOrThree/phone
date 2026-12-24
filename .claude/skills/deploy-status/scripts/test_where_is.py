@@ -8,6 +8,7 @@ import copy
 import io
 import json
 import unittest
+from unittest.mock import patch
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -67,6 +68,7 @@ class Pr1543(unittest.TestCase):
                          "운영 서버 — 해당 없음 — 기록 catus-v2.0.5-V2 = ed6beb309(미포함) · 2026-11-02 15:38 KST"
                          " · 최근 실행 success 2026-11-02 16:25 KST")
         self.assertEqual(len([line for line in lines if " — 기록 " in line]), 8)
+        self.assertTrue(any("현행 iwinv 운영 반영은 r2-ci.iwinv.yml·r2-cd.iwinv.yml" in line for line in lines))
 
     def test_unmerged_pr_prints_only_the_header(self):
         responses = world()
@@ -106,7 +108,7 @@ class Pr1543(unittest.TestCase):
         responses[R + "pulls/1543"]["base"]["ref"] = "release"
         responses[R + "pulls/1543/files?per_page=100"] = "server/data-api/src/main/java/A.java\nbackoffice/server/app.mjs\n"
         code, lines, err = run("1543", responses)
-        self.assertIn("release 대상 PR — dev·백오피스는 main 머지로 배포되므로 main 쪽 PR 로 본다", lines)
+        self.assertIn("release 대상 PR — main과 병합 커밋이 달라도 소스 트리가 같을 수 있다", lines)
         self.assertIn("닿는 단위: 운영 서버(data-api) · 변경 파일 2개", lines)
         self.assertTrue(unit_line(lines, "dev data-api").startswith("dev data-api — 해당 없음"))
         self.assertTrue(unit_line(lines, "백오피스").startswith("백오피스 — 해당 없음"))
@@ -193,6 +195,34 @@ class Reach(unittest.TestCase):
             self.assertIsNone(where_is.reach(["server/data-api/README.md"])["dev data-api"])
         finally:
             where_is.DEV_FINGERPRINT = real
+
+
+class IwinvRecord(unittest.TestCase):
+    def setUp(self):
+        images = {name: "cattus-iwinv/" + name + ":build" for name in where_is.DEV}
+        shared = dict(slot="a", release_id=MERGE + "-123-1", stack="iwinv-v1", version="v1")
+        self.record = dict(**shared, role="app", canary_passive=False, applied_at=1, images=images,
+                           manifest=dict(**shared, revision=MERGE,
+                                         archives={k: {"image": v} for k, v in images.items()}))
+
+    def test_record_matches_deployment(self):
+        self.assertIn("동일 커밋", where_is.iwinv_status(self.record, MERGE))
+
+    def test_published_only_mismatched_and_passive_records_rejected(self):
+        for data in [self.record["manifest"], dict(self.record, canary_passive=True),
+                     dict(self.record, role="data"), dict(self.record, slot="b"),
+                     dict(self.record, images=dict(self.record["images"], realtime="old"))]:
+            with self.assertRaises((ValueError, KeyError)):
+                where_is.iwinv_status(data, MERGE)
+
+    @patch.object(where_is, "contains", return_value=False)
+    @patch.object(where_is, "gh_json")
+    def test_release_merge_compares_trees(self, get, _contains):
+        other = "f" * 40
+        get.return_value = {"tree": {"sha": "a" * 40}}
+        self.assertIn("소스 트리는 동일", where_is.iwinv_status(self.record, other))
+        get.side_effect = [get.return_value, {"tree": {"sha": other}}]
+        self.assertIn("미포함", where_is.iwinv_status(self.record, other))
 
 
 class Pieces(unittest.TestCase):

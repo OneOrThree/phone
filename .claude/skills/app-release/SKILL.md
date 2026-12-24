@@ -1,30 +1,32 @@
 ---
 name: app-release
-description: 앱 출시 — 서버 선행 확인, iOS·Android·OTA 출시, 출시 기록 태그.
+description: 앱 출시 — 서버 선행·호환성 게이트, Android 검증용·게시용 구분, iOS·OTA 출시, 스토어 심사·공개 보류, 출시 기록 태그.
 disable-model-invocation: true
 ---
 
 # app-release — 앱 출시
 
-사람이 부르는 절차다. 정본:
+사람이 부르는 절차다. 스토어 심사 제출과 일반 공개는 소유자의 명시적 지시 전까지 보류한다. 기존 Android 게이트를 우회하거나 승인을 생략하지 않는다. 정본:
 
 - [앱 README](../../../app/app-dev/README.md) 「앱 출시 전 서버 선행 게이트」·「TestFlight」
 - [Android CI와 Play 내부 테스트 CD](../../../docs/conventions/android-ci-cd.md)
+- [앱 출시 검증과 운영 오류 감시](../../../docs/engineering/app-release-safety.md)
 - [iOS dev TestFlight 러너](../../../docs/conventions/ios-testflight-dev-runner.md)
 - [app-server-gate.py](../../../.github/scripts/app-server-gate.py)
 
-## 1. 서버가 먼저 나갔는지 본다
+## 1. 서버 선행·호환성 게이트와 현재 차단 상태
 
-- `app-server-gate.py` 는 운영 V2 에 배포된 태그의 커밋과 HEAD 를 비교한다. 그 사이에 서버 실행 코드(`server/*/src/main/`) 변경이 있으면 출시를 막는다. 로컬 `ota-update.sh`, 운영 `testflight.sh`, Android 운영 빌드, Android CI 의 `server-gate` 잡이 이 검사를 부른다.
-- release 의 최근 `prod-cd-V2` 실행이 `completed`·`success` 가 아니어도 막는다. 승인 대기·거부·실패·취소가 최신이면 다음 성공 실행까지 막힌다. 거부로는 풀리지 않는다 — 운영 CD 를 승인해 성공으로 끝내야 풀린다(`/prod-release` 4절).
-- 미리 본다. 출시할 커밋의 깨끗한 체크아웃에서 `python3 .github/scripts/app-server-gate.py` 를 돌린다. 백오피스 「출시 현황」 화면도 같은 판정이다.
-- 막히면 서버를 먼저 올린다(`/prod-release`).
+- `app-server-gate.py` 는 `deployment-status` 브랜치의 `prod-V2/app.json` 태그 커밋과 HEAD 를 비교해 `server/*/src/main/` 변경이 있으면 막고, release 의 최근 `prod-cd-V2.yml` 실행이 `completed`·`success` 가 아니어도 막는다. 이어서 `smoke/contracts/release_check.py` 가 `APP_COMPATIBILITY_RUN_ID`(main dev smoke 산출물)와 `prod-V2/app-proof.json`·실제 운영 API 응답을 대조한다.
+- 로컬 `ota-update.sh`, 운영 `testflight.sh`, 로컬 Android 운영 빌드, Android CI 의 `server-gate` 잡이 이 검사를 부른다.
+- **현행 iwinv 운영과의 차이(중요)**: AWS `prod-cd-V2.yml` 과 dev `cd-auto.dev-v2.yml` 은 현재 수동 비활성(`disabled_manually`)이며, 현행 iwinv R2 CD(`r2-cd.iwinv.yml`)는 `deployment-status`(`prod-V2/*`)를 갱신하지 않는다. 따라서 현재 `main` 에서는 기존 `prod-V2`/dev 호환성 게이트가 충족되지 않아 **Android 게시용 빌드·Play 내부 테스트 자동 게시와 로컬 출시 명령이 차단**된다.
+- 이 보호를 임의로 무력화하거나 우회하지 않는다. 호환성 근거 체계가 정리되기 전에는 검증용 빌드와 사전 점검까지만 수행한다.
+- 미리 보기: 출시할 커밋의 깨끗한 체크아웃에서 `python3 .github/scripts/app-server-gate.py` 를 돌린다. 백오피스 「출시 현황」 화면도 기존 `prod-V2/app.json` 기준 판정을 보인다.
 
-완료 조건: 게이트가 `app-server-gate: 통과` 를 낸다.
+완료 조건: 게이트 상태(통과 또는 차단 사유)를 확인해 적었다.
 
-## 2. iOS 운영 빌드
+## 2. iOS 운영 빌드 (TestFlight · 심사 및 공개 보류)
 
-스토어 앱은 1.x 와 같은 App Store 앱이다(번들 `com.oneorthree.gromo`, id6774498679, 2.3.0 부터). 저장소의 Fastfile `APP_ID`·Appfile·Cattus.xcodeproj 는 아직 `com.oneorthree.focuscat` 이라, 그대로 올리면 공개된 적 없는 다른 App Store 앱으로 간다. 레인을 gromo 로 바꾸기 전에는 빌드 번들부터 확인한다.
+iOS 2.3.0부터 1.x와 같은 App Store 앱을 업데이트한다. App Store Connect ID는 `6774498679`이고 번들 ID는 `com.oneorthree.gromo`다. Fastfile의 `APP_ID`, Appfile의 `app_identifier`, Xcode의 Cattus 타깃이 이 번들 ID를 사용한다. 업로드 전 아카이브의 `CFBundleIdentifier`와 확장 타깃의 버전·빌드 번호를 대조한다.
 
 1. 최신 main 의 깨끗한 워크트리를 만들고 `cd app/app-dev && npm ci` 를 돌린다.
 2. 준비물을 둔다. 깨끗한 워크트리에는 gitignore 된 파일이 없다.
@@ -40,20 +42,26 @@ disable-model-invocation: true
      ./testflight.sh
    ```
 4. 버전 이름과 빌드 번호는 Fastfile 이 정한다. 버전 이름은 `app-*-ios-*` 태그 중 최대의 patch + 1(하한 pbxproj 값), 빌드 번호는 그 버전의 TestFlight 최대 + 1 이다. 업로드가 끝나면 Fastfile 이 그 커밋에 `app-<버전>-ios-<빌드>` 태그를 단다(GROMO-2731).
+5. TestFlight 업로드와 App Store 심사 제출·일반 공개는 별도다. 심사 제출과 공개는 소유자의 명시적 결정 전까지 보류한다.
 
 완료 조건: TestFlight 업로드가 끝났고, 빌드 번호와 빌드한 커밋(HEAD)을 적었다.
 
-- `./testflight.sh --dev` 빌드는 아직 옛 dev VM 주소를 본다(티켓 2661).
+- `./testflight.sh --dev` 빌드는 dev V2(`oneorthree-v2.dev.mooo.com`)를 가리키지만 현재 dev Auto CD(`cd-auto.dev-v2.yml`)는 비활성 상태다.
 - main 머지의 dev TestFlight 자동 업로드는 레포 변수 `IOS_DEV_RUNNERS` 가 없어 돌지 않는다.
 
-## 3. Android
+## 3. Android (검증용·게시용 구분 · 심사 및 공개 보류)
 
-- main 의 앱 머지 → Android CI(운영 V2 서버용 AAB) → Android CD → Play internal 자동 게시. Android CD 는 2026-11-02 18:08 KST 에 다시 켜졌다.
-- 프로덕션은 Play 콘솔에서 internal 출시를 승격한다.
-- 버전 이름은 게시마다 끝자리가 하나씩 오른다. CI 가 `app-*-android-*` 태그 중 최대의 patch + 1 로 정하고, CD 가 게시 뒤 그 커밋에 태그를 단다. 직전 태그 이하의 버전은 CD 가 게시 전에 막는다(GROMO-2731). minor·major 는 `android/app/build.gradle` 의 `versionName`(하한)을 PR 로 올린다.
-- versionCode 규칙, `server-gate` 로 막혔을 때의 재실행, 게시 재시도는 android-ci-cd.md 를 따른다.
+- **검증용 AAB vs 게시용 AAB (`app-android-ci.yml`)**:
+  - PR 은 CI/CD 계약 테스트만 돌고 AAB 를 만들지 않는다.
+  - `main` push·수동 실행에서는 `server-gate`(`app-server-gate.py --android-build-plan`)가 범위를 정한다.
+  - `prod-V2/app.json` 대비 서버 실행 코드 차이가 있거나 `APP_COMPATIBILITY_RUN_ID` 가 비어 있으면 **검증용 AAB**(`validation-build`)만 일회용 키로 빌드·검증하고 폐기한다. 심볼 업로드 키를 넘기지 않으며 CD 산출물도 남기지 않으므로 `app-android-cd.yml` 은 서명·게시를 건너뛴다.
+  - 서버 선행과 호환성 검사를 모두 통과해야만 **게시용 AAB**(`release AAB 빌드`)를 만들어 `app-android-cd.yml` 이 `play-internal` 환경에서 업로드 키로 재서명하고 Play internal 트랙에 올린다.
+  - 배포 기록 조회 실패나 호환성 증거 불일치는 검증용으로 내리지 않고 CI 실패로 유지한다.
+- Android CI·CD 는 AWS OIDC·Secrets Manager 를 제거했다. 공개 SDK 설정은 GitHub 변수 `POSTHOG_PROJECT_TOKEN`·`POSTHOG_REGION`, 서명·게시는 `play-internal` 환경 시크릿을 쓴다. 업로드 키 확인은 게시 없는 `play-signing-check.yml` 로 수행한다.
+- Play internal 업로드와 Play 프로덕션 승격·스토어 심사·일반 공개는 별도다. 프로덕션 승격과 공개는 Play 콘솔에서 소유자 판단으로만 진행하며 기본 보류한다.
+- 버전 이름(`app-*-android-*` 태그 최대의 patch + 1, 하한 `android/app/build.gradle`), `versionCode`, 수동 CD 실행은 [android-ci-cd.md](../../../docs/conventions/android-ci-cd.md) 를 따른다.
 
-완료 조건: Android CD 실행이 success 이고, 버전 이름·versionCode 와 그 Android CI 실행의 커밋을 적었다.
+완료 조건: 검증용 빌드인지 게시용 CD 완료인지 구분해 기록하고, 게시 완료 시 버전 이름·versionCode 와 원본 Android CI 커밋을 적었다.
 
 ## 4. OTA
 
@@ -68,11 +76,11 @@ disable-model-invocation: true
 
 ```sh
 gh api -H 'Accept: application/vnd.github.raw+json' 'repos/{owner}/{repo}/contents/prod-V2/app.json?ref=deployment-status' --jq .message
-git tag -a app-<버전>-<ios|android>-<빌드> <커밋> -m "server: <위에서 읽은 운영 서버 태그>"
+git tag -a app-<버전>-<ios|android>-<빌드> <커밋> -m "server: <운영 서버 태그 또는 iwinv 릴리스 식별자>"
 git push origin refs/tags/app-<버전>-<ios|android>-<빌드>
 ```
 
-- 첫 줄이 그때의 운영 서버 태그(`catus-vX.Y.Z-V2`)를 읽는다.
+- 참고: 위 `prod-V2/app.json` 은 기존 AWS 운영 V2 기록이다. iwinv 운영 기준 출시 기록을 남길 때는 실제 배포한 iwinv 커밋·슬롯·버전을 함께 확인한다.
 - Jira fixVersion 은 앱 버전 축이다. 그 버전이 Jira 에 없으면 만든다.
 
 완료 조건: `git ls-remote --tags origin 'app-*'` 에 새 태그가 있다.

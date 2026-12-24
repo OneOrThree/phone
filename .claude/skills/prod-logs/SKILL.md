@@ -1,6 +1,6 @@
 ---
 name: prod-logs
-description: 운영 로그·지표·모니터를 조사할 때 쓴다(Datadog, 운영 V2). 이름 대응, 쿼리 함정, 모니터 번호가 있다.
+description: 운영 로그·지표·모니터를 조사할 때 쓴다(Datadog, 현행 운영 iwinv · 과거 운영 V2). 이름 대응, 쿼리 함정, 모니터 번호가 있다.
 ---
 
 # prod-logs — 운영 로그·지표 조사
@@ -10,10 +10,11 @@ description: 운영 로그·지표·모니터를 조사할 때 쓴다(Datadog, �
 ## 어디를 보나
 
 - Datadog us5, 필터 `env:prod`. 서비스·호스트 이름 대응의 정본은 [파이프라인 지도](../../../docs/engineering/pipeline-map.md) 「모니터링 이름」 표다.
-- 운영 V2 서버 4종의 서비스 이름(`data-api`·`business-api`·`realtime`·`notification`)은 2026-10-31 이후의 이름이다. 그 전 기간(호스트 `catus-prod-V2`)의 서비스 이름은 `catus-app-prod-V2`·`catus-business-api-prod-V2`·`catus-realtime-prod-V2`·`catus-notification-prod-V2` 였다(`server/observability/datadog/README.md:50-57`). V2 전환 시기에 `env:prod` 로그가 `catus-*-dev` 서비스 이름으로 찍힌 적이 있다. 태그 오류로 보이며 원인은 확인하지 못했다.
+- 현행 운영은 **운영 iwinv**(`app`·`data` 호스트)다. `r2-cd.iwinv.yml` 배포에서 기본 Datadog Agent 는 상시 기동하며, 필요할 때만 `enable_observability=true` 로 Loki·Fluent Bit(R2)를 함께 기동한다.
+- 과거 AWS 운영 V2(`catus-prod-V2`, 현재 미사용) 기간의 서비스 이름(`data-api`·`business-api`·`realtime`·`notification`)은 2026-10-31 이후 이름이며, 그 전 기간은 `catus-app-prod-V2`·`catus-business-api-prod-V2`·`catus-realtime-prod-V2`·`catus-notification-prod-V2` 였다(`server/observability/datadog/README.md:50-57`). V2 전환 시기에 `env:prod` 로그가 `catus-*-dev` 서비스 이름으로 찍힌 적이 있다. 태그 오류로 보이며 원인은 확인하지 못했다.
 - 운영 V1 호스트 `catus-prod` 의 로그는 2026-10-29 23:49Z 에 멈췄다. 그 전 기간을 볼 때는 V1 호스트도 함께 본다.
 - Gromo 1.x 는 `gromo-*-prod`(호스트 `gromo-prod`), 앱 RUM 은 `cattus-app` 이다.
-- 모니터: `23468982`(운영 V2 ERROR 로그), `23469020`(없는 경로 404 — 앱이 서버보다 먼저 나간 신호), `23469271`(API 5xx).
+- 모니터: `23468982`(운영 ERROR 로그), `23469020`(없는 경로 404 — 앱이 서버보다 먼저 나간 신호), `23469271`(API 5xx).
 - 링크 목록의 정본은 [monitoringLinkList.ts](../../../backoffice/src/monitoringLinkList.ts)다. 앱 크래시는 Sentry, 앱 사용 지표는 PostHog 로 본다.
 
 ## 조사 순서
@@ -35,5 +36,5 @@ description: 운영 로그·지표·모니터를 조사할 때 쓴다(Datadog, �
 
 ## 설정·시크릿이 의심될 때
 
-- 운영 값은 Infra 저장소 `OneOrThree/cattus-infra` 의 `prod/catus-v2/runtime/env_writer-V2.py`·`compose-V2.yml` 과 대조한다.
-- phone 의 `.github/scripts/write-compose-env.py` 는 dev 의 정본이다. 운영 값의 근거로 쓰지 않는다.
+- 현행 운영 iwinv 값은 GitHub 환경 `catus-production-iwinv` 시크릿(`CATUS_PROD_ENV_JSON`·`CATUS_PROD_DB_JSON`·`CATUS_BACKOFFICE_ENV_JSON` 등)과 `r2-cd.iwinv.yml`, 호스트의 `/opt/catus-V2/infra/scripts/deploy-iwinv.py`·`.github/scripts/v2/iwinv/backoffice-only.py` 와 대조한다.
+- 과거 AWS 운영 V2(`OneOrThree/cattus-infra` `prod/catus-v2/runtime/env_writer-V2.py`·`compose-V2.yml`)와 dev V2(phone `.github/scripts/write-compose-env.py`)는 현재 미사용 환경 기준이다. 현행 iwinv 운영 값의 근거로 쓰지 않는다.

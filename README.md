@@ -5,14 +5,14 @@
 | 구분 | 내용 |
 | --- | --- |
 | 프로젝트 | [제품과 시스템](#제품과-시스템) · [저장소 지도](#저장소-지도) · [문서 찾아가기](#문서-찾아가기) |
-| 개발·운영 | [로컬에서 시작하기](#로컬에서-시작하기) · [변경에 참여하기](#변경에-참여하기) · [운영 V2 배포](#운영-v2-배포) |
+| 개발·운영 | [로컬에서 시작하기](#로컬에서-시작하기) · [변경에 참여하기](#변경에-참여하기) · [운영 배포](#운영-배포) |
 
 [![서버 스모크 스냅샷](https://github.com/OneOrThree/phone/actions/workflows/ops-smoke.dev-v2.yml/badge.svg?branch=main)](https://github.com/OneOrThree/phone/actions/workflows/ops-smoke.dev-v2.yml)
 [![dev 서버 배포](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FOneOrThree%2Fphone%2Fdeployment-status%2Fdev.json)](https://github.com/OneOrThree/phone/tree/deployment-status)
 [![운영 V2 서버 태그](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FOneOrThree%2Fphone%2Fdeployment-status%2Fprod-V2%2Fapp.json)](https://github.com/OneOrThree/phone/actions/workflows/prod-cd-V2.yml)
 
 
-스모크 배지는 dev V2 배포 뒤 실행한 서버 스모크 결과, dev 배지는 dev V2 네 서비스의 최근 배포 결과 합산, 운영 배지는 운영 V2에 마지막으로 배포에 성공한 서버 태그(`catus-vX.Y.Z-V2`)를 표시합니다. 최초 게시 전에는 배지가 표시되지 않을 수 있습니다. 발행·배포·롤백 절차는 [prod V2 파이프라인](docs/engineering/prod-v2-pipeline.md)을 따릅니다.
+위 배지는 기존 `deployment-status` 브랜치(현재 미사용인 dev V2·AWS 운영 V2) 기준 기록입니다. 현행 운영(iwinv R2 수동 CI/CD)은 `deployment-status`에 기록하지 않으므로 최신 운영 상태는 [r2-ci.iwinv.yml](.github/workflows/r2-ci.iwinv.yml)·[r2-cd.iwinv.yml](.github/workflows/r2-cd.iwinv.yml) 실행과 [파이프라인 지도](docs/engineering/pipeline-map.md)를 확인합니다.
 
 고양이가 된 사용자들이 섬에서 함께 집중하고, 낚은 물고기로 섬을 키우는 앱입니다.
 React Native(Expo) 앱, Spring Boot 서버 4종, 백오피스를 한 저장소에서 관리합니다.
@@ -117,22 +117,25 @@ test -f src/main/resources/application-local.yml || cp src/main/resources/applic
 
 브랜치 이름과 커밋·PR 형식(담당자·라벨·머지 조건 포함)은 [docs/conventions/git-pr-conventions.md](docs/conventions/git-pr-conventions.md), 지라 티켓 양식은 [docs/conventions/jira-ticket-template.md](docs/conventions/jira-ticket-template.md), 리뷰 언어와 심각도 표기는 [AGENTS.md](AGENTS.md)를 따릅니다. 앱과 서버는 툴링을 공유하지 않으므로 변경한 서비스 디렉터리에서 해당 검증 명령을 실행합니다.
 
-## 운영 V2 배포
+## 운영 배포
 
-2026-11-02 구 dev·운영 서버를 종료했습니다. 구 워크플로우 14개 제거와 DNS·S3·Datadog 상태는 [구 서버 정리](docs/engineering/prod-v2-pipeline.md#구-서버-정리-2026-11-02)에 기록합니다. 기존 백오피스 주소는 운영 V2 주소로 이동합니다.
+현행 운영(2026-12-24 기준)은 **iwinv 서울(x86-64) + Cloudflare R2 + Tailscale 사설망** 기반의 수동 CI/CD입니다. 경로별 전체 흐름과 활성 상태는 [파이프라인 지도](docs/engineering/pipeline-map.md), 이전 AWS 운영 V2 기록은 [prod V2 파이프라인](docs/engineering/prod-v2-pipeline.md)을 따릅니다.
 
+- **현행 iwinv 수동 CI/CD**: `main` 또는 `release`에서 [r2-ci.iwinv.yml](.github/workflows/r2-ci.iwinv.yml)로 5서비스(`data-api`·`realtime`·`business-api`·`notification`·`backoffice`) `linux/amd64` 이미지를 R2 슬롯(`a`/`b`)에 수동 발행하고, **선택한 CI 실행과 같은 커밋 SHA·같은 슬롯**으로 [r2-cd.iwinv.yml](.github/workflows/r2-cd.iwinv.yml)을 수동 실행합니다(`main`과 `release` 자체가 같은 SHA일 필요는 없습니다). 두 단계 모두 GitHub 환경 `catus-production-iwinv` 소유자 승인이 필요합니다. **R2 CI 성공은 발행 완료일 뿐 배포 성공이 아니므로** 실제 반영은 CD 결과·R2 `deployments/app/current-iwinv.json`·실서버 이미지로 확인합니다. `role=app`(API 서버 4종)과 `role=backoffice`(기존 Compose 설정을 유지한 백오피스 단독 교체)를 분리하며, `role=data`는 PostgreSQL·Kafka·Redis까지 재구성할 때만 선택합니다.
+- **미사용 AWS 운영 V2 · dev V2**: AWS 운영 V2 워크플로 7종(`prod-ci-V2.yml`·`prod-cd-V2.yml`·`kafka-ci.prod-V2.yml`·`kafka-cd.prod-V2.yml`·`redis-ci.prod-V2.yml`·`redis-cd.prod-V2.yml`·`backoffice-cd.prod-V2.yml`)과 dev 자동 배포(`cd-auto.dev-v2.yml`)는 현재 GitHub에서 수동 비활성(`disabled_manually`) 상태입니다.
+- **모바일 앱 출시**: `app-android-ci.yml`은 기존 `prod-V2`/dev 호환성 게이트를 통과해야만 게시용 AAB를 만들며, 현재 `main`에서는 검증용 AAB만 빌드·폐기해 Play internal 게시를 차단합니다([Android CI와 Play 내부 테스트 CD](docs/conventions/android-ci-cd.md)). 스토어 심사와 일반 공개는 별도 수동·보류입니다.
 
-운영 V2는 AWS EC2 4대(서버 4종·Kafka·Redis·백오피스)에서 돕니다. 서버 4종·Kafka·Redis는 main → release 승격 PR(merge commit) 뒤 release push에서 태그와 산출물이 발행되고, 사람이 release에서 CD를 실행하고 환경 `catus-production-V2`의 승인 1회를 거쳐야 운영에 반영됩니다. 백오피스는 release를 거치지 않고, main 머지에서 승인 1회 뒤 바로 배포됩니다. 경로별 흐름은 [파이프라인 지도](docs/engineering/pipeline-map.md), 절차와 복구는 [prod V2 파이프라인](docs/engineering/prod-v2-pipeline.md)을 따릅니다.
+아래 배지 표는 기존 AWS 운영 V2의 마지막 `deployment-status` 기록(현재 비활성)입니다.
 
-| 단위 | CI | CD | 마지막 운영 성공 태그 |
+| 단위 | 기존 AWS V2 CI (비활성) | 기존 AWS V2 CD (비활성) | 마지막 AWS V2 성공 태그 |
 | --- | --- | --- | --- |
-| 서버 4종 묶음 | prod-ci-V2.yml | prod-cd-V2.yml | ![서버 4종 V2](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OneOrThree/phone/deployment-status/prod-V2/app.json) |
-| Data | prod-ci-V2.yml(바뀐 서비스만 빌드) | prod-cd-V2.yml(서버 4종을 함께 넘기고 바뀐 것만 재생성) | ![Data V2](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OneOrThree/phone/deployment-status/prod-V2/data-api.json) |
+| 서버 4종 묶음 | `prod-ci-V2.yml` | `prod-cd-V2.yml` | ![서버 4종 V2](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OneOrThree/phone/deployment-status/prod-V2/app.json) |
+| Data | `prod-ci-V2.yml` | `prod-cd-V2.yml` | ![Data V2](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OneOrThree/phone/deployment-status/prod-V2/data-api.json) |
 | Business | 〃 | 〃 | ![Business V2](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OneOrThree/phone/deployment-status/prod-V2/business-api.json) |
 | Realtime | 〃 | 〃 | ![Realtime V2](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OneOrThree/phone/deployment-status/prod-V2/realtime.json) |
 | Notification | 〃 | 〃 | ![Notification V2](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OneOrThree/phone/deployment-status/prod-V2/notification.json) |
-| Kafka | kafka-ci.prod-V2.yml | kafka-cd.prod-V2.yml | ![Kafka V2](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OneOrThree/phone/deployment-status/prod-V2/kafka.json) |
-| Redis | redis-ci.prod-V2.yml | redis-cd.prod-V2.yml | ![Redis V2](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OneOrThree/phone/deployment-status/prod-V2/redis.json) |
-| 백오피스 | backoffice-ci.yml(PR) | backoffice-cd.prod-V2.yml(main 머지) | ![백오피스 V2](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OneOrThree/phone/deployment-status/prod-V2/backoffice.json) |
+| Kafka | `kafka-ci.prod-V2.yml` | `kafka-cd.prod-V2.yml` | ![Kafka V2](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OneOrThree/phone/deployment-status/prod-V2/kafka.json) |
+| Redis | `redis-ci.prod-V2.yml` | `redis-cd.prod-V2.yml` | ![Redis V2](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OneOrThree/phone/deployment-status/prod-V2/redis.json) |
+| 백오피스 | `backoffice-ci.yml`(PR, 활성) | `backoffice-cd.prod-V2.yml` | ![백오피스 V2](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/OneOrThree/phone/deployment-status/prod-V2/backoffice.json) |
 
-태그는 `catus-vX.Y.Z-V2`, `kafka-vX.Y.Z-V2`, `redis-vX.Y.Z-V2`, `backoffice-vX.Y.Z-V2`입니다. 배지는 마지막으로 배포에 성공한 태그이며 실시간 가용성 감시는 아닙니다.
+배지는 과거 AWS 운영 V2의 마지막 성공 태그이며 실시간 가용성 감시나 현행 iwinv 배포 기록이 아닙니다.

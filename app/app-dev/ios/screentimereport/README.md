@@ -3,11 +3,11 @@
 1.x 리포트 4종을 2.0 앱으로 이식했다. 사용량은 확장 내부에서만 표시하고,
 퀘스트 판정과 날짜별 기록은 기존 `DeviceActivityMonitor` 버킷 경로를 유지한다.
 
-- Bundle ID: `com.oneorthree.focuscat.screentimereport`
-- App Group: `group.com.oneorthree.focuscat`
+- Bundle ID: `com.oneorthree.gromo.screentimereport`
+- App Group: `group.com.oneorthree.gromo`
 - Xcode 제품 유형: ExtensionKit extension
 - 앱 번들 위치: `Cattus.app/Extensions/screentimereport.appex`
-- 서명: `dev-cat-screentimereport` / `distribution-cat-screentimereport` (Manual)
+- 서명: Xcode 자동 서명(`CODE_SIGN_STYLE = Automatic`)
 - 연결 화면: `Library.tsx` 내 일기장 스크린타임 페이지, `Screens.tsx` 기존 기록 화면
 - 색상 정본: `src/design-system/tokens.ts` → `npm run gen:report-palette`
 
@@ -15,7 +15,7 @@
 
 활성 측정 선택(`gromo:goal:selection`)만 사용한다. 다음 날 적용될 대기 선택은 읽지 않는다.
 카테고리를 선택했다면 웹 도메인을 별도 합산하지 않는 기존 Monitor 규칙을 따른다.
-자기 앱(`com.oneorthree.focuscat`)의 사용 시간은 제외한다. iPhone의 로컬 날짜를 기준으로
+자기 앱(`com.oneorthree.gromo`)의 사용 시간은 제외한다. iPhone의 로컬 날짜를 기준으로
 오늘 자정부터 현재까지 조회하며 과거 날짜는 하루 전체를 조회한다.
 
 리포트 데이터가 아직 없거나 권한·측정 대상이 없으면 0분을 표시하지 않는다.

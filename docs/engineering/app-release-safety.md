@@ -32,6 +32,8 @@ Android CI의 [서버 선행 게이트](../conventions/android-ci-cd.md#서버-�
 운영과 서버 코드가 다르거나 호환성 검사 실행 번호가 없으면 일회용 서명 AAB만 검증하고 폐기한다.
 Play internal에 게시하려면 아래 호환성 검사를 통과한 게시용 AAB가 필요하다.
 
+> **현행 iwinv 운영과 기존 `prod-V2`/dev 의존(2026-12-24 기준)**: 아래 1~5단계는 아직 `deployment-status`(`prod-V2/app.json`·`prod-V2/app-proof.json`), `release`의 `prod-cd-V2.yml` 실행, dev smoke(`ops-smoke.dev-v2.yml` 또는 `cd-auto.dev-v2.yml`)에 의존한다. 현재 AWS `prod-cd-V2.yml`과 dev `cd-auto.dev-v2.yml`은 수동 비활성(`disabled_manually`)이며 현행 iwinv R2 CD(`r2-cd.iwinv.yml`)는 `deployment-status`를 갱신하지 않는다. 따라서 호환성 근거 체계를 iwinv에 맞추기 전까지 현재 `main` Android CI는 검증용 AAB만 빌드·폐기해 Play internal 게시를 차단한다. 기존 게이트를 우회·약화하지 않으며, 스토어 심사 제출과 일반 공개도 소유자 결정 전까지 보류한다.
+
 1. `APP_COMPATIBILITY_RUN_ID`로 특정 main dev smoke 성공 실행을 선택한다.
 2. GitHub API로 실행 워크플로·브랜치·성공·head SHA를 확인하고 `smoke-results` 산출물을 받는다.
 3. 현재 빌드할 `app/app-dev` Git 트리가 해당 dev 검사 시점의 트리와 일치해야 한다.

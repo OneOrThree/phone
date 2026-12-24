@@ -81,7 +81,7 @@ Jira 연동은 `GROMO-####` **전체 키**를 보고 PR 이력을 그 티켓에 
 | `REFACTOR` | `refactoring` |
 | `CHORE` | **내용으로 택1** — `docs/**` 만 → `documentation` · CI·워크플로·스크립트·훅 → `workflow` · 테스트만 → `test` · 그 외 → 라벨 없음 |
 
-`release:*` 라벨은 일반 개발 PR에는 붙이지 않는다. **`release` 대상 릴리스 PR**에는 `release:major` · `release:minor` · `release:patch` 중 하나를 추가할 수 있다. 릴리스 라벨은 TYPE 라벨과 별도로 허용하며 둘 이상 동시에 선택하지 않는다. V2 발행은 이 라벨을 읽지 않아 버전에 영향이 없고 태그는 patch만 오른다. 태그는 앱이 `catus-vX.Y.Z-V2`, 나머지 역할이 `<역할>-vX.Y.Z-V2`(예: `kafka-v1.0.0-V2`)이며 기존 Gromo `vX.Y.Z`와 분리한다. 자세한 규칙은 `docs/engineering/prod-v2-pipeline.md`의 「버전」을 따른다.
+`release:*` 라벨은 일반 개발 PR에는 붙이지 않는다. **`release` 대상 릴리스 PR**에는 `release:major` · `release:minor` · `release:patch` 중 하나를 추가할 수 있다. 릴리스 라벨은 TYPE 라벨과 별도로 허용하며 둘 이상 동시에 선택하지 않는다. AWS V2 발행(`prod-ci-V2.yml`)은 현재 비활성(`disabled_manually`)이며 재활성화돼도 이 라벨을 읽지 않고 patch만 올린다. 현행 iwinv 운영은 `main` 또는 `release`에서 선택한 `r2-ci.iwinv.yml` 실행과 `r2-cd.iwinv.yml` 실행의 커밋 SHA·슬롯을 일치시켜 수동 실행해 배포한다(`main`과 `release` 자체가 같은 SHA일 필요는 없으며, CI 성공만으로 배포 완료가 아니다. [파이프라인 지도](../engineering/pipeline-map.md)). 기존 AWS V2 태그(`catus-vX.Y.Z-V2`, `<역할>-vX.Y.Z-V2`) 규칙은 `docs/engineering/prod-v2-pipeline.md`의 「버전」을 따른다.
 
 한 줄로:
 
@@ -120,7 +120,7 @@ Claude Code 에서는 `.claude/pr-gate.py` 훅이 위 규칙을 어긴 `gh pr cr
 main 이 아닌 브랜치(에픽 피처 브랜치 등)를 대상으로 한 PR 에서는 서버·앱 CI 가 돌지 않는다 — 그 워크플로의 PR 트리거가 base `main`(일부는 `release`까지)만 받는다. 그래서 그 PR 의 「CI 전부 통과」는 상시 검사만 뜻한다. 통합 검증은 main 대상 에픽 PR 에서 다시 본다([PR 대상에 따른 서버 CI 정책](../engineering/pr-ci-policy.md)).
 
 이 레포엔 정식 APPROVE 가 없다(모든 리뷰가 `COMMENTED`). 「승인받았다」는 표현은 쓰지 않는다.
-머지는 기본으로 사람이 한다. 소유자가 배치 머지를 위임한 경우에만 에이전트가 같은 커밋에서 세 조건을 확인하고 머지한다. 백오피스 코드 PR(`backoffice/**`, `.md` 제외)은 머지가 운영 배포를 부르므로 위임에 그 PR 이 적혀 있을 때만 에이전트가 머지한다. Claude Code 에서는 `.claude/prod-impact.py` 가 운영에 닿는 PR 의 `gh pr merge` 앞에서 확인을 받는다.
+머지와 GitHub 배포 환경 승인(`catus-production-iwinv` 등)은 소유자(사람)가 직접 한다. 소유자가 배치 머지를 명시적으로 위임한 경우에만 에이전트가 같은 커밋에서 세 조건을 확인하고 머지한다. 운영에 닿는 PR(백오피스 코드 `backoffice/**` `.md` 제외, 서버, 운영 워크플로, `release` 대상 등)은 위임에 그 PR 이 명시돼 있고 소유자 확인을 받은 경우에만 에이전트가 머지한다 — 현재 AWS `backoffice-cd.prod-V2.yml` 은 비활성(`disabled_manually`)이고 백오피스는 iwinv `r2-cd.iwinv.yml`(`role=backoffice`) 수동 배포지만, 재활성화 시 main 머지가 운영 배포를 부르므로 같은 보호를 유지한다. Claude Code 에서는 `.claude/prod-impact.py` 가 운영에 닿는 PR 의 `gh pr merge` 앞에서 확인을 받는다.
 Flyway 마이그레이션 번호 순서 = 머지 순서다 (`out-of-order` 꺼져 있음).
 
 ## 8. git 실행 권한 (에이전트)

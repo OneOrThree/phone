@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""PR(또는 커밋)이 dev V2·운영 V2 의 어느 단위까지 갔는지 deployment-status 기록으로 본다.
+"""PR(또는 커밋)이 기존 deployment-status 기록(dev V2·AWS 운영 V2)의 어느 단위까지 갔는지 본다.
 
-    python3 where_is.py <PR번호|SHA>
+    python3 where_is.py <PR번호|SHA> [--iwinv-record 파일]
+
+주의: 현행 운영은 iwinv R2 수동 CI/CD(r2-ci.iwinv.yml·r2-cd.iwinv.yml)이며 deployment-status 브랜치에 기록하지 않는다.
+--iwinv-record 를 지정하면 R2 의 운영 앱 배포 기록만 대조한다. 호스트 상태와 백오피스는 따로 확인한다.
+옵션이 없으면 기존 deployment-status 기록(앱 출시 게이트가 여전히 참조하는 prod-V2/* 포함) 조회용이며,
+iwinv 실제 반영 여부는 r2-ci.iwinv.yml·r2-cd.iwinv.yml 실행 이력과 호스트 상태로 따로 확인한다.
 
 단위마다 한 줄: 판정 — 기록(포함 여부) · 기록 시각. 판정은 verdict() 한 곳이다.
 - 닿음: 이 변경이 그 단위의 빌드 입력인가. dev 4종은 .github/scripts/v2/dev/dev-fingerprint-V2.py 의 입력 목록,
@@ -181,7 +186,7 @@ def target(arg):
             head = "PR #%s %s → %s · 머지되지 않았다" % (n, "열림" if pr["state"] == "open" else "닫힘", base)
         lines = [head, "  " + pr["title"]]
         if base == "release":
-            lines.append("release 대상 PR — dev·백오피스는 main 머지로 배포되므로 main 쪽 PR 로 본다")
+            lines.append("release 대상 PR — main과 병합 커밋이 달라도 소스 트리가 같을 수 있다")
         elif base != "main":
             lines.append("주의: base 가 %s 다 — 피처 브랜치 PR 의 커밋은 main 에 스쿼시돼 기록에 들어가지 않는다. "
                          "그 브랜치를 main 에 넣은 PR 로 다시 본다" % base)
@@ -196,12 +201,49 @@ def target(arg):
     raise ValueError("PR 번호나 7자 이상의 커밋 SHA 를 준다: %r" % arg)
 
 
+def iwinv_status(record, sha):
+    """R2에 기록한 앱 서버 4종의 소스를 비교한다. 발행 목록만으로는 배포를 판정하지 않는다."""
+    manifest = record["manifest"]
+    revision = manifest["revision"]
+    if (record["role"] != "app" or record["canary_passive"] is not False
+            or record["stack"] != "iwinv-v1" or record["slot"] not in ("a", "b")
+            or not re.fullmatch(r"[0-9a-f]{40}", revision)
+            or any(record[k] != manifest[k] for k in ("slot", "release_id", "stack", "version"))
+            or not record["release_id"].startswith(revision + "-")
+            or set(record["images"]) != set(DEV)):
+        raise ValueError("운영 앱 배포 기록과 발행 목록 불일치")
+    for name, image in record["images"].items():
+        if not image or image != manifest["archives"][name]["image"]:
+            raise ValueError("배포 이미지 불일치 " + name)
+    applied = datetime.fromtimestamp(record["applied_at"], KST).strftime("%Y-%m-%d %H:%M KST")
+    if sha == revision:
+        verdict = "동일 커밋"
+    elif contains(sha, revision):
+        verdict = "대상 커밋 포함"
+    else:
+        def tree(commit):
+            value = gh_json("api", "repos/{owner}/{repo}/git/commits/" + commit)["tree"]["sha"]
+            if not re.fullmatch(r"[0-9a-f]{40}", value):
+                raise ValueError("소스 트리 확인 실패")
+            return value
+        verdict = "커밋은 다르고 소스 트리는 동일" if tree(sha) == tree(revision) else "대상 커밋 미포함"
+    return (f"iwinv 앱 서버 4종 · {revision[:9]} · 슬롯 {record['slot']} · {applied} · {verdict}\n"
+            "R2 기록 기준이다. 실행 중인 이미지와 상태, 백오피스, 스토어 반영은 따로 확인한다.")
+
+
 def main(argv):
-    if len(argv) != 1:
+    use_iwinv = len(argv) == 3 and argv[1] == "--iwinv-record"
+    if len(argv) != 1 and not use_iwinv:
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
     try:
         found = target(argv[0])
+        if use_iwinv:
+            print("\n".join(found["lines"]))
+            if not found["sha"]:
+                return 0
+            print(iwinv_status(json.loads(Path(argv[2]).read_text(encoding="utf-8")), found["sha"]))
+            return 0
     except Exception as error:
         print("조회 실패 — %s" % error, file=sys.stderr)
         return 1
@@ -232,6 +274,8 @@ def main(argv):
     with ThreadPoolExecutor(8) as pool:
         results = list(pool.map(lambda job: unit(job[0], reached[job[0]], sha, job[1]), jobs))
     print("\n".join(text for text, _ in results))
+    print("참고: 위 8줄은 기존 deployment-status(미사용 dev V2·AWS 운영 V2) 기준이다. "
+          "현행 iwinv 운영 반영은 r2-ci.iwinv.yml·r2-cd.iwinv.yml 실행과 호스트 상태로 별도 확인한다.")
     return 0 if all(ok for _, ok in results) else 1
 
 
