@@ -54,11 +54,11 @@ class ShopSchemaIntegrationTest {
     JdbcTemplate jdbc;
 
     @Test
-    @DisplayName("기본 데이터는 발행본 v2 를 활성으로 심는다 — 미승인 가격은 NULL 로 읽히고 섬 귀속 주문이 매핑된다")
+    @DisplayName("기본 데이터는 발행본 v3 를 활성으로 심는다 — 미승인 가격은 NULL 로 읽히고 섬 귀속 주문이 매핑된다")
     void mapsTablesWithDefaultPublication() {
-        // 기본 데이터가 심은 v1을 보존하고 afterMigrate__shop_balance가 v2를 활성화한다.
+        // 기본 데이터가 심은 v1을 보존하고 afterMigrate__winter_decor가 v3를 활성화한다.
         assertThat(activePublication.findAll()).singleElement()
-                .satisfies(p -> assertThat(p.getPublicationVersion()).isEqualTo(2L));
+                .satisfies(p -> assertThat(p.getPublicationVersion()).isEqualTo(3L));
         assertThat(revisions.findAll()).isNotEmpty().allSatisfy(r -> assertThat(r.getPrice()).isPositive());
 
         UUID userId = users.save(User.builder().nickname("u-" + UUID.randomUUID()).build()).getId();
@@ -68,11 +68,11 @@ class ShopSchemaIntegrationTest {
                 + " VALUES ('rain-1781', 1, 'media/rain')");
         jdbc.update("INSERT INTO shop_product_revisions (product_id, revision, price)"
                 + " VALUES ('rain-1781', 2, 30)");
-        jdbc.update("INSERT INTO shop_catalog_publications (version) VALUES (3)");
+        jdbc.update("INSERT INTO shop_catalog_publications (version) VALUES (4)");
         jdbc.update("INSERT INTO shop_catalog_publication_entries"
                 + " (publication_version, product_id, product_revision, category, display_order)"
-                + " VALUES (3, 'rain-1781', 2, 'sound', 10)");
-        jdbc.update("UPDATE shop_catalog_active_publication SET publication_version = 3");
+                + " VALUES (4, 'rain-1781', 2, 'sound', 10)");
+        jdbc.update("UPDATE shop_catalog_active_publication SET publication_version = 4");
         UUID orderId = UUID.randomUUID();
         jdbc.update("INSERT INTO shop_orders (id, island_id, requester_id, owner_type, product_id,"
                         + " product_revision, paid_price, currency, wallet_version_after, balance_after)"
@@ -83,10 +83,10 @@ class ShopSchemaIntegrationTest {
                 .orElseThrow();
         assertThat(unapproved.getPrice()).as("미승인 = NULL, 0 이 아니다").isNull();
         assertThat(unapproved.getCurrency()).isEqualTo("village_points");
-        assertThat(entries.findById(new ShopCatalogPublicationEntryId(3L, "rain-1781")).orElseThrow()
+        assertThat(entries.findById(new ShopCatalogPublicationEntryId(4L, "rain-1781")).orElseThrow()
                 .getProductRevision()).isEqualTo(2);
         assertThat(activePublication.findAll()).singleElement()
-                .satisfies(p -> assertThat(p.getPublicationVersion()).isEqualTo(3L));
+                .satisfies(p -> assertThat(p.getPublicationVersion()).isEqualTo(4L));
         ShopOrder order = orders.findById(orderId).orElseThrow();
         assertThat(order.getIslandId()).isEqualTo(islandId);
         assertThat(order.getPayerType()).isEqualTo("island");

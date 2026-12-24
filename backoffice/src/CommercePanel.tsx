@@ -593,7 +593,7 @@ export function CommercePanel({
             <h2>판매 설정</h2>
             <div className="co-row">
               <PickDate
-                title="크리스마스 섬 판매 종료 (해당 시각 제외)"
+                title="크리스마스 섬 광고 획득·장식 판매 종료 (해당 시각 제외)"
                 value={until}
                 onChange={setUntil}
               />
@@ -609,7 +609,8 @@ export function CommercePanel({
             </div>
             <p>
               0은 해당 결제 수단을 끕니다. 처음 수정하기 전의 원화 가격은 서버
-              기본 설정을 따릅니다. 광고는 상점에서 물고기를 얻는 경로입니다.
+              기본 설정을 따릅니다. 크리스마스 섬은 광고 2편으로 받고, 한정
+              장식은 물고기로만 구매합니다.
             </p>
             {view.catalog
               .filter((x) =>
@@ -618,6 +619,8 @@ export function CommercePanel({
                   .includes(search.trim().toLowerCase()),
               )
               .map((a) => {
+                const theme = a.id === "christmas";
+                const decoration = a.id.startsWith("winter.");
                 const row = priceFor(p, a);
                 const patch = (change: Partial<Price>) =>
                   update({
@@ -640,45 +643,64 @@ export function CommercePanel({
                         상점 공개
                       </label>
                     </div>
-                    <Amount
-                      title="물고기"
-                      value={row.fish}
-                      max={1000000}
-                      onChange={(fish) => patch({ fish })}
-                    />
-                    <Amount
-                      title="원화"
-                      disabled={a.owner_type !== "user"}
-                      value={row.won}
-                      max={10000000}
-                      onChange={(won) => patch({ won })}
-                    />
-                    <Amount
-                      title="할인 %"
-                      value={row.discount}
-                      max={99}
-                      onChange={(discount) => patch({ discount })}
-                    />
+                    {!theme && (
+                      <Amount
+                        title="물고기"
+                        value={row.fish}
+                        max={1000000}
+                        onChange={(fish) => patch({ fish })}
+                      />
+                    )}
+                    {!theme && !decoration && (
+                      <Amount
+                        title="원화"
+                        disabled={a.owner_type !== "user"}
+                        value={row.won}
+                        max={10000000}
+                        onChange={(won) => patch({ won })}
+                      />
+                    )}
+                    {!theme && (
+                      <Amount
+                        title="할인 %"
+                        value={row.discount}
+                        max={99}
+                        onChange={(discount) => patch({ discount })}
+                      />
+                    )}
                     <Amount
                       title="노출 순서"
                       min={1}
                       max={1000000}
                       value={row.rank}
-                      disabled={a.id === "christmas"}
+                      disabled={theme || decoration}
                       onChange={(rank) => patch({ rank })}
                     />
                     <label>
                       <input
                         type="checkbox"
-                        checked={row.ad}
+                        disabled={decoration}
+                        checked={row.ad && !decoration}
                         onChange={(e) => patch({ ad: e.target.checked })}
                       />{" "}
                       광고
                     </label>
                     <small>
-                      {sold(row.fish, row.discount)}마리 ·{" "}
-                      {sold(row.won, row.discount)}원
-                      {row.fish > 0 && p.ads && p.adFish > 0 && (
+                      {theme ? (
+                        p.ads && row.ad ? (
+                          "광고 2편 · 영구 소장"
+                        ) : (
+                          "광고 획득 중지"
+                        )
+                      ) : (
+                        <>
+                          {sold(row.fish, row.discount)}마리
+                          {!decoration && (
+                            <> · {sold(row.won, row.discount)}원</>
+                          )}
+                        </>
+                      )}
+                      {!theme && row.fish > 0 && p.ads && p.adFish > 0 && (
                         <small>
                           광고{" "}
                           {Math.ceil(sold(row.fish, row.discount) / p.adFish)}편

@@ -47,6 +47,10 @@ public class WebOrderService {
             amount = previous.get("refunded_at") == null && !Boolean.TRUE.equals(previous.get("compensation_required"))
                     ? (int) previous.get("amount") : 0;
         }
+        if (("christmas".equals(offer.product()) || offer.product().startsWith("winter."))
+                && (existing.isEmpty() || existing.get(0).get("payment_key") == null)) {
+            return new Order(null, "", 0, false, false, null);
+        }
         if (amount <= 0 || ((existing.isEmpty() || existing.get(0).get("payment_key") == null)
                 && commerce.paymentPending(user, offer.product()))) {
             return new Order(null, "", 0, false, false, null);
@@ -113,7 +117,8 @@ public class WebOrderService {
             return new StoreOffer(null, 0);
         }
         var row = commerce.current().policy().product(product);
-        if (row == null || !row.visible(clock.instant()) || row.won() <= 0) {
+        if ("christmas".equals(product) || product.startsWith("winter.")
+                || row == null || !row.visible(clock.instant()) || row.won() <= 0) {
             return new StoreOffer(null, 0);
         }
         int amount = row.sale(row.won());
